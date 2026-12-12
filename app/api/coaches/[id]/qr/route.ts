@@ -25,7 +25,7 @@ export async function GET(
     .eq('id', coachId)
     .maybeSingle();
 
-  if (!coach || !coachIsBookable(coach as { status?: string | null })) {
+  if (!coach || !coachIsBookable(coach as { status?: string | null; active?: boolean | null })) {
     return NextResponse.json({ error: 'Coach not found' }, { status: 404 });
   }
 

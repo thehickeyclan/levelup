@@ -119,11 +119,11 @@ export default async function BookPage({
   // from the access-first direct-link lane; bookability is the status rule.
   const { data: athlete, error: athleteError } = await admin
     .from('athletes')
-    .select('id, first_name, last_name, school, photo_url, facility_id, secondary_facility_id, total_sessions, status')
+    .select('id, first_name, last_name, school, photo_url, facility_id, secondary_facility_id, total_sessions, status, active')
     .eq('id', athleteId)
     .single();
 
-  if (athleteError || !athlete || !coachIsBookable(athlete as { status?: string | null })) {
+  if (athleteError || !athlete || !coachIsBookable(athlete as { status?: string | null; active?: boolean | null })) {
     notFound();
   }
 

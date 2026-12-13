@@ -68,12 +68,15 @@ export async function generateMetadata({
   const admin = createAdminClient(tenant.slug);
   const { data: a } = await admin
     .from('athletes')
-    .select('first_name, last_name')
+    .select('first_name, last_name, status, active')
     .eq('id', id)
     .maybeSingle();
-  const name = a
-    ? [a.first_name, a.last_name].filter(Boolean).join(' ').trim() || 'Coach'
-    : 'Coach';
+  // Same gate as the page body: an unlisted coach's name must not leak
+  // through the <title>/description while the body says "Coach not found".
+  if (!a || !coachIsBookable(a as { status?: string | null; active?: boolean | null })) {
+    return { title: 'Coach sessions' };
+  }
+  const name = [a.first_name, a.last_name].filter(Boolean).join(' ').trim() || 'Coach';
   return {
     title: `${name} — sessions | The Guild`,
     description: `See upcoming training sessions with ${name}.`,

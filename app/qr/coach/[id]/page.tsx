@@ -34,13 +34,17 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const admin = createAdminClient(tenant.slug);
   const { data: athlete } = await admin
     .from('athletes')
-    .select('first_name, last_name')
+    .select('first_name, last_name, status, active')
     .eq('id', id)
     .maybeSingle();
 
-  const name = athlete
-    ? [athlete.first_name, athlete.last_name].filter(Boolean).join(' ').trim() || 'Coach'
-    : 'Coach';
+  // Same gate as the page body: an unlisted coach's name must not leak
+  // through the <title>/description.
+  if (!athlete || !coachIsBookable(athlete as { status?: string | null; active?: boolean | null })) {
+    return { title: 'Coach sessions QR' };
+  }
+
+  const name = [athlete.first_name, athlete.last_name].filter(Boolean).join(' ').trim() || 'Coach';
 
   return {
     title: `${name} — sessions QR | The Guild`,
@@ -65,7 +69,7 @@ export default async function CoachSessionsQrPage({ params }: { params: Promise<
     .eq('id', id)
     .maybeSingle();
 
-  if (!athlete || !coachIsBookable(athlete as { status?: string | null })) notFound();
+  if (!athlete || !coachIsBookable(athlete as { status?: string | null; active?: boolean | null })) notFound();
 
   const coachName =
     [athlete.first_name, athlete.last_name].filter(Boolean).join(' ').trim() || 'Coach';

@@ -132,6 +132,8 @@ export const PriceAnalysisSchema = z.object({
 export type PriceAnalysis = z.infer<typeof PriceAnalysisSchema>;
 
 export const AgentDraftSchema = z.object({
+  outsole_view: z.enum(['split','continuous','unclear']).optional().catch(undefined),
+  outsole_photo: z.number().int().min(1).max(6).optional().catch(undefined),
   title: z.string().optional(),
   brand: z.string().optional(),
   model: z.string().optional(),

@@ -1,3 +1,4 @@
+import { correctCombatCopy } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient, createAdminClientIfAvailable } from '@/lib/supabase/admin';
 import { requireMarketUser, optionalMarketUser } from '@/lib/market/auth';
@@ -215,6 +216,11 @@ export async function GET(
       ? await fetchListingSizes(supabase, id)
       : [];
 
+    const brand = String(listing.brand ?? '').trim();
+    const model = String(listing.model ?? '').trim();
+    if (typeof listing.description === 'string') {
+      listing.description = correctCombatCopy(brand, model, listing.description, listing.disclosure_tags);
+    }
     const publicListing = isOwner
       ? { ...listing, views_count: displayViews, ai_assisted: aiAssisted }
       : {
@@ -224,8 +230,6 @@ export async function GET(
           ai_assisted: aiAssisted,
         };
 
-    const brand = String(listing.brand ?? '').trim();
-    const model = String(listing.model ?? '').trim();
     const shoeAbout =
       brand && model.length >= 2
         ? await fetchShoeModelAbout(

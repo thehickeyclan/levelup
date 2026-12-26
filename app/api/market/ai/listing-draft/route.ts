@@ -68,6 +68,7 @@ export async function POST(req: NextRequest) {
   const { data: listing } = await supabase
     .from('market_listings')
     .select('seller_id, brand, model, colorway, size, condition')
+    .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
     .single();
   if (!listing || listing.seller_id !== user!.id) {
@@ -127,7 +128,7 @@ export async function POST(req: NextRequest) {
       '/api/market/ai/agent',
       {
         draftId: listingId,
-        include_cover_photo: true,
+        include_listing_photos: true,
         messages: [
           {
             role: 'user',

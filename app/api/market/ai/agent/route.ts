@@ -1,3 +1,4 @@
+import { validatedSoleDraft, hasCustomSole } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -90,6 +91,7 @@ export async function POST(req: NextRequest) {
     draftId?: string;
     listingId?: string;
     include_cover_photo?: boolean;
+    include_listing_photos?: boolean;
   };
 
   const listingId = (body.draftId ?? body.listingId)?.trim();
@@ -99,13 +101,16 @@ export async function POST(req: NextRequest) {
   }
 
   let listingContext = '';
+  let listingBrand = '';
+  let customSole = false;
   let listingModel: string | null = null;
   if (listingId) {
     const { data: listing } = await supabase
       .from('market_listings')
       .select(
-        'seller_id, brand, model, colorway, size, condition, wear_state, model_year, listing_type, rarity, weight_class'
+        'seller_id, brand, model, colorway, size, condition, wear_state, model_year, listing_type, rarity, weight_class, disclosure_tags'
       )
+      .eq('tenant_slug', tenant.slug)
       .eq('id', listingId)
       .single();
 
@@ -113,6 +118,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    listingBrand = String(listing.brand ?? '');
+    customSole = hasCustomSole(listing.disclosure_tags);
     listingModel = (listing.model as string | null)?.trim() || null;
 
     const { data: aiRow } = await admin
@@ -152,7 +159,7 @@ export async function POST(req: NextRequest) {
           ? String(catalogEnrich.model_year)
           : (shoeRow?.identified_era as string | null) ?? null,
         upper_material: catalogEnrich?.upper_material ?? null,
-        sole_description: catalogEnrich?.sole_description ?? null,
+        sole_description: customSole ? null : catalogEnrich?.sole_description ?? null,
       }
     );
   }
@@ -173,23 +180,23 @@ export async function POST(req: NextRequest) {
 
   const prompt = listingContext ? `${listingContext}\n\n${conversation}` : conversation;
 
-  // Cover photo so the draft describes the actual pair, not just its name.
-  let coverBlocks: ClaudeMessageContent[] = [];
-  if (body.include_cover_photo && listingId) {
-    const { data: coverImages } = await admin
+  // Bottom views often follow the cover. Use only the seller's own original photos.
+  let photoBlocks: ClaudeMessageContent[] = [];
+  if ((body.include_listing_photos || body.include_cover_photo) && listingId) {
+    const { data: photos } = await admin
       .from('market_listing_images')
       .select('storage_path, public_url')
       .eq('listing_id', listingId)
       .order('display_order', { ascending: true })
-      .limit(1);
-    if (coverImages?.length) {
-      coverBlocks = await listingQueryImageBlocks(admin, coverImages).catch(() => []);
+      .limit(body.include_listing_photos ? 6 : 1);
+    if (photos?.length) {
+      photoBlocks = await listingQueryImageBlocks(admin, photos).catch(() => []);
     }
   }
 
   const claude = await callClaude(
     AGENT_SYSTEM_PROMPT,
-    [...coverBlocks, { type: 'text', text: prompt }],
+    [...photoBlocks, { type: 'text', text: prompt }],
     4096
   );
 
@@ -215,7 +222,17 @@ export async function POST(req: NextRequest) {
     );
     response = {
       ...response,
-      draft: { ...response.draft, description: clean },
+      draft: {
+        ...response.draft,
+        description: validatedSoleDraft(clean, {
+          brand: listingBrand,
+          model: listingModel ?? '',
+          photoCount: photoBlocks.length,
+          photo: response.draft.outsole_photo,
+          view: response.draft.outsole_view,
+          custom: customSole,
+        }),
+      },
     };
     // Description is applied in the client form and persisted on listing save/publish.
   }

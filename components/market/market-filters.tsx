@@ -19,8 +19,10 @@ import { cn } from '@/lib/utils';
 
 const TYPE_OPTIONS = [
   { id: 'all', label: 'All' },
-  { id: 'buy', label: 'For Sale' },
+  { id: 'buy', label: 'Buy now' },
   { id: 'trade', label: 'Trade' },
+  { id: 'offer', label: 'Offers' },
+  { id: 'rare', label: 'Rare' },
   { id: 'collectors', label: 'Collection' },
 ] as const;
 
@@ -114,7 +116,7 @@ function FilterDropdown({
         <ChevronDown className={cn('h-3 w-3 shrink-0', open && 'rotate-180 transition-transform')} />
       </button>
       {open ? (
-        <div className="absolute left-0 top-full z-50 mt-1 min-w-[140px] rounded-xl border border-border bg-card py-1 shadow-lg">
+        <div className="absolute left-0 top-full z-50 mt-1 min-w-[140px] max-h-56 overflow-y-auto rounded-xl border border-border bg-card py-1 shadow-lg">
           {options.map((opt) => {
             const selected = value === opt.id;
             return (
@@ -136,21 +138,6 @@ function FilterDropdown({
           })}
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function FilterSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-2">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{title}</p>
-      {children}
     </div>
   );
 }
@@ -186,9 +173,9 @@ export function MarketFilters({
 
   const typePillClass = (active: boolean) =>
     cn(
-      'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+      'shrink-0 min-h-11 rounded-full px-4 text-sm font-semibold transition-colors',
       active
-        ? 'bg-accent text-accent-foreground'
+        ? 'bg-accent text-black'
         : 'border border-border/90 bg-secondary text-foreground/75 hover:text-foreground'
     );
 
@@ -229,7 +216,7 @@ export function MarketFilters({
       ? (BROWSE_CONDITION_OPTIONS.find((o) => o.id === condition)?.label ?? 'Condition')
       : 'Condition';
   const priceLabel =
-    activePrice && activePrice.id !== 'all' ? activePrice.label : '$ Price';
+    activePrice && activePrice.id !== 'all' ? activePrice.label : 'Price';
 
   const hasActiveFilters =
     brand !== 'all' ||
@@ -322,13 +309,14 @@ export function MarketFilters({
 
   return (
     <>
-      <div className="sticky top-0 z-40 bg-muted border-b border-border">
-        <div className="max-w-4xl mx-auto px-4 py-3 space-y-3">
-          <div className="flex gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="gm-filters relative z-30">
+        <div className="mx-auto pt-3 flex items-center gap-2 sm:block sm:space-y-2">
+          <div className="flex flex-1 min-w-0 gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {TYPE_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={type===opt.id}
                 onClick={() => setParam('type', opt.id)}
                 className={typePillClass(type === opt.id)}
               >
@@ -340,24 +328,13 @@ export function MarketFilters({
           {/* Desktop: all four dropdowns */}
           <div className="hidden sm:flex gap-2 flex-wrap">{allDropdowns}</div>
 
-          {/* Mobile: Brand + Size + More */}
-          <div className="flex sm:hidden gap-2 items-center">
-            {brandDropdown}
-            {sizeDropdown}
-            <button
-              type="button"
-              onClick={() => setMoreOpen(true)}
-              className={cn(
-                'bg-card border rounded-full px-3 py-1.5 text-xs flex items-center gap-1.5 shrink-0',
-                condition !== 'all' || color !== 'all' || minPrice || maxPrice
-                  ? 'border-accent text-accent'
-                  : 'border-border/90 bg-secondary text-foreground/75'
-              )}
-            >
-              More
-              <ChevronDown className="h-3 w-3" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            className="sm:hidden shrink-0 rounded-full border border-border px-3 text-sm font-semibold"
+          >
+            Filters
+          </button>
         </div>
 
         {hasActiveFilters ? (
@@ -424,16 +401,29 @@ export function MarketFilters({
       </div>
 
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
-        <DialogContent className="fixed bottom-0 left-0 right-0 top-auto z-50 w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-xl border-border bg-muted p-4 pb-8 data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom">
+        <DialogContent className="fixed bottom-0 max-h-[90dvh] overflow-y-auto left-0 right-0 top-auto z-50 w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-xl border-border bg-muted p-4 pb-8 data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom">
           <DialogHeader>
             <DialogTitle className="text-sm text-foreground">Filters</DialogTitle>
           </DialogHeader>
-          <div className="mt-4 space-y-5">
-            <FilterSection title="Brand">{brandDropdown}</FilterSection>
-            <FilterSection title="Color">{colorDropdown}</FilterSection>
-            <FilterSection title="Size">{sizeDropdown}</FilterSection>
-            <FilterSection title="Condition">{conditionDropdown}</FilterSection>
-            {type !== 'collectors' ? <FilterSection title="Price">{priceDropdown}</FilterSection> : null}
+          <div className="grid gap-3">
+            {[
+              { label: 'Size', value: size, options: sizeOptions, select: (v: string) => setParam('size', v) },
+              { label: 'Brand', value: brand, options: brandOptions, select: (v: string) => setParam('brand', v) },
+              { label: 'Color', value: color, options: colorOptions, select: (v: string) => setParam('color', v) },
+              { label: 'Condition', value: condition, options: conditionOptions, select: (v: string) => setParam('condition', v) },
+              ...(type === 'collectors' ? [] : [{ label: 'Price', value: priceValue, options: priceOptions, select: handlePriceSelect }]),
+            ].map(({ label, value, options, select }) => (
+              <label key={label} className="flex items-center justify-between text-sm">
+                {label}
+                <select className="w-2/3 rounded-lg bg-card px-3 min-h-11 text-base" value={value}
+                  onChange={(event) => select(event.target.value)}>
+                  {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                </select>
+              </label>
+            ))}
+            <button className="min-h-12 rounded-xl bg-accent font-bold text-black" onClick={() => setMoreOpen(false)}>
+              Show results
+            </button>
           </div>
         </DialogContent>
       </Dialog>

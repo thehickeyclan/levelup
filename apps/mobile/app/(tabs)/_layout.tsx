@@ -2,7 +2,7 @@ import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/auth';
-import { colors, marketColors, typography } from '@/lib/theme';
+import { colors, typography } from '@/lib/theme';
 import { useMobileCart } from '@/lib/mobile-cart';
 import { useInboxUnreadRealtime } from '@/lib/use-inbox-unread-realtime';
 import { useMarketAttention } from '@/lib/use-market-attention';
@@ -13,15 +13,13 @@ function TabLabel({
   icon,
   focused,
   badge,
-  lightMode = false,
 }: {
   label: string;
   icon: string;
   focused: boolean;
   badge?: number;
-  lightMode?: boolean;
 }) {
-  const color = focused ? colors.accent : lightMode ? marketColors.textMuted : colors.textSecondary;
+  const color = focused ? colors.accent : colors.textSecondary;
   return (
     <View style={styles.tabLabelWrap}>
       <Ionicons
@@ -45,7 +43,7 @@ function TabLabel({
         <View
           style={[
             styles.inboxBadge,
-            { borderColor: lightMode ? marketColors.background : colors.background },
+            { borderColor: colors.background },
           ]}
         >
           <Text maxFontSizeMultiplier={BADGE_TEXT_MAX_SCALE} style={styles.inboxBadgeText}>
@@ -64,7 +62,6 @@ export default function TabsLayout() {
   const { attention: marketAttention } = useMarketAttention({ poll: true });
   const router = useRouter();
   const pathname = usePathname();
-  const isMarketTab = pathname === '/market';
 
   // Guests may browse the Market tab; every other tab requires an account.
   const isGuest = !loading && !session;
@@ -72,16 +69,16 @@ export default function TabsLayout() {
   const showFloatingCart = !isCoachView && cartCount > 0 && !pathname.endsWith('/cart');
 
   return (
-    <View style={[styles.root, isMarketTab && styles.rootMarket]}>
+    <View style={styles.root}>
       <Tabs
         screenOptions={{
           headerStyle: {
-            backgroundColor: isMarketTab ? marketColors.background : colors.background,
+            backgroundColor: colors.background,
           },
-          headerTintColor: isMarketTab ? marketColors.text : colors.accent,
+          headerTintColor: colors.accent,
           headerTitleStyle: {
             ...typography.bodySemi,
-            color: isMarketTab ? marketColors.text : colors.text,
+            color: colors.text,
           },
           headerShadowVisible: false,
           tabBarActiveTintColor: colors.accent,
@@ -90,8 +87,8 @@ export default function TabsLayout() {
           tabBarIconStyle: { width: '100%' },
           tabBarItemStyle: { minHeight: MIN_TOUCH_TARGET },
           tabBarStyle: {
-            backgroundColor: isMarketTab ? marketColors.background : colors.background,
-            borderTopColor: isMarketTab ? marketColors.border : colors.border,
+            backgroundColor: colors.background,
+            borderTopColor: colors.border,
             borderTopWidth: 1,
             paddingTop: 6,
             minHeight: 72,
@@ -104,7 +101,7 @@ export default function TabsLayout() {
           title: 'Home',
           href: isGuest ? null : undefined,
           tabBarAccessibilityLabel: 'Home tab',
-          tabBarIcon: ({ focused }) => <TabLabel label="Home" icon="home" focused={focused} lightMode={isMarketTab} />,
+          tabBarIcon: ({ focused }) => <TabLabel label="Home" icon="home" focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -113,7 +110,7 @@ export default function TabsLayout() {
           title: isCoachView ? 'Create' : 'Training',
           href: isCoachView ? null : undefined,
           tabBarAccessibilityLabel: 'Training tab',
-          tabBarIcon: ({ focused }) => <TabLabel label="Training" icon="barbell" focused={focused} lightMode={isMarketTab} />,
+          tabBarIcon: ({ focused }) => <TabLabel label="Training" icon="barbell" focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -123,7 +120,7 @@ export default function TabsLayout() {
           href: isGuest || !isCoachView ? null : undefined,
           tabBarAccessibilityLabel: isCoachView ? 'Schedule tab' : 'Bookings tab',
           tabBarIcon: ({ focused }) => (
-            <TabLabel label={isCoachView ? 'Schedule' : 'Bookings'} icon="calendar" focused={focused} lightMode={isMarketTab} />
+            <TabLabel label={isCoachView ? 'Schedule' : 'Bookings'} icon="calendar" focused={focused} />
           ),
         }}
       />
@@ -136,7 +133,7 @@ export default function TabsLayout() {
             ? `Inbox tab, ${inboxUnreadCount} unread`
             : 'Inbox tab',
           tabBarIcon: ({ focused }) => (
-            <TabLabel label="Inbox" icon="chatbubbles" focused={focused} badge={inboxUnreadCount} lightMode={isMarketTab} />
+            <TabLabel label="Inbox" icon="chatbubbles" focused={focused} badge={inboxUnreadCount} />
           ),
         }}
       />
@@ -148,7 +145,7 @@ export default function TabsLayout() {
             ? `Market tab, ${marketAttention.total} needing attention`
             : 'Market tab',
           tabBarIcon: ({ focused }) => (
-            <TabLabel label="Market" icon="storefront" focused={focused} badge={marketAttention.total} lightMode={isMarketTab} />
+            <TabLabel label="Market" icon="storefront" focused={focused} badge={marketAttention.total} />
           ),
         }}
       />
@@ -159,7 +156,7 @@ export default function TabsLayout() {
           headerShown: false,
           href: isGuest ? undefined : null,
           tabBarAccessibilityLabel: 'Login tab',
-          tabBarIcon: ({ focused }) => <TabLabel label="Login" icon="log-in" focused={focused} lightMode={isMarketTab} />,
+          tabBarIcon: ({ focused }) => <TabLabel label="Login" icon="log-in" focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -183,7 +180,7 @@ export default function TabsLayout() {
           title: 'More',
           href: isGuest ? null : undefined,
           tabBarAccessibilityLabel: 'More tab',
-          tabBarIcon: ({ focused }) => <TabLabel label="More" icon="menu" focused={focused} lightMode={isMarketTab} />,
+          tabBarIcon: ({ focused }) => <TabLabel label="More" icon="menu" focused={focused} />,
         }}
       />
       </Tabs>
@@ -206,7 +203,6 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
-  rootMarket: { backgroundColor: marketColors.background },
   tabLabelWrap: { minWidth: 56, minHeight: 44, alignItems: 'center', justifyContent: 'center', gap: 2 },
   inboxBadge: {
     position: 'absolute',

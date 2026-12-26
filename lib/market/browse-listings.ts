@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchSellerPublicMetaBatch, sellerFallbackDisplayName } from '@/lib/market/seller';
-import { MARKET_LISTING_IMAGE_FIELDS, primaryListingImageUrl } from '@/lib/market/listing-images';
+import { MARKET_LISTING_IMAGE_FIELDS, primaryListingImageUrl, storyImages } from '@/lib/market/listing-images';
 import { BROWSE_BRANDS } from '@/lib/market/brands';
 import {
   effectiveListingColorFamily,
@@ -30,6 +30,7 @@ export type MarketBrowseListing = {
   accepts_offers: boolean;
   ai_assisted: boolean;
   primary_image_url: string | null;
+  story_images?: string[];
   seller_id: string;
   seller_name: string;
   created_at: string;
@@ -214,6 +215,7 @@ export async function fetchMarketBrowseListings(
           : Boolean(row.accepts_offers),
       ai_assisted: Boolean(aiRow?.analyzed_at),
       primary_image_url: primaryListingImageUrl(row.market_listing_images),
+      story_images: storyImages(row.market_listing_images),
       seller_id: row.seller_id,
       seller_name: sellerNames.get(row.seller_id) ?? sellerFallbackDisplayName(row.seller_id as string),
       created_at: row.created_at,

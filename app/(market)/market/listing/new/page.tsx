@@ -1,5 +1,7 @@
 'use client';
 
+import { photoTip } from '@/apps/mobile/lib/market-stories';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, Plus, Sparkles } from 'lucide-react';
@@ -100,7 +102,7 @@ const SELLER_WIZARD_STEPS: Array<{
   label: string;
   title: string;
 }> = [
-  { key: 'photos', label: 'Photos', title: 'Add photos' },
+  { key: 'photos', label: 'Photos', title: 'Post a pair' },
   { key: 'confirm', label: 'Confirm', title: 'Confirm the shoe' },
   { key: 'condition', label: 'Value', title: 'Condition & value' },
   { key: 'review', label: 'Publish', title: 'Review & publish' },
@@ -1322,7 +1324,7 @@ export default function NewListingPage() {
           : true;
   const wizardCopy =
     wizardStep === 'photos'
-      ? 'Start with photos. The Guild will try to identify the shoe and tee up the listing.'
+      ? 'Start with the best side view. We’ll help identify the shoe.'
       : wizardStep === 'confirm'
         ? 'Confirm or correct the brand, model, and colorway. If you correct it, AI refreshes from that truth.'
         : wizardStep === 'condition'
@@ -1400,6 +1402,12 @@ export default function NewListingPage() {
         <p className="text-sm text-muted-foreground leading-snug">
           {wizardCopy}
         </p>
+        {wizardStep === 'photos' && (
+          <div className="rounded-xl border border-border bg-card p-3 text-sm">
+            <strong>{isCollection ? 'Showcase' : form.listing_type === 'trade' ? 'Trade' : 'Sell'} · Your public photos can appear in shoe stories.</strong>
+            <p className="mt-1 text-muted-foreground">{photoTip}</p>
+          </div>
+        )}
       </header>
 
       <nav

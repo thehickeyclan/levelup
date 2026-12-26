@@ -18,7 +18,6 @@ export default function RootLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const isMarketScreen =
-    pathname === '/market' ||
     pathname.startsWith('/listing/') ||
     pathname === '/my-market' ||
     pathname === '/add-shoe' ||

@@ -1,3 +1,4 @@
+import { safetyTip, dollars, canTrade, takesOffers } from '@/lib/market-stories';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -40,6 +41,7 @@ type ValueEvidence = {
 };
 
 type Listing = {
+  status?: string | null;
   id: string;
   title: string;
   brand?: string | null;
@@ -195,20 +197,13 @@ export default function ListingDetailScreen() {
 
   const listingType = listing.listing_type ?? '';
   const isCollection = listingType === 'collection' || listingType === 'vault';
-  const isTradeOnly = listingType === 'trade' || listingType === 'trade_only';
-  const canBuy = listing.price_cents != null && !isCollection && !isTradeOnly;
-  const canMakeOffer = listing.accepts_offers !== false && !isOwner && (
-    !isCollection ||
-    listing.open_to_trade === true ||
-    listing.price_cents != null
-  );
-  const offerLabel = isTradeOnly
-    ? 'Make trade offer'
-    : listing.open_to_trade
-      ? 'Offer or trade'
-      : isCollection
-        ? 'Ask if available'
-        : 'Make offer';
+  const pair = { ...listing, price_cents: listing.price_cents ?? null };
+  const active = listing.status == null || listing.status === 'active';
+  const canBuy = active && listingType === 'sell' && (listing.price_cents ?? 0) > 0;
+  const canMakeOffer = active && !isOwner && (canTrade(pair) || takesOffers(pair));
+  const offerLabel = canTrade(pair)
+    ? takesOffers(pair) ? 'Offer or trade' : 'Offer a trade'
+    : 'Make an offer';
 
   async function toggleFollow() {
     if (!session) return promptSignIn(router, 'favorite this pair');
@@ -352,16 +347,11 @@ export default function ListingDetailScreen() {
       ) : null}
       <View style={styles.priceRow}>
         <Text style={styles.price}>
-          {listing.price_cents != null
-            ? `$${(listing.price_cents / 100).toFixed(0)}`
-            : listing.listing_type === 'trade'
-              ? 'Trade only'
-              : listing.listing_type === 'collection'
-                ? 'Collection'
-                : 'Make offer'}
+          {!active ? 'Unavailable' : canBuy ? dollars(listing.price_cents!)
+            : listingType === 'trade' ? 'Trade only' : isCollection ? 'Collection' : 'Make offer'}
         </Text>
-        {listing.shipping_cents ? (
-          <Text style={styles.shipping}>+ ${(listing.shipping_cents / 100).toFixed(0)} shipping</Text>
+        {canBuy && listing.shipping_cents ? (
+          <Text style={styles.shipping}>+ {dollars(listing.shipping_cents)} shipping</Text>
         ) : null}
       </View>
 
@@ -444,7 +434,6 @@ export default function ListingDetailScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.sellerLabel}>SELLER</Text>
             <Text style={styles.sellerName}>{seller.displayName || 'Guild member'}</Text>
-            {seller.school ? <Text style={styles.sellerSchool}>{seller.school}</Text> : null}
           </View>
           {seller.id ? <Text style={styles.sellerViewLink}>View ›</Text> : null}
         </Pressable>
@@ -489,6 +478,7 @@ export default function ListingDetailScreen() {
       ) : (
         <>
           <View style={styles.actionPanel}>
+            <Text style={styles.shipping}>{safetyTip}</Text>
             <View style={styles.actionGridCompact}>
               {canBuy ? (
                 <Pressable
@@ -537,7 +527,7 @@ export default function ListingDetailScreen() {
           <View style={styles.askCard}>
             <Text style={styles.sectionLabel}>ASK THE SELLER</Text>
             <Text style={styles.askHelp}>
-              Ask about fit, condition, shipping, trades, or whether they would consider selling.
+              Ask about fit, condition, shipping, trades, or the asking price.
             </Text>
             <TextInput
               value={question}
@@ -587,7 +577,7 @@ function marketListingShareTitle(listing: Listing) {
 }
 
 function marketListingShareStatus(listing: Listing) {
-  if (listing.price_cents != null) return `$${(listing.price_cents / 100).toFixed(0)}`;
+  if (listing.price_cents != null) return dollars(listing.price_cents);
   if (listing.listing_type === 'trade') return 'Open to trade';
   if (listing.listing_type === 'collection') {
     return listing.accepts_offers === false ? 'Guild Collection' : 'Guild Collection · offers welcome';

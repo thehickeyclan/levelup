@@ -120,3 +120,8 @@ export function primaryImageUsesClean(
   const primary = primaryListingImage(images);
   return Boolean(primary?.use_clean && primary?.clean_public_url);
 }
+
+/** Use the same selected photo variants and order as the listing. */
+export function storyImages(rows:MarketListingImageRow[]|null|undefined) {
+  return [...new Set(sortListingImages(rows??[]).map(listingImageDisplayUrl).filter(Boolean))].slice(0,6);
+}

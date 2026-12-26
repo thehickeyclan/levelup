@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
   const { data: listing } = await supabase
     .from('market_listings')
     .select('seller_id, description, wear_state, brand, model, colorway, model_year, size, condition')
+    .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
     .single();
 

@@ -1,3 +1,4 @@
+import { isCroninCombat } from '@/lib/market/sole-construction';
 /** Strip markdown bullets and extra whitespace from catalog/AI spec fields. */
 export function sanitizeCatalogDisplayText(text: string | null | undefined): string | null {
   const trimmed = text?.trim();
@@ -73,6 +74,9 @@ const CURATED_CATALOG_HISTORY: Record<string, string> = {
 };
 
 export function curatedCatalogHistory(brand: string, model: string): string | null {
+  if (isCroninCombat(brand,model)) {
+    return 'The Cronin Combat Speed uses a split sole. Look underneath the shoe to see the gap between the rubber at the heel and the rubber under the ball of the foot.';
+  }
   const key = `${brand.trim().toLowerCase()}|${model.trim().toLowerCase()}`;
   return CURATED_CATALOG_HISTORY[key] ?? null;
 }

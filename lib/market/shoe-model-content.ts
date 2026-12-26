@@ -1,3 +1,4 @@
+import { catalogSole } from '@/lib/market/sole-construction';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { callClaude, extractJsonFromClaude } from '@/lib/market/ai/client';
@@ -157,7 +158,7 @@ export function shoeModelAboutFromRow(
     release_year: releaseYear,
     shoe_type: sanitizeCatalogDisplayText(row.shoe_type as string | null),
     upper_material: sanitizeCatalogDisplayText(row.upper_material as string | null),
-    sole_type: sanitizeCatalogDisplayText(row.sole_description as string | null),
+    sole_type: catalogSole(brand, model, sanitizeCatalogDisplayText(row.sole_description as string | null)) ?? null,
     closure_type: sanitizeCatalogDisplayText(row.closure_type as string | null),
     fit_notes: sanitizeCatalogDisplayText(row.fit_notes as string | null),
     notable_features: sanitizeCatalogDisplayText(row.notable_features as string | null),
@@ -383,6 +384,7 @@ export async function ensureShoeModelContent(
 
     if (shouldGenerateSpecs) {
       specs = await generateAboutSpecs(brand, model, releaseYear, entry);
+      specs.sole_type = catalogSole(brand, model, specs.sole_type) ?? undefined;
       groundedEntry = mergeSpecsIntoEntry(entry, specs);
       entry = groundedEntry;
     }

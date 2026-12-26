@@ -1,3 +1,4 @@
+import { catalogSole } from '@/lib/market/sole-construction';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { inferColorFamilyFromColorway } from '@/lib/market/color-family';
 import { findCatalogEntry, type CatalogEntryRow } from '@/lib/market/shoe-id/catalog';
@@ -61,7 +62,7 @@ export function enrichmentFromCatalog(
     colorway_aliases: resolveColorwayAliases(entry, colorwayHint || colorway),
     color_family: colorway ? inferColorFamilyFromColorway(colorway) || undefined : undefined,
     upper_material: entry.upper_material?.trim() || null,
-    sole_description: entry.sole_description?.trim() || null,
+    sole_description: catalogSole(entry.brand, entry.model, entry.sole_description?.trim()) || null,
   };
 }
 

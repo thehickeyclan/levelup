@@ -107,7 +107,9 @@ If the seller sends only a short personal note with sparse context, you may ask 
 
 ${LISTING_DESCRIPTION_FORMAT}
 
-Return ONLY valid JSON: { "has_draft": boolean, "message"?: string, "draft"?: { "title"?, "brand"?, "model"?, "colorway"?, "size"?, "condition"?, "price_cents"?, "description", "listing_type"? } }`;
+Check every attached photo, especially the bottom view. In draft.outsole_view return "split" for visibly separate heel and forefoot rubber with a gap at the arch, "continuous" for a connected rubber outsole, or "unclear" without a clear bottom view. Give the one-based photo number as draft.outsole_photo when clear. Tread grooves or pods alone do not establish a split. If the photos and model disagree or the sole is unclear, omit construction claims. Never predict grip.
+
+Return ONLY valid JSON: { "has_draft": boolean, "message"?: string, "draft"?: { "outsole_view"?, "outsole_photo"?, "title"?, "brand"?, "model"?, "colorway"?, "size"?, "condition"?, "price_cents"?, "description", "listing_type"? } }`;
 
 /** @deprecated Use SELLER_AI_DISCLAIMER on seller flows only. */
 export const AI_DISCLAIMER = SELLER_AI_DISCLAIMER;

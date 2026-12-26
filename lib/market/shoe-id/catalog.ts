@@ -1,3 +1,4 @@
+import { catalogSole } from '@/lib/market/sole-construction';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { SaleComp } from '@/lib/market/shoe-id/schemas';
 import {
@@ -100,7 +101,7 @@ BRAND: ${entry.brand}
 MODEL: ${entry.model}${entry.model_aliases?.length ? ` (also known as: ${entry.model_aliases.join(', ')})` : ''}
 YEARS: ${entry.years_produced ?? '—'}
 VISUAL IDENTIFIERS: ${entry.visual_identifiers?.join('; ') ?? '—'}
-SOLE: ${entry.sole_description ?? '—'}
+SOLE: ${catalogSole(entry.brand, entry.model, entry.sole_description) ?? '—'}
 UPPER: ${entry.upper_material ?? '—'}
 LOGO: ${entry.logo_placement ?? '—'}
 WEIGHT: ${entry.weight ?? '—'}

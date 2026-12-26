@@ -393,7 +393,7 @@ export default function EditListingPage() {
   );
 
   const runIdentityRefreshPipeline = useCallback(
-    async (opts?: { refreshDescription?: boolean }) => {
+    async () => {
       if (pipelineRunning.current) return;
       const brand = form.brand.trim();
       const model = form.model.trim();
@@ -520,10 +520,9 @@ export default function EditListingPage() {
           }
         }
 
-        if (opts?.refreshDescription || !descriptionTouchedRef.current) {
+        if (!descriptionTouchedRef.current) {
           await generateDescription(undefined, {
             silent: true,
-            force: Boolean(opts?.refreshDescription),
             formSnapshot: merged,
             collectorNotes,
             conditionAnalysis,
@@ -576,7 +575,7 @@ export default function EditListingPage() {
     setError(null);
     try {
       lockShoeIdentity();
-      await runIdentityRefreshPipeline({ refreshDescription: true });
+      await runIdentityRefreshPipeline();
       setIdentitySavedFlash(true);
       window.setTimeout(() => setIdentitySavedFlash(false), 2500);
     } catch (err) {
@@ -590,7 +589,6 @@ export default function EditListingPage() {
     sellerNote?: string,
     opts?: {
       silent?: boolean;
-      force?: boolean;
       formSnapshot?: typeof form;
       collectorNotes?: string | null;
       conditionAnalysis?: AiCondition | null;
@@ -602,7 +600,7 @@ export default function EditListingPage() {
       if (!opts?.silent) setError('Add a model before generating a description.');
       return;
     }
-    if (opts?.silent && descriptionTouchedRef.current && !opts?.force) return;
+    if (opts?.silent && descriptionTouchedRef.current) return;
 
     if (!opts?.silent) {
       descriptionEditedDuringAgentRef.current = false;
@@ -616,6 +614,7 @@ export default function EditListingPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           draftId: listingId,
+          include_listing_photos: true,
           messages: [
             {
               role: 'user',
@@ -652,7 +651,7 @@ export default function EditListingPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Description failed');
-      if (descriptionEditedDuringAgentRef.current) return;
+      if (descriptionEditedDuringAgentRef.current || (opts?.silent && descriptionTouchedRef.current)) return;
       if (data.has_draft && (data.draft?.description || data.draft?.colorway)) {
         const clean = data.draft?.description
           ? sanitizeBuyerListingDescription(data.draft.description)
@@ -661,7 +660,7 @@ export default function EditListingPage() {
         setForm((f) => ({
           ...f,
           ...(clean ? { description: clean } : {}),
-          ...(draftColorway && (!f.colorway.trim() || opts?.force)
+          ...(draftColorway && !f.colorway.trim()
             ? {
                 colorway: draftColorway,
                 color_family:

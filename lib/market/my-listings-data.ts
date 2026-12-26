@@ -91,7 +91,7 @@ export async function fetchMyListings(
     }
     for (let from = 0; ; from += 500) {
       const offers = await supabase.from('market_offers').select('listing_id')
-        .in('listing_id', ids).eq('status','pending').order('id').range(from, from + 499);
+        .in('listing_id', ids).eq('tenant_slug',tenantSlug).eq('status','pending').gt('expires_at',new Date().toISOString()).order('id').range(from, from + 499);
       if (offers.error) throw offers.error;
       for (const o of offers.data) offerCounts.set(o.listing_id, (offerCounts.get(o.listing_id) ?? 0) + 1);
       if (offers.data.length < 500) break;

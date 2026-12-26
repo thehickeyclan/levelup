@@ -38,7 +38,8 @@ export async function getListingModeConstraints(
     .from('market_offers')
     .select('id', { count: 'exact', head: true })
     .eq('listing_id', listingId)
-    .eq('status', 'pending');
+    .eq('status', 'pending')
+    .gt('expires_at', new Date().toISOString());
 
   const pendingOfferCount = pendingOffers ?? 0;
 

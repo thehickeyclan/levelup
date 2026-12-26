@@ -1,23 +1,11 @@
+import { pendingOfferCount } from '@/lib/market/seller-offers-data';
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
 import { primaryListingImageUrl } from '@/lib/market/listing-images';
 import { MarketOrdersClient, type MarketOrderRow } from './market-orders-client';
 
-async function pendingOfferCount(tenantSlug: string, userId: string): Promise<number> {
-  const admin = createAdminClient(tenantSlug);
-  const { data: listings } = await admin.from('market_listings').select('id').eq('seller_id', userId);
-  const ids = (listings ?? []).map((l) => l.id as string);
-  if (!ids.length) return 0;
-  const { count } = await admin
-    .from('market_offers')
-    .select('id', { count: 'exact', head: true })
-    .in('listing_id', ids)
-    .eq('status', 'pending');
-  return count ?? 0;
-}
 
 export default async function MarketOrdersPage({
   searchParams,
@@ -49,7 +37,7 @@ export default async function MarketOrdersPage({
       .or(`buyer_id.eq.${user.id},seller_id.eq.${user.id}`)
       .order('created_at', { ascending: false })
       .limit(50),
-    pendingOfferCount(tenant.slug, user.id),
+    pendingOfferCount(supabase, tenant.slug, user.id),
   ]);
 
   const orders: MarketOrderRow[] = (rows ?? []).map((row) => {

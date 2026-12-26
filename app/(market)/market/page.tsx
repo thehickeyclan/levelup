@@ -1,3 +1,4 @@
+import { pendingOfferCount } from '@/lib/market/seller-offers-data';
 import { activeGiveaway } from '@/lib/market/giveaway';
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
@@ -15,24 +16,6 @@ export const metadata = {
   alternates: { canonical: 'https://www.wrestlingguild.com/market' },
 };
 
-async function fetchPendingOfferCount(tenantSlug: string, userId: string): Promise<number> {
-  const admin = createAdminClient(tenantSlug);
-  const { data: myListings } = await admin
-    .from('market_listings')
-    .select('id')
-    .eq('seller_id', userId);
-
-  const listingIds = (myListings ?? []).map((l) => l.id as string);
-  if (!listingIds.length) return 0;
-
-  const { count } = await admin
-    .from('market_offers')
-    .select('id', { count: 'exact', head: true })
-    .in('listing_id', listingIds)
-    .eq('status', 'pending');
-
-  return count ?? 0;
-}
 
 function parsePriceParam(value: string | undefined): number | undefined {
   if (!value) return undefined;
@@ -103,9 +86,8 @@ export default async function MarketPage({
 
     if (user) {
       try {
-        const admin = createAdminClient(tenant.slug);
         const [offers, collectionCountResult] = await Promise.all([
-          fetchPendingOfferCount(tenant.slug, user.id),
+          pendingOfferCount(supabase, tenant.slug, user.id),
           supabase
             .from('market_listings')
             .select('id', { count: 'exact', head: true })

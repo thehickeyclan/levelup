@@ -19,6 +19,7 @@ export type MessageThreadProps = {
   /** Scroll the thread panel when messages load (default true). Disable on listing Q&A so the product page stays at the top. */
   scrollOnLoad?: boolean;
   onMessageSent?: () => void;
+  initialDraft?: string;
 };
 
 function formatMessageTime(createdAt: string): string {
@@ -77,9 +78,10 @@ export function MessageThread({
   readOnly = false,
   scrollOnLoad = true,
   onMessageSent,
+  initialDraft = '',
 }: MessageThreadProps) {
   const { messages, loading, error, refresh } = useGuildThreadMessages(threadId, currentUserId);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(initialDraft);
   const [sending, setSending] = useState(false);
   const [safetyNotice, setSafetyNotice] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -121,7 +123,7 @@ export function MessageThread({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !initialDraft) {
       e.preventDefault();
       void send();
     }

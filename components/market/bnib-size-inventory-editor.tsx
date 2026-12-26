@@ -32,11 +32,7 @@ export function BnibSizeInventoryEditor({
   };
 
   const addRow = () => {
-    const used = new Set(
-      rows.map((r) => menSizeFromFormValue(r.size_us)).filter(Boolean).map(Number)
-    );
-    const next = [10, 10.5, 11, 11.5, 12, 9.5, 9, 12.5].find((s) => !used.has(s));
-    onChange([...rows, emptySizeInventoryRow(next != null ? String(next) : '10')]);
+    onChange([...rows, emptySizeInventoryRow('')]);
   };
 
   const removeRow = (index: number) => {

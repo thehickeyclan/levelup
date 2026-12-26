@@ -59,7 +59,7 @@ export function QuickTradeListingSheet({
 
   const [brand, setBrand] = useState<string>(MARKET_BRANDS[0]);
   const [model, setModel] = useState('');
-  const [size, setSize] = useState('10');
+  const [size, setSize] = useState('');
   const [condition, setCondition] = useState('');
 
   const lastAutoKey = useRef<string | null>(null);
@@ -79,7 +79,7 @@ export function QuickTradeListingSheet({
     setPublishError(null);
     setBrand(MARKET_BRANDS[0]);
     setModel('');
-    setSize('10');
+    setSize('');
     setCondition('');
     lastAutoKey.current = null;
   }, []);
@@ -450,6 +450,7 @@ export function QuickTradeListingSheet({
                     value={size}
                     onChange={(e) => setSize(e.target.value)}
                   >
+                    <option value="">Select size</option>
                     {BROWSE_US_SIZES.map((s) => (
                       <option key={s} value={String(s)}>
                         {Number.isInteger(s) ? `${s} USM` : `${s.toFixed(1)} USM`}

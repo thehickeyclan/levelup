@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
-import { findThreadIdByContext } from '@/lib/guild-messaging';
+
 import { listingAllowsCashOffer, listingAllowsTradeOffer } from '@/lib/market/accepts-offers';
 import { listingConditionDisplay } from '@/lib/market/wear-state';
 import { primaryListingImageUrl } from '@/lib/market/listing-images';
@@ -59,7 +59,7 @@ export default async function ListingOfferPage({
 }) {
   const { id: listingId } = await params;
   const sp = await searchParams;
-  const defaultTrade = sp.trade === '1';
+  const requestedTrade = sp.trade === '1';
 
   const headersList = await headers();
   const host = headersList.get('host') || '';
@@ -70,23 +70,25 @@ export default async function ListingOfferPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect(`/login?redirect=/market/listing/${listingId}/offer`);
+  if (!user)
+    redirect(
+      `/login?redirect=${encodeURIComponent(`/market/listing/${listingId}/offer${requestedTrade ? '?trade=1' : ''}`)}`,
+    );
 
   const { data: listing } = await supabase
     .from('market_listings')
-    .select(`
+    .select(
+      `
       id, title, brand, model, size, condition, wear_state, model_year, status, seller_id, listing_type,
       price_cents, open_to_trade, accepts_offers, colorway, disclosure_tags,
       market_listing_images(public_url, clean_public_url, use_clean, display_order)
-    `)
+    `,
+    )
+    .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
     .maybeSingle();
 
-  if (
-    !listing ||
-    listing.status !== 'active' ||
-    listing.seller_id === user.id
-  ) {
+  if (!listing || listing.status !== 'active' || listing.seller_id === user.id) {
     redirect(`/market/listing/${listingId}`);
   }
 
@@ -94,6 +96,7 @@ export default async function ListingOfferPage({
   const allowsCash = listingAllowsCashOffer(listingRow);
   const allowsTrade = listingAllowsTradeOffer(listingRow);
 
+  const defaultTrade = requestedTrade || (!allowsCash && allowsTrade);
   if (defaultTrade && !allowsTrade) {
     redirect(`/market/listing/${listingId}`);
   }
@@ -103,14 +106,16 @@ export default async function ListingOfferPage({
 
   const { data: myRows } = await supabase
     .from('market_listings')
-    .select(`
+    .select(
+      `
       id, title, brand, model, size, condition, wear_state, model_year,
       market_listing_images(public_url, clean_public_url, use_clean, display_order)
-    `)
+    `,
+    )
     .eq('seller_id', user.id)
     .eq('status', 'active')
-    .neq('listing_type', 'collection')
-    .neq('listing_type', 'vault')
+    .eq('tenant_slug', tenant.slug)
+    .is('locked_buyer_id', null)
     .neq('id', listingId)
     .order('created_at', { ascending: false })
     .limit(50);
@@ -123,15 +128,33 @@ export default async function ListingOfferPage({
     .from('market_offers')
     .select('id, offer_type, amount_cents, status, created_at')
     .eq('listing_id', listingId)
+    .eq('tenant_slug', tenant.slug)
     .eq('buyer_id', user.id)
     .in('status', ['pending', 'accepted'])
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  const threadId = pendingOffer
-    ? await findThreadIdByContext(admin, 'offer', { offerId: pendingOffer.id as string })
-    : null;
+  let threadId: string | null = null;
+  if (pendingOffer) {
+    const { data: thread } = await admin
+      .from('guild_threads')
+      .select('id,participant_ids')
+      .eq('tenant_slug', tenant.slug)
+      .eq('thread_type', 'offer')
+      .eq('is_public', false)
+      .eq('offer_id', pendingOffer.id)
+      .maybeSingle();
+    const ids = thread?.participant_ids;
+    if (
+      Array.isArray(ids) &&
+      ids.length === 2 &&
+      ids.includes(user.id) &&
+      ids.includes(listing.seller_id)
+    ) {
+      threadId = thread!.id;
+    }
+  }
 
   const justSent = sp.sent === '1';
 
@@ -140,6 +163,8 @@ export default async function ListingOfferPage({
       listingId={listingId}
       listing={toSummary(listingRow)}
       myListings={myListings}
+      allowsCash={allowsCash}
+      allowsTrade={allowsTrade}
       defaultTrade={defaultTrade}
       currentUserId={user.id}
       justSent={justSent}

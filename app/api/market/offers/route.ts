@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
   const { data: listing } = await supabase
     .from('market_listings')
     .select('id, seller_id, status, listing_type, title, brand, model, price_cents, locked_buyer_id, accepts_offers, open_to_trade')
-    .eq('id', listingId)
+    .eq('tenant_slug', tenant.slug).eq('id', listingId)
     .single();
 
   if (!listing || listing.status !== 'active') {
@@ -149,7 +149,7 @@ export async function POST(req: NextRequest) {
     const { data: tradeListing } = await supabase
       .from('market_listings')
       .select('id, seller_id, status, locked_buyer_id')
-      .eq('id', tradeListingId!)
+      .eq('tenant_slug', tenant.slug).eq('id', tradeListingId!)
       .maybeSingle();
     if (
       !tradeListing ||
@@ -164,6 +164,7 @@ export async function POST(req: NextRequest) {
   const { data: existingPending } = await admin
     .from('market_offers')
     .select('id')
+    .eq('tenant_slug', tenant.slug)
     .eq('listing_id', listingId)
     .eq('buyer_id', user!.id)
     .eq('status', 'pending')
@@ -246,6 +247,7 @@ export async function POST(req: NextRequest) {
   const { count: pendingCount } = await admin
     .from('market_offers')
     .select('id', { count: 'exact', head: true })
+    .eq('tenant_slug', tenant.slug)
     .eq('listing_id', listingId)
     .eq('status', 'pending');
 

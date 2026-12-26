@@ -94,32 +94,10 @@ Return ONLY valid JSON: suggested_low_cents, suggested_mid_cents, suggested_high
 
 /** Shown on seller create/edit flow only — AI tools are private. */
 export const SELLER_AI_DISCLAIMER =
-  'AI condition and price tools are private to you. Buyers only see your photos, wear state, condition, and description — never AI badges on photos.';
+  'Buyers can see the photo grade and summary. Price guidance and seller tips stay private.';
 
 /** Buyer-facing listing copy — one abbreviated flowing paragraph; fields live elsewhere on the listing. */
-export const LISTING_DESCRIPTION_FORMAT = `Write one abbreviated buyer-facing paragraph for this wrestling shoe (~60–100 words, one tight paragraph).
-
-Target voice (match structure — do not copy unless it is the same shoe):
-"The Nike Inflict 3 in the "Pure Platinum / Racer Blue / Volt" colorway is a sleek, high-energy wrestling shoe engineered for athletes who demand rapid agility and standout style on the mat. It features a lightweight, breathable mesh upper that ensures optimal airflow, paired with supportive synthetic overlays that wrap the midfoot for a secure, locked-in fit during explosive shots. The supportive mid-top silhouette is equipped with an integrated lace-cover strap system to keep laces completely streamlined and out of the way through quick scrambles. Underfoot, a full-length, low-profile rubber outsole delivers elite multi-directional traction, providing the exceptional grip, stability, and edge-to-edge control that the Inflict series is legendary for. Combining a modern platinum and blue base with striking volt accents, this edition balances a fast, futuristic aesthetic with elite performance and durability."
-
-Format rules:
-- ONE paragraph only (~60–100 words). Used pairs may add ONE short wear sentence (max ~20 words).
-- Open: "The {Brand} {Model} in the "{Colorway}" colorway is…" when colorway is known.
-- Cover upper, fit/lockdown, sole/traction, on-mat performance, and colorway look — use catalog upper/sole facts when provided.
-- Tight, specific wrestling-shoe copy. No filler.
-- Never return only "see photos", "unworn in box", or generic stock-condition copy. Even BNIB listings need specific model/colorway/performance context.
-
-DO NOT include:
-- Bullet lists, section headers, or field labels (Size, Model, Condition, Details, Collector Notes)
-- Long collector-history essays or pasted catalog/collector notes
-- AI scores, pricing, or seller photo tips
-- Athlete signature / PE / Jordan Oliver language unless the model name explicitly includes that athlete or the colorway is a known signature release
-
-Wear state:
-- BNIB / new without box: unworn stock language only.
-- Used: optional one brief wear sentence; no numeric grades.
-
-In JSON, put the description in draft.description as one string (\\n only before an optional wear sentence).`;
+export const LISTING_DESCRIPTION_FORMAT = `Write one or two short sentences, at most 35 words. Describe this actual pair. Use plain language, visible colors, visible wear and seller-confirmed facts. Leave out unknowns, years, catalog history, hype, performance claims, price, scores and contact details. Never imply that unseen parts are undamaged. Return the colorway separately if visible.`;
 
 export const AGENT_SYSTEM_PROMPT = `You are a listing assistant for The Guild Market wrestling shoe marketplace.
 

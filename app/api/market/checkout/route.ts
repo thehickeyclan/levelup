@@ -136,7 +136,7 @@ export async function POST(req: NextRequest) {
     const { data: order } = await admin
       .from('market_orders')
       .select('id, order_ref, amount_cents, shipping_cents, listing_id, buyer_id, seller_id, platform_fee_cents, seller_payout_cents, status, shipping_address')
-      .eq('id', orderId)
+      .eq('tenant_slug', tenant.slug).eq('id', orderId)
       .eq('listing_id', listingId)
       .eq('buyer_id', user!.id)
       .eq('status', 'pending_payment')
@@ -147,13 +147,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (shippingAddress) {
-      await admin.from('market_orders').update({ shipping_address: shippingAddress }).eq('id', orderId);
+      await admin.from('market_orders').update({ shipping_address: shippingAddress }).eq('tenant_slug', tenant.slug).eq('id', orderId);
     }
 
     const { data: listing } = await admin
       .from('market_listings')
       .select('title')
-      .eq('id', listingId)
+      .eq('tenant_slug', tenant.slug).eq('id', listingId)
       .single();
 
     const result = await createCheckoutSession(
@@ -178,7 +178,7 @@ export async function POST(req: NextRequest) {
   const { data: listingRow, error: listingLoadErr } = await admin
     .from('market_listings')
     .select('id, price_cents, shipping_cents, seller_id, title, condition, wear_state, status, locked_buyer_id')
-    .eq('id', listingId)
+    .eq('tenant_slug', tenant.slug).eq('id', listingId)
     .eq('status', 'active')
     .maybeSingle();
 
@@ -211,7 +211,7 @@ export async function POST(req: NextRequest) {
     : await admin
         .from('market_listings')
         .update({ locked_buyer_id: user!.id, locked_at: now })
-        .eq('id', listingId)
+        .eq('tenant_slug', tenant.slug).eq('id', listingId)
         .eq('status', 'active')
         .is('locked_buyer_id', null)
         .select('id, price_cents, shipping_cents, seller_id, title, condition')
@@ -226,7 +226,7 @@ export async function POST(req: NextRequest) {
 
   if (listing.seller_id === user!.id) {
     if (!usesSizeInventory) {
-      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('id', listingId);
+      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('tenant_slug', tenant.slug).eq('id', listingId);
     }
     if (resolvedSizeUs != null && usesSizeInventory) {
       await restoreListingSize(admin, listingId, resolvedSizeUs);
@@ -237,7 +237,7 @@ export async function POST(req: NextRequest) {
   const priceCents = listing.price_cents ?? 0;
   if (priceCents <= 0) {
     if (!usesSizeInventory) {
-      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('id', listingId);
+      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('tenant_slug', tenant.slug).eq('id', listingId);
     }
     if (resolvedSizeUs != null && usesSizeInventory) {
       await restoreListingSize(admin, listingId, resolvedSizeUs);
@@ -283,7 +283,7 @@ export async function POST(req: NextRequest) {
 
   if (orderErr || !order) {
     if (!usesSizeInventory) {
-      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('id', listingId);
+      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('tenant_slug', tenant.slug).eq('id', listingId);
     }
     if (resolvedSizeUs != null && usesSizeInventory) {
       await restoreListingSize(admin, listingId, resolvedSizeUs);

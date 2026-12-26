@@ -69,6 +69,7 @@ export function MarketBrandSelect({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
+        {!value && <option value="">Select brand</option>}
         {options.map((b) => (
           <option key={b} value={b}>
             {b}

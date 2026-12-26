@@ -1212,7 +1212,7 @@ export default function EditListingPage() {
                   key={key}
                   className="rounded-lg bg-muted border border-border px-3 py-2 text-center"
                 >
-                  <p className="text-[10px] text-muted-foreground capitalize">{key}</p>
+                  <p className="text-xs text-muted-foreground capitalize">{key}</p>
                   <p className="text-sm font-semibold">
                     {aiCondition.breakdown[key]?.score ?? '—'}
                   </p>

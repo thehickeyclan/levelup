@@ -1,12 +1,9 @@
+import { cancelPending, orderFields, type HeldOrder } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { tenants } from '@/config/tenants';
 import { getStripeInstance } from '@/lib/stripe/webhooks';
-import {
-  listingIdsInActiveTrades,
-  terminateActiveTrade,
-  type TradeLifecycleRow,
-} from '@/lib/market/trade-lifecycle';
+import { terminateActiveTrade, type TradeLifecycleRow } from '@/lib/market/trade-lifecycle';
 
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -17,14 +14,17 @@ export async function GET(req: NextRequest) {
     if (!ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const results: Record<string, {
-    locksReleased: number;
-    ordersCancelled: number;
-    tradesExpired: number;
-    tradeFeeWindowsExpired: number;
-    offersExpired: number;
-    draftsDeleted: number;
-  }> = {};
+  const results: Record<
+    string,
+    {
+      locksReleased: number;
+      ordersCancelled: number;
+      tradesExpired: number;
+      tradeFeeWindowsExpired: number;
+      offersExpired: number;
+      draftsDeleted: number;
+    }
+  > = {};
 
   for (const slug of Object.keys(tenants)) {
     const admin = createAdminClient(slug);
@@ -35,90 +35,118 @@ export async function GET(req: NextRequest) {
     let offersExpired = 0;
     let draftsDeleted = 0;
 
-    const tradeLockedListingIds = await listingIdsInActiveTrades(admin);
-
-    const { data: staleLocks } = await admin
-      .from('market_listings')
-      .select('id')
-      .eq('status', 'active')
-      .not('locked_at', 'is', null)
-      .lt('locked_at', new Date(Date.now() - 35 * 60 * 1000).toISOString());
-
-    const checkoutStaleLocks = (staleLocks ?? []).filter(
-      (r) => !tradeLockedListingIds.has(r.id as string)
-    );
-
-    if (checkoutStaleLocks.length) {
-      await admin
-        .from('market_listings')
-        .update({ locked_buyer_id: null, locked_at: null })
-        .in('id', checkoutStaleLocks.map((r) => r.id));
-      locksReleased = checkoutStaleLocks.length;
-    }
-
+    const stripe = getStripeInstance(slug);
+    // Do not clear locks by age alone. Close the matching payment session first.
     const { data: staleOrders } = await admin
       .from('market_orders')
-      .select('id, listing_id')
+      .select(orderFields)
+      .eq('tenant_slug', slug)
       .eq('status', 'pending_payment')
-      .lt('created_at', new Date(Date.now() - 35 * 60 * 1000).toISOString());
-
-    if (staleOrders?.length) {
-      await admin.from('market_orders').update({ status: 'cancelled' }).in('id', staleOrders.map((o) => o.id));
-      for (const o of staleOrders) {
-        await admin
-          .from('market_listings')
-          .update({ locked_buyer_id: null, locked_at: null })
-          .eq('id', o.listing_id);
+      .lt('created_at', new Date(Date.now() - 35 * 60000).toISOString())
+      .order('created_at')
+      .order('id')
+      .limit(100);
+    for (const order of (staleOrders ?? []) as HeldOrder[]) {
+      try {
+        const { data: offer, error } = await admin
+          .from('market_offers')
+          .select('accepted_trade_id')
+          .eq('tenant_slug', slug)
+          .eq('accepted_order_id', order.id)
+          .maybeSingle();
+        if (
+          error ||
+          offer?.accepted_trade_id ||
+          (offer && Date.now() - Date.parse(order.created_at) < 86400000)
+        )
+          continue;
+        if (await cancelPending(admin, order, stripe)) {
+          locksReleased++;
+          ordersCancelled++;
+        }
+      } catch {
+        console.error('Market reservation needs review', order.id);
       }
-      ordersCancelled = staleOrders.length;
     }
-
     const { data: expiredTrades } = await admin
       .from('market_trades')
       .select('id')
+      .eq('tenant_slug', slug)
       .eq('status', 'pending')
-      .lt('created_at', new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString());
+      .lt('created_at', new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString())
+      .order('id')
+      .limit(100);
 
     if (expiredTrades?.length) {
-      await admin.from('market_trades').update({ status: 'expired' }).in('id', expiredTrades.map((t) => t.id));
+      await admin
+        .from('market_trades')
+        .update({ status: 'expired' })
+        .eq('tenant_slug', slug)
+        .eq('status', 'pending')
+        .in(
+          'id',
+          expiredTrades.map((t) => t.id)
+        );
       tradesExpired = expiredTrades.length;
     }
 
-    const stripe = getStripeInstance(slug);
     const { data: staleFeeTrades } = await admin
       .from('market_trades')
-      .select(`
-        id, initiator_id, receiver_id,
+      .select(
+        `
+        id,tenant_slug, initiator_id, receiver_id,
         initiator_listing_id, receiver_listing_id,
         initiator_fee_paid, receiver_fee_paid,
         initiator_stripe_session_id, receiver_stripe_session_id
-      `)
+      `
+      )
+      .eq('tenant_slug', slug)
       .in('status', ['receiver_accepted', 'fees_pending'])
-      .lt('expires_at', new Date().toISOString());
+      .lt('expires_at', new Date().toISOString())
+      .order('id')
+      .limit(100);
 
     for (const trade of staleFeeTrades ?? []) {
-      await terminateActiveTrade(admin, stripe, trade as TradeLifecycleRow, {
-        finalStatus: 'expired',
-      });
-      tradeFeeWindowsExpired += 1;
+      try {
+        await terminateActiveTrade(admin, stripe, trade as TradeLifecycleRow, {
+          finalStatus: 'expired',
+        });
+        tradeFeeWindowsExpired += 1;
+      } catch {
+        console.error('Trade needs reconciliation', trade.id);
+      }
     }
 
     const { data: expiredOffers } = await admin
       .from('market_offers')
       .select('id')
+      .eq('tenant_slug', slug)
       .eq('status', 'pending')
-      .lt('expires_at', new Date().toISOString());
+      .lt('expires_at', new Date().toISOString())
+      .order('id')
+      .limit(100);
 
     if (expiredOffers?.length) {
-      await admin.from('market_offers').update({ status: 'expired' }).in('id', expiredOffers.map((o) => o.id));
+      await admin
+        .from('market_offers')
+        .update({ status: 'expired' })
+        .eq('tenant_slug', slug)
+        .eq('status', 'pending')
+        .in(
+          'id',
+          expiredOffers.map((o) => o.id)
+        );
       offersExpired = expiredOffers.length;
     }
 
     const { data: staleDrafts } = await admin
       .from('market_listings')
       .select('id')
+      .eq('tenant_slug', slug)
       .eq('status', 'draft')
-      .lt('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+      .lt('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+      .order('id')
+      .limit(100);
 
     if (staleDrafts?.length) {
       const draftIds = staleDrafts.map((d) => d.id);

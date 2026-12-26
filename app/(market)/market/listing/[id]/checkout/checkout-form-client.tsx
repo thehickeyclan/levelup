@@ -1,33 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Loader2 } from 'lucide-react';
+import Link from 'next/link';
 import { BackLink } from '@/components/back-link';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { listingConditionDisplay } from '@/lib/market/wear-state';
 import { formatMarketShoeSizeDual } from '@/lib/market/listing-sizes';
-import { isValidUsZipCode } from '@/lib/us-zip';
-
-const US_STATES = [
-  'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY',
-  'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND',
-  'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY',
-] as const;
-
-const addressSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  line1: z.string().min(1, 'Address is required'),
-  city: z.string().min(1, 'City is required'),
-  state: z.string().min(2, 'State is required'),
-  zip: z.string().refine(isValidUsZipCode, 'Enter a valid ZIP code'),
-});
-
+import { listingConditionDisplay } from '@/lib/market/wear-state';
 export type CheckoutSummary = {
   listingId: string;
   orderId: string | null;
@@ -45,166 +22,77 @@ export type CheckoutSummary = {
 };
 
 export function ListingCheckoutClient({ summary }: { summary: CheckoutSummary }) {
-  const router = useRouter();
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const form = useForm<z.infer<typeof addressSchema>>({
-    resolver: zodResolver(addressSchema),
-    defaultValues: { name: '', line1: '', city: '', state: '', zip: '' },
-  });
-
-  const wear = (summary.wearState as 'bnib' | 'new_no_box' | 'used' | null) || 'used';
-  const conditionLabel = listingConditionDisplay(wear, summary.condition);
-  const totalCents = summary.amountCents + summary.shippingCents;
-  const displayTitle = summary.model?.trim() || summary.title;
-
-  const onSubmit = form.handleSubmit(async (values) => {
-    setSubmitting(true);
-    setError(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const total = summary.amountCents + summary.shippingCents;
+  const pay = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
     try {
       const res = await fetch('/api/market/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           listingId: summary.listingId,
-          orderId: summary.orderId ?? undefined,
-          sizeUs: summary.selectedSizeUs ?? undefined,
-          shippingAddress: {
-            name: values.name,
-            line1: values.line1,
-            city: values.city,
-            state: values.state,
-            zip: values.zip,
-          },
+          orderId: summary.orderId,
+          sizeUs: summary.selectedSizeUs,
+          totalCents: total,
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Checkout failed');
-      if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
-        return;
-      }
-      router.push('/market/orders?success=true');
+      if (!res.ok || !data.checkoutUrl) throw new Error(data.error || 'Check Orders before trying again.');
+      window.location.assign(data.checkoutUrl);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Checkout failed');
-    } finally {
-      setSubmitting(false);
+      setError(e instanceof Error ? e.message : 'Try again from Orders.');
+      setBusy(false);
     }
-  });
-
+  };
+  const money = (v: number) => '$' + (v / 100).toFixed(2);
   return (
-    <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto space-y-6 bg-background">
-      <BackLink fallbackHref={`/market/listing/${summary.listingId}`} label="Back to listing" />
-
-      <div className="flex gap-3 rounded-xl border border-border bg-card/80 p-3">
-        <div className="w-20 h-20 rounded-xl bg-card shrink-0 overflow-hidden">
-          {summary.imageUrl ? (
-            <img src={summary.imageUrl} alt="" className="w-full h-full object-cover" />
-          ) : null}
-        </div>
-        <div className="min-w-0">
-          <p className="font-semibold text-foreground">{displayTitle}</p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {formatMarketShoeSizeDual(summary.size)} · {conditionLabel}
-          </p>
-          <p className="text-xs text-muted-foreground mt-1">Seller: {summary.sellerName}</p>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-border p-4 space-y-2 text-sm">
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">Item</span>
-          <span>${(summary.amountCents / 100).toFixed(2)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">Shipping</span>
-          <span>${(summary.shippingCents / 100).toFixed(2)}</span>
-        </div>
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">Platform fee</span>
-          <span>$0.00 to you</span>
-        </div>
-        <div className="flex justify-between font-bold text-accent pt-2 border-t border-border">
-          <span>Total</span>
-          <span>${(totalCents / 100).toFixed(2)}</span>
-        </div>
-      </div>
-
-      <form onSubmit={onSubmit} className="space-y-3">
-        <p className="text-sm font-medium text-foreground/80">Shipping address</p>
+    <main className="market-step">
+      <BackLink fallbackHref={'/market/listing/' + summary.listingId} label="Back" />
+      <h1>Review your order</h1>
+      <div className="market-panel flex items-center gap-4">
+        {summary.imageUrl && (
+          <img className="w-24 h-24 object-contain rounded-xl" alt="" src={summary.imageUrl} />
+        )}
         <div>
-          <Label htmlFor="name">Name</Label>
-          <Input id="name" className="mt-1" {...form.register('name')} />
-          {form.formState.errors.name ? (
-            <p className="text-xs text-destructive mt-1">{form.formState.errors.name.message}</p>
-          ) : null}
-        </div>
-        <div>
-          <Label htmlFor="line1">Address line 1</Label>
-          <Input id="line1" className="mt-1" {...form.register('line1')} />
-          {form.formState.errors.line1 ? (
-            <p className="text-xs text-destructive mt-1">{form.formState.errors.line1.message}</p>
-          ) : null}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <Label htmlFor="city">City</Label>
-            <Input id="city" className="mt-1" {...form.register('city')} />
-            {form.formState.errors.city ? (
-              <p className="text-xs text-destructive mt-1">{form.formState.errors.city.message}</p>
-            ) : null}
-          </div>
-          <div>
-            <Label htmlFor="state">State</Label>
-            <select
-              id="state"
-              className="mt-1 flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-              {...form.register('state')}
-            >
-              <option value="">Select</option>
-              {US_STATES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-            {form.formState.errors.state ? (
-              <p className="text-xs text-destructive mt-1">{form.formState.errors.state.message}</p>
-            ) : null}
-          </div>
-        </div>
-        <div>
-          <Label htmlFor="zip">ZIP</Label>
-          <Input id="zip" className="mt-1" {...form.register('zip')} />
-          {form.formState.errors.zip ? (
-            <p className="text-xs text-destructive mt-1">{form.formState.errors.zip.message}</p>
-          ) : null}
-        </div>
-
-        <p className="text-xs text-muted-foreground">
-          You&apos;ll be taken to Stripe to complete payment securely.
-        </p>
-
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
-
-        <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 px-4 pb-2 pt-2 bg-gradient-to-t from-black via-black/95 to-transparent">
-          <Button
-            type="submit"
-            className="w-full min-h-[48px] bg-accent text-accent-foreground font-semibold rounded-full"
-            disabled={submitting}
-          >
-            {submitting ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                Redirecting…
-              </>
-            ) : (
-              'Place market order'
+          <p className="text-accent font-semibold">{summary.brand}</p>
+          <h2 className="font-bold text-xl">{summary.model || summary.title}</h2>
+          <p>
+            {formatMarketShoeSizeDual(summary.size)} ·{' '}
+            {listingConditionDisplay(
+              (summary.wearState || 'used') as 'used' | 'bnib' | 'new_no_box',
+              summary.condition
             )}
-          </Button>
+          </p>
+          <p className="text-muted-foreground text-sm">Sold by {summary.sellerName}</p>
         </div>
-      </form>
-    </div>
+      </div>
+      <div className="market-panel">
+        <p className="flex justify-between">
+          Pair <span>{money(summary.amountCents)}</span>
+        </p>
+        <p className="flex justify-between">
+          Shipping <span>{summary.shippingCents ? money(summary.shippingCents) : 'Included'}</span>
+        </p>
+        <p className="flex justify-between border-t border-border pt-3 font-bold text-xl">
+          Total <span>{money(total)}</span>
+        </p>
+      </div>
+      <p>Enter your U.S. shipping address and payment details on Stripe. Under 18? Ask a parent to help.</p>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <button className="market-action w-full" disabled={busy} onClick={pay}>
+        {busy ? 'Opening Stripe…' : 'Continue to Stripe · ' + money(total)}
+      </button>
+      <Link className="market-link" href="/market/orders">
+        View my orders
+      </Link>
+    </main>
   );
 }

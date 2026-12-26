@@ -1,305 +1,205 @@
+import { calcMarketFees } from '@/lib/market/fees';
+import { resolvePayoutRecipientId } from '@/lib/market/seller';
+import { offerSize } from '@/lib/market/checkout-state';
+import { inventory } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
-import { calcMarketFees } from '@/lib/market/fees';
-import {
-  fetchListingSizes,
-  parseListingSizeUs,
-  reserveListingSize,
-  restoreListingSize,
-} from '@/lib/market/listing-sizes';
-import { resolvePayoutRecipientId } from '@/lib/market/seller';
+import { parseListingSizeUs } from '@/lib/market/listing-sizes';
 import { getStripeInstance } from '@/lib/stripe/webhooks';
 import { publicOriginForStripeRedirect } from '@/lib/stripe-redirect-origin';
-import type { ShippingAddress } from '@/lib/market/shipping';
+import {
+  adoptLegacyHold,
+  cancelPending,
+  orderFields,
+  reserveOrder,
+  type HeldOrder,
+} from '@/lib/market/reservation';
 
-function hasCompleteShippingAddress(address: ShippingAddress | null | undefined) {
-  return Boolean(
-    address?.name?.trim() &&
-      address?.line1?.trim() &&
-      address?.city?.trim() &&
-      address?.state?.trim() &&
-      address?.zip?.trim()
-  );
-}
-
-async function createCheckoutSession(
-  admin: ReturnType<typeof createAdminClient>,
-  tenantSlug: string,
-  host: string,
-  req: NextRequest,
-  order: { id: string; order_ref: string; amount_cents: number; shipping_cents: number; listing_id: string; buyer_id: string; seller_id: string; platform_fee_cents: number; seller_payout_cents: number },
-  listingTitle: string,
-  options: { collectShippingAddress?: boolean } = {}
-) {
-  const stripeEnabled = process.env.STRIPE_CHECKOUT_ENABLED === 'true';
-  if (!stripeEnabled) {
-    return { error: NextResponse.json({ error: 'Online payment is not enabled' }, { status: 503 }) };
-  }
-
-  const origin = publicOriginForStripeRedirect(host, req);
-  const stripe = getStripeInstance(tenantSlug);
-  const priceCents = order.amount_cents;
-  const shippingCents = order.shipping_cents ?? 0;
-
-  const lineItems: { price_data: { currency: string; product_data: { name: string }; unit_amount: number }; quantity: number }[] = [
-    {
-      price_data: {
-        currency: 'usd',
-        product_data: { name: listingTitle || 'Guild Market item' },
-        unit_amount: priceCents,
-      },
-      quantity: 1,
-    },
-  ];
-
-  if (shippingCents > 0) {
-    lineItems.push({
-      price_data: {
-        currency: 'usd',
-        product_data: { name: 'Shipping' },
-        unit_amount: shippingCents,
-      },
-      quantity: 1,
-    });
-  }
-
-  const session = await stripe.checkout.sessions.create({
-    mode: 'payment',
-    line_items: lineItems,
-    ...(options.collectShippingAddress
-      ? {
-          shipping_address_collection: {
-            allowed_countries: ['US'],
-          },
-        }
-      : {}),
-    payment_intent_data: {
-      metadata: {
-        app: 'guild-market',
-        market_checkout: 'true',
-        tenant_slug: tenantSlug,
-        market_order_id: order.id,
-        listing_id: order.listing_id,
-        buyer_id: order.buyer_id,
-        seller_id: order.seller_id,
-      },
-    },
-    success_url: `${origin}/market/orders?success=true&order=${order.order_ref}`,
-    cancel_url: `${origin}/market/listing/${order.listing_id}/checkout?order=${order.id}`,
-    metadata: {
-      app: 'guild-market',
-      market_checkout: 'true',
-      tenant_slug: tenantSlug,
-      market_order_id: order.id,
-      listing_id: order.listing_id,
-      buyer_id: order.buyer_id,
-      seller_id: order.seller_id,
-      fee_cents: String(order.platform_fee_cents),
-      payout_cents: String(order.seller_payout_cents),
-    },
-  });
-
-  await admin
-    .from('market_orders')
-    .update({ stripe_checkout_session_id: session.id })
-    .eq('id', order.id);
-
-  return { checkoutUrl: session.url };
-}
-
+const fail = (error: string, status = 409) => NextResponse.json({ error }, { status });
 export async function POST(req: NextRequest) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { tenant, user } = ctx;
   const admin = createAdminClient(tenant.slug);
-
-  const body = (await req.json().catch(() => ({}))) as {
-    listingId?: string;
-    orderId?: string;
-    sizeUs?: number | string;
-    shippingAddress?: ShippingAddress;
-    shipping_address?: ShippingAddress;
-  };
-
-  const listingId = body.listingId?.trim();
-  const orderId = body.orderId?.trim();
-  const shippingAddress = body.shippingAddress ?? body.shipping_address ?? null;
-
-  if (!listingId) return NextResponse.json({ error: 'listingId required' }, { status: 400 });
-
-  const headersList = await headers();
-  const host = headersList.get('host') || '';
-
-  if (orderId) {
-    const { data: order } = await admin
+  if (process.env.STRIPE_CHECKOUT_ENABLED !== 'true') return fail('Online payment is unavailable.', 503);
+  const body = await req.json().catch(() => null);
+  if (typeof body?.listingId !== 'string' || !body.listingId.trim()) return fail('Choose a listing.', 400);
+  const listingId = body.listingId.trim(),
+    buyer = user!.id;
+  const stripe = getStripeInstance(tenant.slug);
+  const origin = publicOriginForStripeRedirect((await headers()).get('host') || '', req);
+  let order: HeldOrder | null = null;
+  let created = false;
+  try {
+    let pending = admin
       .from('market_orders')
-      .select('id, order_ref, amount_cents, shipping_cents, listing_id, buyer_id, seller_id, platform_fee_cents, seller_payout_cents, status, shipping_address')
-      .eq('tenant_slug', tenant.slug).eq('id', orderId)
+      .select(orderFields)
+      .eq('tenant_slug', tenant.slug)
+      .eq('buyer_id', buyer)
       .eq('listing_id', listingId)
-      .eq('buyer_id', user!.id)
-      .eq('status', 'pending_payment')
-      .maybeSingle();
-
+      .eq('status', 'pending_payment');
+    if (body.orderId) pending = pending.eq('id', body.orderId);
+    const { data, error } = await pending.maybeSingle();
+    if (error) return fail('Reopen this purchase from Orders.');
+    order = data as HeldOrder | null;
+    if (!order && body.orderId) return fail('This order is no longer payable.');
     if (!order) {
-      return NextResponse.json({ error: 'Order not found or not payable' }, { status: 404 });
+      order = await reserveOrder(admin, tenant.slug, listingId, buyer, parseListingSizeUs(body.sizeUs));
+      if (!order) return fail('This pair or size is unavailable. Check Orders for an existing reservation.');
+      created = true;
     }
-
-    if (shippingAddress) {
-      await admin.from('market_orders').update({ shipping_address: shippingAddress }).eq('tenant_slug', tenant.slug).eq('id', orderId);
-    }
-
     const { data: listing } = await admin
       .from('market_listings')
-      .select('title')
-      .eq('tenant_slug', tenant.slug).eq('id', listingId)
-      .single();
-
-    const result = await createCheckoutSession(
-      admin,
-      tenant.slug,
-      host,
-      req,
-      order as Parameters<typeof createCheckoutSession>[4],
-      (listing?.title as string) || 'Guild Market item',
+      .select('title,seller_id,locked_buyer_id,locked_at,status,listing_type,price_cents,shipping_cents')
+      .eq('id', listingId)
+      .eq('tenant_slug', tenant.slug)
+      .maybeSingle();
+    if (!listing || listing.status !== 'active' || listing.seller_id !== order.seller_id)
+      return fail('This pair is no longer reserved for this order.');
+    const { data: offer, error: offerErr } = await admin
+      .from('market_offers')
+      .select('status,offer_type,accepted_trade_id,amount_cents,listing_id,buyer_id,message')
+      .eq('tenant_slug', tenant.slug)
+      .eq('accepted_order_id', order.id)
+      .maybeSingle();
+    if (offerErr || (offer && offer.status !== 'accepted')) return fail('Offer unavailable. Refresh Orders.');
+    const fees = calcMarketFees(order.amount_cents);
+    const sizeRows = await inventory(admin, listingId);
+    if (
+      order.seller_id === buyer ||
+      order.amount_cents <= 0 ||
+      order.shipping_cents !== (listing.shipping_cents ?? 0) ||
+      order.platform_fee_cents !== fees.feeCents ||
+      order.seller_payout_cents !== fees.payoutCents ||
+      order.payout_recipient_id !== (await resolvePayoutRecipientId(admin, listing.seller_id)) ||
+      (sizeRows.length ? !sizeRows.some((r) => r.size === Number(order!.size_us)) : order.size_us != null)
+    )
+      return fail('Order details changed. Please contact support.');
+    if (offer) {
+      if (
+        offer.buyer_id !== buyer ||
+        offer.listing_id !== listingId ||
+        offer.amount_cents !== order.amount_cents ||
+        !['cash', 'cash_and_trade'].includes(offer.offer_type) ||
+        Boolean(offer.accepted_trade_id) !== (offer.offer_type === 'cash_and_trade') ||
+        (offerSize(offer.message) && offerSize(offer.message) !== Number(order.size_us))
+      )
+        return fail('The offer terms changed.');
+    } else if (
+      (!created && !order.stripe_checkout_session_id) ||
+      listing.listing_type !== 'sell' ||
+      order.amount_cents !== listing.price_cents
+    )
+      return fail('Reopen this purchase from Orders.');
+    const lifetime = offer ? (offer.accepted_trade_id ? 72 : 24) * 3600000 : 35 * 60000;
+    if (Date.now() - Date.parse(order.created_at) >= lifetime)
+      return fail('This reservation has ended. Refresh Orders.');
+    if (offer?.offer_type === 'cash_and_trade') {
+      const { data: trade } = await admin
+        .from('market_trades')
+        .select('id,expires_at')
+        .eq('tenant_slug', tenant.slug)
+        .eq('id', offer.accepted_trade_id)
+        .eq('initiator_id', buyer)
+        .eq('receiver_listing_id', listingId)
+        .eq('boot_amount_cents', order.amount_cents)
+        .eq('initiator_fee_paid', true)
+        .eq('receiver_fee_paid', true)
+        .eq('status', 'fees_pending')
+        .maybeSingle();
+      if (!trade || Date.parse(trade.expires_at) <= Date.now())
+        return fail('Both trade fees must be paid before the cash payment. Open the trade in Offers.');
+    }
+    const total = order.amount_cents + order.shipping_cents;
+    if (
+      (body.totalCents != null && body.totalCents !== total) ||
+      (!body.orderId && !created && (offer || Number(body.sizeUs ?? 0) !== Number(order.size_us ?? 0)))
+    ) {
+      if (created) await cancelPending(admin, order);
+      return fail('Your order changed. Review the amount and size in Orders before paying.');
+    }
+    const existing = order.stripe_checkout_session_id
+      ? await stripe.checkout.sessions.retrieve(order.stripe_checkout_session_id)
+      : null;
+    if (listing.locked_buyer_id !== buyer || Date.parse(listing.locked_at) !== Date.parse(order.created_at)) {
+      if (!(await adoptLegacyHold(admin, order, existing)))
+        return fail('This pair is no longer reserved for this order.');
+    }
+    if (existing) {
+      if (
+        existing.status !== 'open' ||
+        existing.metadata?.market_order_id !== order.id ||
+        existing.amount_total !== total ||
+        !existing.url
+      )
+        return fail('Check Orders for the payment status.');
+      return NextResponse.json({ checkoutUrl: existing.url, orderRef: order.order_ref });
+    }
+    const metadata = {
+      reservation: 'v2',
+      app: 'guild-market',
+      market_checkout: 'true',
+      tenant_slug: tenant.slug,
+      market_order_id: order.id,
+      listing_id: listingId,
+      buyer_id: buyer,
+      seller_id: order.seller_id,
+    };
+    const item = (name: string, unit_amount: number) => ({
+      price_data: { currency: 'usd', product_data: { name }, unit_amount },
+      quantity: 1,
+    });
+    // Stripe allows 30 minutes to 24 hours. Short remaining windows are closed by the reservation sweep.
+    const expiresAt = Math.floor((Date.parse(order.created_at) + lifetime) / 1000);
+    const remaining = expiresAt - Date.now() / 1000;
+    const session = await stripe.checkout.sessions.create(
       {
-        collectShippingAddress: !hasCompleteShippingAddress(
-          shippingAddress ?? (order.shipping_address as ShippingAddress | null)
-        ),
-      }
+        ...(remaining > 1860 && remaining <= 86400 ? { expires_at: expiresAt } : {}),
+        mode: 'payment',
+        shipping_address_collection: { allowed_countries: ['US'] },
+        line_items: [
+          item(
+            (listing.title || 'Guild Market pair') + (order.size_us ? ' · US ' + order.size_us : ''),
+            order.amount_cents
+          ),
+          ...(order.shipping_cents ? [item('Shipping', order.shipping_cents)] : []),
+        ],
+        payment_intent_data: { metadata },
+        metadata,
+        success_url: origin + '/market/orders/' + order.id + '?return=1',
+        cancel_url: origin + '/market/listing/' + listingId + '/checkout?order=' + order.id,
+      },
+      { idempotencyKey: 'guild-order-' + order.id }
     );
-    if ('error' in result && result.error) return result.error;
-    return NextResponse.json({ checkoutUrl: result.checkoutUrl, orderRef: order.order_ref });
+    if (!session.url) throw new Error('Missing session');
+    const saved = await admin
+      .from('market_orders')
+      .update({ stripe_checkout_session_id: session.id })
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', order.id)
+      .eq('status', 'pending_payment')
+      .is('stripe_checkout_session_id', null)
+      .select('id')
+      .maybeSingle();
+    if (!saved.data) {
+      const check = await admin
+        .from('market_orders')
+        .select('id')
+        .eq('tenant_slug', tenant.slug)
+        .eq('id', order.id)
+        .eq('status', 'pending_payment')
+        .eq('stripe_checkout_session_id', session.id)
+        .maybeSingle();
+      if (!check.data) {
+        if (!check.error) await stripe.checkout.sessions.expire(session.id);
+        throw new Error('Unable to attach session');
+      }
+    }
+    return NextResponse.json({ checkoutUrl: session.url, orderRef: order.order_ref });
+  } catch {
+    if (order && created) await cancelPending(admin, order).catch(() => false);
+    return fail('Checkout could not start. Check Orders before retrying.', 503);
   }
-
-  const now = new Date().toISOString();
-
-  const { data: listingRow, error: listingLoadErr } = await admin
-    .from('market_listings')
-    .select('id, price_cents, shipping_cents, seller_id, title, condition, wear_state, status, locked_buyer_id')
-    .eq('tenant_slug', tenant.slug).eq('id', listingId)
-    .eq('status', 'active')
-    .maybeSingle();
-
-  if (listingLoadErr || !listingRow) {
-    return NextResponse.json({ error: 'This listing is no longer available.' }, { status: 409 });
-  }
-
-  const inventorySizes = await fetchListingSizes(admin, listingId);
-  const usesSizeInventory = inventorySizes.length > 0;
-
-  let resolvedSizeUs = parseListingSizeUs(body.sizeUs);
-  if (usesSizeInventory) {
-    if (!resolvedSizeUs) {
-      return NextResponse.json({ error: 'Select a size before checkout.' }, { status: 400 });
-    }
-    const reserve = await reserveListingSize(admin, listingId, resolvedSizeUs);
-    if (!reserve.ok) {
-      return NextResponse.json({ error: reserve.error }, { status: 409 });
-    }
-  }
-
-  if (!usesSizeInventory) {
-    if (listingRow.locked_buyer_id && listingRow.locked_buyer_id !== user!.id) {
-      return NextResponse.json({ error: 'This listing is no longer available.' }, { status: 409 });
-    }
-  }
-
-  const { data: listing, error: lockErr } = usesSizeInventory
-    ? { data: listingRow, error: null }
-    : await admin
-        .from('market_listings')
-        .update({ locked_buyer_id: user!.id, locked_at: now })
-        .eq('tenant_slug', tenant.slug).eq('id', listingId)
-        .eq('status', 'active')
-        .is('locked_buyer_id', null)
-        .select('id, price_cents, shipping_cents, seller_id, title, condition')
-        .single();
-
-  if (lockErr || !listing) {
-    if (resolvedSizeUs != null && usesSizeInventory) {
-      await restoreListingSize(admin, listingId, resolvedSizeUs);
-    }
-    return NextResponse.json({ error: 'This listing is no longer available.' }, { status: 409 });
-  }
-
-  if (listing.seller_id === user!.id) {
-    if (!usesSizeInventory) {
-      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('tenant_slug', tenant.slug).eq('id', listingId);
-    }
-    if (resolvedSizeUs != null && usesSizeInventory) {
-      await restoreListingSize(admin, listingId, resolvedSizeUs);
-    }
-    return NextResponse.json({ error: 'You cannot buy your own listing.' }, { status: 400 });
-  }
-
-  const priceCents = listing.price_cents ?? 0;
-  if (priceCents <= 0) {
-    if (!usesSizeInventory) {
-      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('tenant_slug', tenant.slug).eq('id', listingId);
-    }
-    if (resolvedSizeUs != null && usesSizeInventory) {
-      await restoreListingSize(admin, listingId, resolvedSizeUs);
-    }
-    return NextResponse.json({ error: 'Listing has no price.' }, { status: 400 });
-  }
-
-  const shippingCents = listing.shipping_cents ?? 0;
-  const { feeCents, payoutCents } = calcMarketFees(priceCents);
-  const payoutRecipientId = await resolvePayoutRecipientId(admin, listing.seller_id);
-
-  const { data: aiRow } = await admin
-    .from('market_ai_analysis')
-    .select('condition_grade_suggested, condition_score')
-    .eq('listing_id', listingId)
-    .maybeSingle();
-
-  const orderInsert: Record<string, unknown> = {
-    tenant_slug: tenant.slug,
-    listing_id: listingId,
-    buyer_id: user!.id,
-    seller_id: listing.seller_id,
-    payout_recipient_id: payoutRecipientId,
-    amount_cents: priceCents,
-    shipping_cents: shippingCents,
-    platform_fee_cents: feeCents,
-    seller_payout_cents: payoutCents,
-    status: 'pending_payment',
-    shipping_address: shippingAddress,
-    seller_condition: listing.condition,
-    ai_condition_grade: aiRow?.condition_grade_suggested ?? null,
-    ai_condition_score: aiRow?.condition_score ?? null,
-  };
-  if (resolvedSizeUs != null) {
-    orderInsert.size_us = resolvedSizeUs;
-  }
-
-  const { data: order, error: orderErr } = await admin
-    .from('market_orders')
-    .insert(orderInsert)
-    .select('id, order_ref, amount_cents, shipping_cents, listing_id, buyer_id, seller_id, platform_fee_cents, seller_payout_cents')
-    .single();
-
-  if (orderErr || !order) {
-    if (!usesSizeInventory) {
-      await admin.from('market_listings').update({ locked_buyer_id: null, locked_at: null }).eq('tenant_slug', tenant.slug).eq('id', listingId);
-    }
-    if (resolvedSizeUs != null && usesSizeInventory) {
-      await restoreListingSize(admin, listingId, resolvedSizeUs);
-    }
-    return NextResponse.json({ error: orderErr?.message || 'Order failed' }, { status: 500 });
-  }
-
-  const result = await createCheckoutSession(
-    admin,
-    tenant.slug,
-    host,
-    req,
-    order as Parameters<typeof createCheckoutSession>[4],
-    (listing.title as string) || 'Guild Market item',
-    { collectShippingAddress: !hasCompleteShippingAddress(shippingAddress) }
-  );
-  if ('error' in result && result.error) return result.error;
-  return NextResponse.json({ checkoutUrl: result.checkoutUrl, orderRef: order.order_ref });
 }

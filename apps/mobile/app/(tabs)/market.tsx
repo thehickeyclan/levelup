@@ -18,7 +18,7 @@ import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { promptSignIn } from '@/lib/guest';
 import { useMarketAttention } from '@/lib/use-market-attention';
-import { colors, typography } from '@/lib/theme';
+import { marketColors as colors, typography } from '@/lib/theme';
 import { MarketStory } from '@/components/market-story';
 import {
   photos,
@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
   container: { paddingHorizontal: 15, paddingTop: 12, paddingBottom: 90 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 50 },
   columns: { gap: 12 },
-  kicker: { ...typography.bodyBold, fontSize: 10, letterSpacing: 1.6, color: colors.accentLight },
+  kicker: { ...typography.bodyBold, fontSize: 12, letterSpacing: 1.6, color: colors.accentLight },
   title: { fontSize: 25, fontFamily: 'Inter_700Bold', letterSpacing: -1.2, color: colors.text },
   icon: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   sell: {
@@ -502,7 +502,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#151515ce',
     color: 'white',
-    fontSize: 11,
+    fontSize: 12,
     fontFamily: 'Inter_600SemiBold',
   },
   info: { paddingTop: 9, gap: 3 },
@@ -517,7 +517,7 @@ const styles = StyleSheet.create({
   },
   mode: {
     ...typography.bodySemi,
-    fontSize: 10,
+    fontSize: 12,
     color: '#eed294',
     backgroundColor: '#302819',
     padding: 4,

@@ -10,17 +10,14 @@ import {
 } from '@/lib/market/shipping';
 import { createNotification } from '@/lib/notifications';
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { supabase, tenant, user } = ctx;
   const { id: orderId } = await params;
   const admin = createAdminClient(tenant.slug);
 
-  const order = await getMarketOrderForUser(supabase, orderId, user!.id);
+  const order = await getMarketOrderForUser(supabase, orderId, user!.id, tenant.slug);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   if (order.seller_id !== user!.id) {
     return NextResponse.json({ error: 'Only the seller can mark shipped' }, { status: 403 });
@@ -42,7 +39,7 @@ export async function POST(
   const carrier = normalizeCarrier(body.carrier) as MarketShippingCarrier;
   const now = new Date().toISOString();
 
-  const { error } = await admin
+  const { data: changed, error } = await admin
     .from('market_orders')
     .update({
       tracking_number: tracking,
@@ -50,9 +47,12 @@ export async function POST(
       status: 'shipped',
       shipped_at: now,
     })
-    .eq('id', orderId);
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    .eq('tenant_slug', tenant.slug)
+    .eq('id', orderId)
+    .eq('status', 'paid')
+    .select('id')
+    .maybeSingle();
+  if (!changed) return NextResponse.json({ error: 'Refresh the order before shipping.' }, { status: 409 });
 
   const url = trackingUrl(carrier, tracking);
   await createNotification(admin, {

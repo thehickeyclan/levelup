@@ -3,7 +3,7 @@ import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
-import { findThreadIdByContext } from '@/lib/guild-messaging';
+import { privateTradeThread } from '@/lib/market/trade-lifecycle';
 import { formatSellerDisplayName } from '@/lib/market/seller';
 import {
   mapTradeListingReview,
@@ -36,11 +36,14 @@ export default async function TradePage({
 
   const { data: trade } = await supabase
     .from('market_trades')
-    .select(`
+    .select(
+      `
       id, status, boot_amount_cents, initiator_id, receiver_id,
       initiator_fee_paid, receiver_fee_paid, expires_at,
       initiator_listing_id, receiver_listing_id
-    `)
+    `
+    )
+    .eq('tenant_slug', tenant.slug)
     .eq('id', id)
     .maybeSingle();
 
@@ -49,30 +52,44 @@ export default async function TradePage({
     redirect('/market/offers');
   }
 
-  const [{ data: initiatorUser }, { data: receiverUser }, { data: initiatorListing }, { data: receiverListing }] =
-    await Promise.all([
-      supabase.from('users').select('first_name, last_name').eq('id', trade.initiator_id).maybeSingle(),
-      supabase.from('users').select('first_name, last_name').eq('id', trade.receiver_id).maybeSingle(),
-      supabase
-        .from('market_listings')
-        .select(TRADE_LISTING_REVIEW_SELECT)
-        .eq('id', trade.initiator_listing_id)
-        .maybeSingle(),
-      supabase
-        .from('market_listings')
-        .select(TRADE_LISTING_REVIEW_SELECT)
-        .eq('id', trade.receiver_listing_id)
-        .maybeSingle(),
-    ]);
+  const [
+    { data: initiatorUser },
+    { data: receiverUser },
+    { data: initiatorListing },
+    { data: receiverListing },
+  ] = await Promise.all([
+    supabase.from('users').select('first_name, last_name').eq('id', trade.initiator_id).maybeSingle(),
+    supabase.from('users').select('first_name, last_name').eq('id', trade.receiver_id).maybeSingle(),
+    supabase
+      .from('market_listings')
+      .select(TRADE_LISTING_REVIEW_SELECT)
+      .eq('tenant_slug', tenant.slug)
+      .eq('seller_id', trade.initiator_id)
+      .eq('id', trade.initiator_listing_id)
+      .maybeSingle(),
+    supabase
+      .from('market_listings')
+      .select(TRADE_LISTING_REVIEW_SELECT)
+      .eq('tenant_slug', tenant.slug)
+      .eq('seller_id', trade.receiver_id)
+      .eq('id', trade.receiver_listing_id)
+      .maybeSingle(),
+  ]);
 
   if (!initiatorListing || !receiverListing) redirect('/market/offers');
 
+  const { data: linked } = await supabase
+    .from('market_offers')
+    .select('accepted_order_id')
+    .eq('tenant_slug', tenant.slug)
+    .eq('accepted_trade_id', id)
+    .maybeSingle();
   const isInitiator = trade.initiator_id === user.id;
   const otherId = isInitiator ? trade.receiver_id : trade.initiator_id;
   const otherUser = isInitiator ? receiverUser : initiatorUser;
 
   const admin = createAdminClient(tenant.slug);
-  const threadId = await findThreadIdByContext(admin, 'trade', { tradeId: id });
+  const threadId = await privateTradeThread(admin, tenant.slug, trade);
 
   return (
     <TradeStatusClient
@@ -80,6 +97,7 @@ export default async function TradePage({
       currentUserId={user.id}
       threadId={threadId}
       trade={{
+        order_id: linked?.accepted_order_id,
         id: trade.id as string,
         status: trade.status as string,
         boot_amount_cents: trade.boot_amount_cents as number,
@@ -100,8 +118,12 @@ export default async function TradePage({
           otherUser?.last_name as string
         ),
         expires_at: (trade.expires_at as string | null) ?? null,
-        initiator_listing: mapTradeListingReview(initiatorListing as Parameters<typeof mapTradeListingReview>[0]),
-        receiver_listing: mapTradeListingReview(receiverListing as Parameters<typeof mapTradeListingReview>[0]),
+        initiator_listing: mapTradeListingReview(
+          initiatorListing as Parameters<typeof mapTradeListingReview>[0]
+        ),
+        receiver_listing: mapTradeListingReview(
+          receiverListing as Parameters<typeof mapTradeListingReview>[0]
+        ),
       }}
     />
   );

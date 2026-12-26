@@ -1,14 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { apiFetch } from '@/lib/api';
@@ -25,6 +16,7 @@ type TradeListing = {
 };
 
 type Trade = {
+  order_id?: string | null;
   id: string;
   status: string;
   boot_amount_cents?: number | null;
@@ -69,6 +61,8 @@ function statusCopy(trade: Trade) {
   if (trade.status === 'completed') return 'Trade complete. Both sides are set.';
   if (trade.status === 'cancelled') return 'This trade was cancelled.';
   if (trade.status === 'expired') return 'This trade expired.';
+  if (trade.boot_amount_cents && trade.initiator_fee_paid && trade.receiver_fee_paid)
+    return 'Trade fees paid. Cash payment pending. Do not ship yet.';
   if (trade.viewer_fee_paid) return 'Your side is paid. Waiting on the other side.';
   return 'Trade accepted. Pay the small trade fee to keep it moving.';
 }
@@ -139,7 +133,11 @@ export default function MarketTradeScreen() {
   }
 
   if (loading) {
-    return <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>;
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    );
   }
 
   if (!trade) {
@@ -172,8 +170,8 @@ export default function MarketTradeScreen() {
             <View style={{ flex: 1 }}>
               <Text style={styles.bootLabel}>Cash included</Text>
               <Text style={styles.bootCopy}>
-                {cashSideName} adds {money(trade.boot_amount_cents)}. Both sides pay $4.99;
-                the cash side also pays 3% on the cash kicker. No fee on shoe value.
+                {cashSideName} adds {money(trade.boot_amount_cents)}. Both sides pay $4.99; the cash side also
+                pays 3% on the cash kicker. No fee on shoe value.
               </Text>
             </View>
             <Text style={styles.bootValue}>{money(trade.boot_amount_cents)}</Text>
@@ -184,22 +182,44 @@ export default function MarketTradeScreen() {
       <View style={styles.progressCard}>
         <ProgressRow label="Trade accepted" done />
         <ProgressRow label="Your trade fee" done={Boolean(trade.viewer_fee_paid)} />
-        <ProgressRow label="Both sides paid" done={Boolean(trade.initiator_fee_paid && trade.receiver_fee_paid)} />
+        <ProgressRow
+          label="Both fees paid"
+          done={Boolean(trade.initiator_fee_paid && trade.receiver_fee_paid)}
+        />
       </View>
 
       {canAct && !trade.viewer_fee_paid ? (
         <Pressable style={styles.primaryButton} onPress={() => void payFee()} disabled={busy}>
-          {busy ? <ActivityIndicator color={colors.black} /> : <Text style={styles.primaryText}>Pay {moneyExact(feeTotal)} trade fee</Text>}
+          {busy ? (
+            <ActivityIndicator color={colors.black} />
+          ) : (
+            <Text style={styles.primaryText}>Pay {moneyExact(feeTotal)} trade fee</Text>
+          )}
         </Pressable>
       ) : null}
 
+      {!!trade.order_id && (
+        <Pressable
+          style={styles.primaryButton}
+          onPress={() => router.push(('/order/' + trade.order_id) as never)}
+        >
+          <Text style={styles.primaryText}>
+            {trade.viewer_side === 'initiator' &&
+            trade.initiator_fee_paid &&
+            trade.receiver_fee_paid &&
+            canAct
+              ? 'Review cash payment'
+              : 'View order'}
+          </Text>
+        </Pressable>
+      )}
       {trade.thread_id ? (
         <Pressable style={styles.secondaryButton} onPress={() => router.push(`/thread/${trade.thread_id}`)}>
           <Text style={styles.secondaryText}>Message trade partner</Text>
         </Pressable>
       ) : null}
 
-      {canAct ? (
+      {canAct && !trade.viewer_fee_paid ? (
         <Pressable style={styles.dangerButton} onPress={() => void cancelTrade()} disabled={busy}>
           <Text style={styles.dangerText}>Cancel this trade</Text>
         </Pressable>
@@ -220,7 +240,9 @@ function TradeCard({ listing }: { listing?: TradeListing | null }) {
       <View style={{ flex: 1 }}>
         <Text style={styles.tradeTitle}>{titleFor(listing)}</Text>
         <Text style={styles.tradeMeta}>
-          {[listing?.size ? `Size ${listing.size}` : null, listing?.condition_label].filter(Boolean).join(' · ') || 'Guild listing'}
+          {[listing?.size ? `Size ${listing.size}` : null, listing?.condition_label]
+            .filter(Boolean)
+            .join(' · ') || 'Guild listing'}
         </Text>
       </View>
     </View>
@@ -240,31 +262,106 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 48 },
-  kicker: { ...typography.brand, color: colors.accent, fontSize: 10, marginBottom: 7 },
+  kicker: { ...typography.brand, color: colors.accent, fontSize: 12, marginBottom: 7 },
   heading: { ...typography.display, color: colors.text, fontSize: 31 },
   sub: { ...typography.body, color: colors.textMuted, fontSize: 13, lineHeight: 19, marginTop: 6 },
   error: { ...typography.body, color: colors.danger, fontSize: 12, marginTop: 12 },
-  card: { marginTop: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 16, padding: 14 },
-  cardLabel: { ...typography.bodyBold, color: colors.accent, fontSize: 11, textTransform: 'uppercase', letterSpacing: 1.4, marginBottom: 8 },
-  tradeCard: { flexDirection: 'row', gap: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 10, backgroundColor: colors.background },
+  card: {
+    marginTop: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 14,
+  },
+  cardLabel: {
+    ...typography.bodyBold,
+    color: colors.accent,
+    fontSize: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 1.4,
+    marginBottom: 8,
+  },
+  tradeCard: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    padding: 10,
+    backgroundColor: colors.background,
+  },
   tradeImage: { width: 78, height: 78, borderRadius: 10, backgroundColor: colors.surfaceRaised },
   tradeTitle: { ...typography.bodyBold, color: colors.text, fontSize: 15 },
   tradeMeta: { ...typography.body, color: colors.textMuted, fontSize: 12, marginTop: 4 },
-  swap: { ...typography.display, color: colors.accent, fontSize: 26, textAlign: 'center', marginVertical: 10 },
-  bootRow: { marginTop: 12, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  swap: {
+    ...typography.display,
+    color: colors.accent,
+    fontSize: 26,
+    textAlign: 'center',
+    marginVertical: 10,
+  },
+  bootRow: {
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
   bootLabel: { ...typography.bodySemi, color: colors.textMuted, fontSize: 12 },
-  bootCopy: { ...typography.body, color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 4, paddingRight: 10 },
+  bootCopy: {
+    ...typography.body,
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 4,
+    paddingRight: 10,
+  },
   bootValue: { ...typography.display, color: colors.accent, fontSize: 24 },
-  progressCard: { marginTop: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 16, padding: 14, gap: 12 },
+  progressCard: {
+    marginTop: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 14,
+    gap: 12,
+  },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: colors.border },
   dotDone: { backgroundColor: colors.success, borderColor: colors.success },
   progressText: { ...typography.bodySemi, color: colors.textMuted, fontSize: 12 },
   progressTextDone: { color: colors.text },
-  primaryButton: { marginTop: 18, minHeight: 50, borderRadius: 12, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  primaryButton: {
+    marginTop: 18,
+    minHeight: 50,
+    borderRadius: 12,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   primaryText: { ...typography.bodyBold, color: colors.black, fontSize: 14 },
-  secondaryButton: { marginTop: 10, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
+  secondaryButton: {
+    marginTop: 10,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   secondaryText: { ...typography.bodyBold, color: colors.accent, fontSize: 14 },
-  dangerButton: { marginTop: 10, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
+  dangerButton: {
+    marginTop: 10,
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dangerText: { ...typography.bodyBold, color: colors.danger, fontSize: 14 },
 });

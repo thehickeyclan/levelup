@@ -42,23 +42,24 @@
     --chart-5: 27 87% 67%;
   }
 
-  /* Guild Market: warm light storefront, same antique gold */
+  /* Keep Market pages on the same black and gold palette as Browse. */
   .theme-market {
-    --background: 40 20% 97%;
-    --foreground: 0 0% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 11%;
-    --secondary: 40 18% 94%;
-    --secondary-foreground: 0 0% 11%;
-    --muted: 40 16% 92%;
-    --muted-foreground: 0 0% 42%;
+    --background: 0 0% 4%;
+    --foreground: 0 0% 97%;
+    --card: 0 0% 10%;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --secondary: 0 0% 12%;
+    --secondary-foreground: var(--foreground);
+    --muted: 0 0% 15%;
+    --muted-foreground: 0 0% 74%;
+    --accent: 40 57% 64%;
     --accent-foreground: 0 0% 0%;
-    --border: 40 14% 86%;
-    --input: 40 14% 90%;
-    --ring: 43 28% 48%;
-    color-scheme: light;
+    --border: 0 0% 23%;
+    --input: 0 0% 34%;
+    --ring: var(--accent);
+    color-scheme: dark;
   }
 
   .dark {

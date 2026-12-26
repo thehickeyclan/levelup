@@ -1,3 +1,4 @@
+import { fetchListingSizes } from '@/lib/market/listing-sizes';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -22,6 +23,7 @@ type ListingRow = {
   seller_id: string;
   listing_type: string;
   price_cents: number | null;
+  shipping_cents: number;
   open_to_trade: boolean;
   accepts_offers: boolean;
   colorway?: string | null;
@@ -72,7 +74,7 @@ export default async function ListingOfferPage({
   } = await supabase.auth.getUser();
   if (!user)
     redirect(
-      `/login?redirect=${encodeURIComponent(`/market/listing/${listingId}/offer${requestedTrade ? '?trade=1' : ''}`)}`,
+      `/login?redirect=${encodeURIComponent(`/market/listing/${listingId}/offer${requestedTrade ? '?trade=1' : ''}`)}`
     );
 
   const { data: listing } = await supabase
@@ -80,9 +82,9 @@ export default async function ListingOfferPage({
     .select(
       `
       id, title, brand, model, size, condition, wear_state, model_year, status, seller_id, listing_type,
-      price_cents, open_to_trade, accepts_offers, colorway, disclosure_tags,
+      price_cents, shipping_cents,open_to_trade, accepts_offers, colorway, disclosure_tags,
       market_listing_images(public_url, clean_public_url, use_clean, display_order)
-    `,
+    `
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
@@ -92,6 +94,7 @@ export default async function ListingOfferPage({
     redirect(`/market/listing/${listingId}`);
   }
 
+  const sizes = await fetchListingSizes(supabase, listingId);
   const listingRow = listing as ListingRow;
   const allowsCash = listingAllowsCashOffer(listingRow);
   const allowsTrade = listingAllowsTradeOffer(listingRow);
@@ -110,7 +113,7 @@ export default async function ListingOfferPage({
       `
       id, title, brand, model, size, condition, wear_state, model_year,
       market_listing_images(public_url, clean_public_url, use_clean, display_order)
-    `,
+    `
     )
     .eq('seller_id', user.id)
     .eq('status', 'active')
@@ -146,12 +149,7 @@ export default async function ListingOfferPage({
       .eq('offer_id', pendingOffer.id)
       .maybeSingle();
     const ids = thread?.participant_ids;
-    if (
-      Array.isArray(ids) &&
-      ids.length === 2 &&
-      ids.includes(user.id) &&
-      ids.includes(listing.seller_id)
-    ) {
+    if (Array.isArray(ids) && ids.length === 2 && ids.includes(user.id) && ids.includes(listing.seller_id)) {
       threadId = thread!.id;
     }
   }
@@ -161,7 +159,11 @@ export default async function ListingOfferPage({
   return (
     <OfferFormClient
       listingId={listingId}
-      listing={toSummary(listingRow)}
+      listing={{
+        ...toSummary(listingRow),
+        shippingCents: listingRow.shipping_cents,
+        sizes: sizes.filter((r) => r.quantity > 0).map((r) => r.size_us),
+      }}
       myListings={myListings}
       allowsCash={allowsCash}
       allowsTrade={allowsTrade}

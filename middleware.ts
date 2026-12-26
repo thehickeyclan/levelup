@@ -1,3 +1,4 @@
+import {checkoutReturn} from '@/lib/market/checkout-state';
 import { NextRequest, NextResponse } from 'next/server';
 import { getTenantByDomain, resolveHostnameFromHeaders } from '@/config/tenants';
 
@@ -46,7 +47,8 @@ export async function middleware(req: NextRequest) {
       const login = req.nextUrl.clone();
       login.pathname = '/login';
       const mode = req.nextUrl.searchParams.get('type');
-      const target = req.nextUrl.pathname === '/market/listing/new' && mode && ['trade','sell','collection','vault','offers'].includes(mode)
+      const checkout=/^\/market\/listing\/([a-zA-Z0-9-]+)\/checkout$/.exec(req.nextUrl.pathname);
+      const target = checkout?checkoutReturn(checkout[1],req.nextUrl.searchParams.get('order'),req.nextUrl.searchParams.get('size')):req.nextUrl.pathname === '/market/listing/new' && mode && ['trade','sell','collection','vault','offers'].includes(mode)
         ? req.nextUrl.pathname + '?type=' + mode
         : /^\/market\/listing\/[a-zA-Z0-9-]+\/offer$/.test(req.nextUrl.pathname) && req.nextUrl.searchParams.get('trade')==='1'
           ? req.nextUrl.pathname + '?trade=1' : req.nextUrl.pathname;

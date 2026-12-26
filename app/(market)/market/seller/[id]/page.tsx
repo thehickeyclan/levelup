@@ -42,7 +42,7 @@ function InventoryGrid({
     return <p className="text-sm text-muted-foreground">Nothing listed here yet.</p>;
   }
   return (
-    <div className={cn('grid gap-2', compact ? 'grid-cols-3' : 'grid-cols-2')}>
+    <div className={cn('grid gap-2', compact ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2')}>
       {items.map((item) => {
         const badge = showStatusBadge
           ? sellerListingStatusBadge(item.listing_type, 'active')
@@ -57,14 +57,14 @@ function InventoryGrid({
               {item.primary_image_url ? (
                 <img src={item.primary_image_url} alt="" className="w-full h-full object-contain p-1.5" />
               ) : (
-                <div className="w-full h-full flex items-center justify-center text-[10px] text-muted-foreground">
+                <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">
                   No photo
                 </div>
               )}
               {badge ? (
                 <span
                   className={cn(
-                    'absolute top-1 left-1 text-[8px] border rounded-full px-1.5 py-0.5 bg-background/90 backdrop-blur-sm',
+                    'absolute top-1 left-1 text-xs border rounded-full px-1.5 py-0.5 bg-background/90 backdrop-blur-sm',
                     badge.className
                   )}
                 >
@@ -73,10 +73,10 @@ function InventoryGrid({
               ) : null}
             </div>
             <div className={cn('p-2', compact ? 'p-1.5' : 'p-2')}>
-              <p className={cn('font-medium text-foreground truncate', compact ? 'text-[10px]' : 'text-xs')}>
+              <p className={cn('font-medium text-foreground truncate', compact ? 'text-sm' : 'text-base')}>
                 {item.model?.trim() || item.title}
               </p>
-              <p className={cn('text-muted-foreground truncate', compact ? 'text-[9px]' : 'text-[10px]')}>
+              <p className={cn('text-muted-foreground truncate', compact ? 'text-xs' : 'text-sm')}>
                 {item.brand} · {formatMarketShoeSizeDual(item.size)}
               </p>
             </div>
@@ -296,7 +296,7 @@ export default function SellerProfilePage() {
                 <p className="text-2xl font-bold text-accent mt-1">
                   ${(collectionValuation.total_cents / 100).toLocaleString()}
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Based on Guild Market comps · collection pairs only
                   {collectionValuation.pairs_with_estimates < collectionValuation.collection_count
                     ? ` · ${collectionValuation.pairs_with_estimates} of ${collectionValuation.collection_count} pairs estimated`
@@ -323,7 +323,7 @@ export default function SellerProfilePage() {
                 <p className="text-2xl font-bold text-accent mt-1">
                   ${(collectionValuation.total_cents / 100).toLocaleString()}
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   Based on Guild Market comps
                   {collectionValuation.pairs_with_estimates < collectionValuation.collection_count
                     ? ` · ${collectionValuation.pairs_with_estimates} of ${collectionValuation.collection_count} pairs estimated`
@@ -396,7 +396,7 @@ export default function SellerProfilePage() {
                 {review.tags.length > 0 ? (
                   <div className="flex flex-wrap gap-1">
                     {review.tags.map((tag) => (
-                      <span key={tag} className="text-[10px] uppercase tracking-wide border border-border rounded px-1.5 py-0.5 text-muted-foreground">
+                      <span key={tag} className="text-xs uppercase tracking-wide border border-border rounded px-1.5 py-0.5 text-muted-foreground">
                         {tag}
                       </span>
                     ))}

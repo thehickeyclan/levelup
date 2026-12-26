@@ -1,13 +1,13 @@
+import { getStripeInstance } from '@/lib/stripe/webhooks';
+import { calcMarketFees } from '@/lib/market/fees';
+import { resolvePayoutRecipientId } from '@/lib/market/seller';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ orderId: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ orderId: string }> }) {
   const headersList = await headers();
   const host = headersList.get('host') || '';
   const tenant = getTenantByDomain(host);
@@ -39,7 +39,65 @@ export async function POST(
   const seller_payout_reference = body.reference?.trim() || null;
   const seller_payout_note = body.note?.trim() || null;
 
-  const { error } = await admin
+  if (!seller_payout_reference)
+    return NextResponse.json({ error: 'Record a payment reference.' }, { status: 400 });
+  const { data: order } = await admin
+    .from('market_orders')
+    .select(
+      'stripe_payment_intent_id,amount_cents,shipping_cents,seller_payout_cents,seller_id,payout_recipient_id,delivered_at'
+    )
+    .eq('tenant_slug', tenant.slug)
+    .eq('id', orderId)
+    .eq('status', 'completed')
+    .is('seller_paid_at', null)
+    .maybeSingle();
+  if (
+    !order?.stripe_payment_intent_id ||
+    !order.delivered_at ||
+    calcMarketFees(order.amount_cents).payoutCents !== order.seller_payout_cents ||
+    order.payout_recipient_id !== (await resolvePayoutRecipientId(admin, order.seller_id))
+  )
+    return NextResponse.json({ error: 'Verify delivery, seller and payout first.' }, { status: 409 });
+  const pi = await getStripeInstance(tenant.slug).paymentIntents.retrieve(order.stripe_payment_intent_id, {
+    expand: ['latest_charge'],
+  });
+  const charge = pi.latest_charge;
+  if (
+    pi.metadata?.market_order_id !== orderId ||
+    pi.metadata?.tenant_slug !== tenant.slug ||
+    pi.status !== 'succeeded' ||
+    pi.currency !== 'usd' ||
+    pi.amount_received !== order.amount_cents + order.shipping_cents ||
+    !charge ||
+    typeof charge === 'string' ||
+    charge.disputed ||
+    charge.amount_refunded
+  )
+    return NextResponse.json({ error: 'Verify payment and disputes first.' }, { status: 409 });
+  const { data: threads, error: threadError } = await admin
+    .from('guild_threads')
+    .select('id')
+    .eq('tenant_slug', tenant.slug)
+    .eq('thread_type', 'dispute')
+    .eq('order_id', orderId)
+    .limit(50);
+  if (threadError || !threads || threads.length >= 50)
+    return NextResponse.json({ error: 'Verify disputes first.' }, { status: 409 });
+  if (threads.length) {
+    const reports = await admin
+      .from('guild_message_reports')
+      .select('id')
+      .in(
+        'thread_id',
+        threads.map((t) => t.id)
+      )
+      .eq('reason', 'marketplace_dispute')
+      .in('status', ['open', 'reviewing'])
+      .limit(1);
+    if (reports.error || reports.data?.length)
+      return NextResponse.json({ error: 'Resolve the dispute first.' }, { status: 409 });
+  }
+  const { data: recorded, error } = await admin
     .from('market_orders')
     .update({
       seller_paid_at: now,
@@ -48,8 +106,16 @@ export async function POST(
       seller_payout_note,
     })
     .eq('id', orderId)
-    .is('seller_paid_at', null);
+    .eq('tenant_slug', tenant.slug)
+    .eq('status', 'completed')
+    .is('seller_paid_at', null)
+    .select('id')
+    .maybeSingle();
+  if (!recorded)
+    return NextResponse.json(
+      { error: 'Payout unavailable. Verify delivery, disputes and prior payment.' },
+      { status: 409 }
+    );
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ success: true });
 }

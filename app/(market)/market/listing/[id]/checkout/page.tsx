@@ -1,3 +1,4 @@
+import { checkoutReturn } from '@/lib/market/checkout-state';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -28,19 +29,22 @@ export default async function ListingCheckoutPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) redirect(`/login?redirect=/market/listing/${listingId}/checkout`);
+  if (!user) redirect('/login?redirect=' + encodeURIComponent(checkoutReturn(listingId, orderId, sizeParam)));
 
   const { data: listing } = await supabase
     .from('market_listings')
-    .select(`
+    .select(
+      `
       id, title, brand, model, size, condition, wear_state, status, seller_id, listing_type, price_cents, shipping_cents,
       locked_buyer_id,
       market_listing_images(public_url, clean_public_url, use_clean, display_order)
-    `)
+    `
+    )
+    .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
     .maybeSingle();
 
-  if (!listing || listing.status !== 'active' || listing.listing_type === 'collection') {
+  if (!listing || listing.status !== 'active' || (!orderId && listing.listing_type !== 'sell')) {
     redirect(`/market/listing/${listingId}`);
   }
 
@@ -53,6 +57,7 @@ export default async function ListingCheckoutPage({
     const { data: order } = await supabase
       .from('market_orders')
       .select('id, buyer_id, listing_id, amount_cents, shipping_cents, status, size_us')
+      .eq('tenant_slug', tenant.slug)
       .eq('id', orderId)
       .maybeSingle();
 
@@ -64,11 +69,29 @@ export default async function ListingCheckoutPage({
     ) {
       redirect(`/market/listing/${listingId}`);
     }
+    const link = await supabase
+      .from('market_offers')
+      .select('accepted_trade_id')
+      .eq('tenant_slug', tenant.slug)
+      .eq('accepted_order_id', orderId)
+      .maybeSingle();
+    if (link.error) redirect('/market/orders/' + orderId);
+    if (link.data?.accepted_trade_id) {
+      const trade = await supabase
+        .from('market_trades')
+        .select('initiator_fee_paid,receiver_fee_paid')
+        .eq('tenant_slug', tenant.slug)
+        .eq('id', link.data.accepted_trade_id)
+        .maybeSingle();
+      if (!trade.data?.initiator_fee_paid || !trade.data.receiver_fee_paid)
+        redirect('/market/trade/' + link.data.accepted_trade_id);
+    }
     amountCents = order.amount_cents as number;
     shippingCents = (order.shipping_cents as number) ?? 0;
     resolvedOrderId = order.id as string;
     if (order.size_us != null) orderSizeUs = Number(order.size_us);
   } else {
+    if (listing.locked_buyer_id === user.id) redirect('/market/orders');
     if (listing.seller_id === user.id) redirect(`/market/listing/${listingId}`);
     if (!amountCents || amountCents <= 0) redirect(`/market/listing/${listingId}`);
     if (listing.locked_buyer_id && listing.locked_buyer_id !== user.id) {
@@ -98,12 +121,11 @@ export default async function ListingCheckoutPage({
     redirect(`/market/listing/${listingId}`);
   }
 
-  const displaySize =
-    orderId
-      ? orderSizeUs ?? Number(listing.size)
-      : selectedSizeUs != null
-        ? selectedSizeUs
-        : Number(listing.size);
+  const displaySize = orderId
+    ? (orderSizeUs ?? Number(listing.size))
+    : selectedSizeUs != null
+      ? selectedSizeUs
+      : Number(listing.size);
 
   return (
     <ListingCheckoutClient
@@ -114,8 +136,7 @@ export default async function ListingCheckoutPage({
         brand: listing.brand as string,
         model: listing.model as string,
         size: displaySize,
-        selectedSizeUs:
-          inventorySizes.length > 0 ? selectedSizeUs : orderSizeUs,
+        selectedSizeUs: inventorySizes.length > 0 ? selectedSizeUs : orderSizeUs,
         condition: listing.condition as string,
         wearState: listing.wear_state as string | null,
         sellerName: seller?.displayName ?? 'Guild member',

@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+
 import { apiFetch } from '@/lib/api';
 import { notifyMarketAttentionChanged } from '@/lib/use-market-attention';
 import { marketColors as colors, typography } from '@/lib/theme';
@@ -26,6 +26,8 @@ type Item = {
   amount_cents: number | null;
   listing_id: string | null;
   offer_id?: string;
+  payout?: number;
+  trade_pair?: string | null;
   order_id?: string;
   trade_id?: string;
 };
@@ -73,6 +75,27 @@ export default function MarketActivityScreen() {
   }
 
   function respond(item: Item, action: 'accept' | 'decline') {
+    if (action === 'decline') return submitResponse(item, action);
+    Alert.alert(
+      'Accept this offer?',
+      [
+        item.title,
+        item.line,
+        item.payout ? 'Item payout $' + (item.payout / 100).toFixed(2) : '',
+        item.trade_pair
+          ? 'Your separate trade fee is $4.99. Review the other pair first.'
+          : 'The buyer has 24 hours to pay.',
+        'Other pending offers close. Wait for payment before shipping.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      [
+        { text: 'Back', style: 'cancel' },
+        { text: 'Accept offer', onPress: () => submitResponse(item, action) },
+      ]
+    );
+  }
+  function submitResponse(item: Item, action: 'accept' | 'decline') {
     void run(item.key, async () => {
       await apiFetch(`/api/market/offers/${item.offer_id}/respond`, {
         method: 'POST',
@@ -99,17 +122,6 @@ export default function MarketActivityScreen() {
     ]);
   }
 
-  function pay(item: Item) {
-    void run(item.key, async () => {
-      const result = await apiFetch<{ checkoutUrl?: string }>('/api/market/checkout', {
-        method: 'POST',
-        body: JSON.stringify({ listingId: item.listing_id, orderId: item.order_id }),
-      });
-      if (!result.checkoutUrl) throw new Error('Could not start secure checkout');
-      await WebBrowser.openBrowserAsync(result.checkoutUrl);
-    });
-  }
-
   function openItem(item: Item) {
     if (item.kind === 'trade' && item.trade_id) return router.push(`/market-trade/${item.trade_id}`);
     if (item.kind === 'order' && item.order_id) return router.push(`/order/${item.order_id}`);
@@ -127,33 +139,79 @@ export default function MarketActivityScreen() {
             <View style={styles.thumb} />
           )}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.cardTitle} numberOfLines={1}>{item.title}</Text>
-            <Text style={styles.cardLine} numberOfLines={2}>{item.line}</Text>
+            <Text style={styles.cardTitle} numberOfLines={1}>
+              {item.title}
+            </Text>
+            <Text style={styles.cardLine} numberOfLines={2}>
+              {item.line}
+            </Text>
           </View>
         </Pressable>
+        {!!item.trade_pair && (
+          <Pressable
+            style={styles.actionFull}
+            onPress={() => router.push(('/listing/' + item.trade_pair) as never)}
+          >
+            <Text style={styles.actionOutlineText}>Review offered pair</Text>
+          </Pressable>
+        )}
         {inNeedsYou && item.kind === 'offer_in' ? (
           <View style={styles.actionRow}>
-            <Pressable style={[styles.action, styles.actionQuiet]} onPress={() => respond(item, 'decline')} disabled={busy}>
+            <Pressable
+              style={[styles.action, styles.actionQuiet]}
+              onPress={() => respond(item, 'decline')}
+              disabled={busy}
+            >
               <Text style={styles.actionQuietText}>Decline</Text>
             </Pressable>
-            <Pressable style={[styles.action, styles.actionGold]} onPress={() => respond(item, 'accept')} disabled={busy}>
-              {busy ? <ActivityIndicator color={colors.black} /> : <Text style={styles.actionGoldText}>Accept</Text>}
+            <Pressable
+              style={[styles.action, styles.actionGold]}
+              onPress={() => respond(item, 'accept')}
+              disabled={busy}
+            >
+              {busy ? (
+                <ActivityIndicator color={colors.black} />
+              ) : (
+                <Text style={styles.actionGoldText}>Accept</Text>
+              )}
             </Pressable>
           </View>
         ) : null}
         {inNeedsYou && item.kind === 'offer_pay' ? (
-          <Pressable style={[styles.actionFull, styles.actionGold]} onPress={() => pay(item)} disabled={busy}>
-            {busy ? <ActivityIndicator color={colors.black} /> : <Text style={styles.actionGoldText}>Pay now</Text>}
+          <Pressable
+            style={[styles.actionFull, styles.actionGold]}
+            onPress={() => router.push(('/order/' + item.order_id) as never)}
+            disabled={busy}
+          >
+            {busy ? (
+              <ActivityIndicator color={colors.black} />
+            ) : (
+              <Text style={styles.actionGoldText}>Review order</Text>
+            )}
           </Pressable>
         ) : null}
         {inNeedsYou && (item.kind === 'order' || item.kind === 'trade') ? (
           <Pressable style={[styles.actionFull, styles.actionOutline]} onPress={() => openItem(item)}>
-            <Text style={styles.actionOutlineText}>{item.kind === 'trade' ? 'Respond to trade' : 'Open order'}</Text>
+            <Text style={styles.actionOutlineText}>
+              {item.kind === 'trade'
+                ? 'View trade'
+                : item.status === 'pending_payment'
+                  ? 'Review and pay'
+                  : 'Open order'}
+            </Text>
           </Pressable>
         ) : null}
         {!inNeedsYou && item.kind === 'offer_out' && item.status === 'pending' ? (
-          <Pressable style={[styles.actionFull, styles.actionOutline]} onPress={() => withdraw(item)} disabled={busy}>
-            {busy ? <ActivityIndicator color={colors.accent} /> : <Text style={styles.actionOutlineText}>Withdraw offer</Text>}
+          <Pressable
+            style={[styles.actionFull, styles.actionOutline]}
+            onPress={() => withdraw(item)}
+            disabled={busy}
+          >
+            {busy ? (
+              <ActivityIndicator color={colors.accent} />
+            ) : (
+              <Text style={styles.actionOutlineText}>Withdraw offer</Text>
+            )}
           </Pressable>
         ) : null}
       </View>
@@ -177,7 +235,9 @@ export default function MarketActivityScreen() {
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.accent} />}
+      refreshControl={
+        <RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.accent} />
+      }
     >
       <Text style={styles.kicker}>MARKET</Text>
       <Text style={styles.heading}>Activity</Text>
@@ -227,12 +287,26 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 48 },
-  kicker: { ...typography.brand, color: colors.accent, fontSize: 10, marginBottom: 7 },
+  kicker: { ...typography.brand, color: colors.accent, fontSize: 12, marginBottom: 7 },
   heading: { ...typography.display, color: colors.text, fontSize: 31 },
   sub: { ...typography.body, color: colors.textMuted, fontSize: 13, lineHeight: 19, marginTop: 6 },
-  section: { ...typography.bodyBold, color: colors.textSecondary, fontSize: 10, letterSpacing: 1.2, marginTop: 24, marginBottom: 10 },
+  section: {
+    ...typography.bodyBold,
+    color: colors.textSecondary,
+    fontSize: 12,
+    letterSpacing: 1.2,
+    marginTop: 24,
+    marginBottom: 10,
+  },
   sectionNeedsYou: { color: colors.accent },
-  card: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 14, padding: 12, marginBottom: 10 },
+  card: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 10,
+  },
   cardNeedsYou: { borderColor: 'rgba(184,157,96,0.5)', backgroundColor: 'rgba(184,157,96,0.08)' },
   cardMain: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: { width: 58, height: 58, borderRadius: 9, backgroundColor: colors.surfaceRaised },
@@ -240,7 +314,13 @@ const styles = StyleSheet.create({
   cardLine: { ...typography.body, color: colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 4 },
   actionRow: { flexDirection: 'row', gap: 9, marginTop: 12 },
   action: { flex: 1, minHeight: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  actionFull: { marginTop: 12, minHeight: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  actionFull: {
+    marginTop: 12,
+    minHeight: 42,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   actionGold: { backgroundColor: colors.accent },
   actionGoldText: { ...typography.bodyBold, color: colors.black, fontSize: 12 },
   actionQuiet: { borderWidth: 1, borderColor: colors.border },
@@ -249,6 +329,13 @@ const styles = StyleSheet.create({
   actionOutlineText: { ...typography.bodyBold, color: colors.accent, fontSize: 12 },
   empty: { alignItems: 'center', paddingVertical: 58, paddingHorizontal: 28 },
   emptyTitle: { ...typography.bodyBold, color: colors.text, fontSize: 16 },
-  emptyText: { ...typography.body, color: colors.textMuted, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 6 },
+  emptyText: {
+    ...typography.body,
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: 6,
+  },
   error: { ...typography.body, color: colors.danger, fontSize: 12, marginTop: 12 },
 });

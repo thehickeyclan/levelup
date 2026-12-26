@@ -1,3 +1,5 @@
+import { calcMarketFees } from '@/lib/market/fees';
+import { offerSize } from '@/lib/market/checkout-state';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -13,6 +15,9 @@ import { requireMarketUser } from '@/lib/market/auth';
  */
 
 type ListingEmbed = {
+  status?: string;
+  tenant_slug?: string;
+  seller_id?: string;
   id?: string;
   title?: string | null;
   brand?: string | null;
@@ -34,6 +39,8 @@ export type ActivityItem = {
   image_url: string | null;
   line: string;
   status: string;
+  payout?: number;
+  trade_pair?: string | null;
   amount_cents: number | null;
   listing_id: string | null;
   offer_id?: string;
@@ -45,16 +52,12 @@ export type ActivityItem = {
 };
 
 function firstEmbed<T>(value: T | T[] | null | undefined): T | null {
-  return Array.isArray(value) ? value[0] ?? null : value ?? null;
+  return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
 }
 
 function listingTitle(listing: ListingEmbed): string {
   if (!listing) return 'Wrestling shoes';
-  return (
-    [listing.brand, listing.model].filter(Boolean).join(' ') ||
-    listing.title ||
-    'Wrestling shoes'
-  );
+  return [listing.brand, listing.model].filter(Boolean).join(' ') || listing.title || 'Wrestling shoes';
 }
 
 function listingImage(listing: ListingEmbed): string | null {
@@ -65,11 +68,11 @@ function listingImage(listing: ListingEmbed): string | null {
   if (!primary) return null;
   return primary.use_clean && primary.clean_public_url
     ? primary.clean_public_url
-    : primary.public_url ?? null;
+    : (primary.public_url ?? null);
 }
 
 function dollars(cents: number | null | undefined): string | null {
-  return cents != null ? `$${Math.round(cents / 100)}` : null;
+  return cents != null ? `$${(cents / 100).toFixed(2)}` : null;
 }
 
 function expiresIn(expiresAt: string | null | undefined): string | null {
@@ -91,52 +94,59 @@ export async function GET() {
   const supabase = createAdminClient(tenant.slug);
   const userId = user!.id;
 
-  const listingEmbed =
-    'market_listings!listing_id(id, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order))';
-
-  const { data: myListings } = await supabase
-    .from('market_listings')
-    .select('id')
-    .eq('seller_id', userId);
-  const myListingIds = (myListings ?? []).map((l) => l.id as string);
+  function visiblePair(value: ListingEmbed | ListingEmbed[]) {
+    const pair = firstEmbed(value);
+    return pair?.tenant_slug === tenant.slug &&
+      (pair.seller_id === userId || ['active', 'sold', 'traded'].includes(pair.status ?? ''))
+      ? pair
+      : null;
+  }
+  const fields =
+    'id, tenant_slug, seller_id, status, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order)';
+  const listingEmbed = `market_listings!listing_id(${fields})` as const;
 
   const [incomingRes, sentRes, ordersRes, tradesRes] = await Promise.all([
-    myListingIds.length
-      ? supabase
-          .from('market_offers')
-          .select(
-            `id, offer_type, amount_cents, status, created_at, expires_at, listing_id, buyer_id, accepted_order_id, accepted_trade_id, ${listingEmbed}`
-          )
-          .in('listing_id', myListingIds)
-          .order('created_at', { ascending: false })
-          .limit(50)
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     supabase
       .from('market_offers')
       .select(
-        `id, offer_type, amount_cents, status, created_at, expires_at, listing_id, accepted_order_id, accepted_trade_id, ${listingEmbed}`
+        `id, message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, buyer_id, accepted_order_id, accepted_trade_id, market_listings!listing_id!inner(${fields})`
       )
+      .eq('tenant_slug', tenant.slug)
+      .eq('market_listings.seller_id', userId)
+      .eq('market_listings.tenant_slug', tenant.slug)
+      .order('created_at', { ascending: false })
+      .limit(50),
+    supabase
+      .from('market_offers')
+      .select(
+        `id, message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, accepted_order_id, accepted_trade_id, ${listingEmbed}`
+      )
+      .eq('tenant_slug', tenant.slug)
       .eq('buyer_id', userId)
       .order('created_at', { ascending: false })
       .limit(50),
     supabase
       .from('market_orders')
       .select(
-        `id, order_ref, status, amount_cents, created_at, listing_id, buyer_id, seller_id, ${listingEmbed}`
+        `id,order_ref,status,amount_cents,shipping_cents,created_at, listing_id, buyer_id, seller_id, ${listingEmbed}`
       )
+      .eq('tenant_slug', tenant.slug)
       .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
       .order('created_at', { ascending: false })
       .limit(50),
     supabase
       .from('market_trades')
       .select(
-        'id, status, boot_amount_cents, created_at, initiator_id, receiver_id, receiver_listing_id, market_listings!receiver_listing_id(id, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order))'
+        'id, status, boot_amount_cents, created_at, initiator_id, receiver_id, receiver_listing_id, market_listings!receiver_listing_id(id, tenant_slug, seller_id, status, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order))'
       )
+      .eq('tenant_slug', tenant.slug)
       .or(`initiator_id.eq.${userId},receiver_id.eq.${userId}`)
       .order('created_at', { ascending: false })
       .limit(30),
   ]);
 
+  if (incomingRes.error || sentRes.error || ordersRes.error || tradesRes.error)
+    return NextResponse.json({ error: 'Unable to refresh activity.' }, { status: 503 });
   const incoming = (incomingRes.data ?? []) as Record<string, unknown>[];
   const sent = (sentRes.data ?? []) as Record<string, unknown>[];
   const orders = (ordersRes.data ?? []) as Record<string, unknown>[];
@@ -146,10 +156,7 @@ export async function GET() {
   const buyerIds = [...new Set(incoming.map((o) => o.buyer_id as string).filter(Boolean))];
   const buyerNames = new Map<string, string>();
   if (buyerIds.length) {
-    const { data: buyers } = await supabase
-      .from('users')
-      .select('id, first_name')
-      .in('id', buyerIds);
+    const { data: buyers } = await supabase.from('users').select('id, first_name').in('id', buyerIds);
     for (const b of buyers ?? []) {
       const name = ((b.first_name as string | null) ?? '').trim();
       if (name) buyerNames.set(b.id as string, name);
@@ -165,19 +172,20 @@ export async function GET() {
   const done: ActivityItem[] = [];
 
   for (const o of incoming) {
-    const listing = firstEmbed(o.market_listings as ListingEmbed | ListingEmbed[]);
+    const listing = visiblePair(o.market_listings as ListingEmbed | ListingEmbed[]);
     const status = o.status as string;
-    const live =
-      status === 'pending' && (!o.expires_at || new Date(o.expires_at as string) > new Date());
+    const live = status === 'pending' && (!o.expires_at || new Date(o.expires_at as string) > new Date());
     const buyer = buyerNames.get(o.buyer_id as string) ?? 'A buyer';
     const amount = dollars(o.amount_cents as number | null);
     const item: ActivityItem = {
       key: `offer_in:${o.id}`,
       kind: 'offer_in',
+      trade_pair: o.trade_listing_id as string | null,
+      payout: o.amount_cents ? calcMarketFees(Number(o.amount_cents)).payoutCents : undefined,
       title: listingTitle(listing),
       image_url: listingImage(listing),
       line: live
-        ? `${buyer} offered ${amount ?? 'a trade'} — ${expiresIn(o.expires_at as string)}`
+        ? `${buyer} offered ${o.trade_listing_id ? 'a pair' + (amount ? ' + ' + amount : '') : amount}${offerSize(o.message as string) ? ' · US ' + offerSize(o.message as string) : ''} — ${expiresIn(o.expires_at as string)}`
         : status === 'accepted'
           ? `You accepted ${buyer}'s ${amount ?? 'trade'} offer`
           : `${buyer}'s ${amount ?? 'trade'} offer ${status === 'pending' ? 'expired' : status}`,
@@ -189,15 +197,15 @@ export async function GET() {
       sort_at: o.created_at as string,
     };
     if (live) needs_you.push(item);
-    else if (status === 'accepted' && !orderIds.has((o.accepted_order_id as string) ?? '')) waiting.push(item);
+    else if (status === 'accepted' && !orderIds.has((o.accepted_order_id as string) ?? ''))
+      waiting.push(item);
     else if (status !== 'accepted') done.push(item);
   }
 
   for (const o of sent) {
-    const listing = firstEmbed(o.market_listings as ListingEmbed | ListingEmbed[]);
+    const listing = visiblePair(o.market_listings as ListingEmbed | ListingEmbed[]);
     const status = o.status as string;
-    const live =
-      status === 'pending' && (!o.expires_at || new Date(o.expires_at as string) > new Date());
+    const live = status === 'pending' && (!o.expires_at || new Date(o.expires_at as string) > new Date());
     const amount = dollars(o.amount_cents as number | null);
     const acceptedOrderId = (o.accepted_order_id as string | null) ?? null;
     const payable = status === 'accepted' && acceptedOrderId && !orderIds.has(acceptedOrderId);
@@ -217,14 +225,14 @@ export async function GET() {
         key: `offer_pay:${o.id}`,
         kind: 'offer_pay',
         order_id: acceptedOrderId!,
-        line: `Your ${amount ?? 'trade'} offer was accepted — pay to lock it in`,
+        line: `Your ${amount ?? 'trade'} offer was accepted. Check your order status.`,
       });
     } else if (live) {
       waiting.push({
         ...base,
         key: `offer_out:${o.id}`,
         kind: 'offer_out',
-        line: `You offered ${amount ?? 'a trade'} — ${expiresIn(o.expires_at as string)}`,
+        line: `You offered ${o.trade_listing_id ? 'a pair' + (amount ? ' + ' + amount : '') : amount}${offerSize(o.message as string) ? ' · US ' + offerSize(o.message as string) : ''} — ${expiresIn(o.expires_at as string)}`,
       });
     } else if (status !== 'accepted') {
       done.push({
@@ -237,10 +245,10 @@ export async function GET() {
   }
 
   for (const o of orders) {
-    const listing = firstEmbed(o.market_listings as ListingEmbed | ListingEmbed[]);
+    const listing = visiblePair(o.market_listings as ListingEmbed | ListingEmbed[]);
     const status = o.status as string;
     const isBuyer = (o.buyer_id as string) === userId;
-    const amount = dollars(o.amount_cents as number | null);
+    const amount = dollars(Number(o.amount_cents) + (isBuyer ? Number(o.shipping_cents ?? 0) : 0));
     const line =
       status === 'pending_payment'
         ? isBuyer
@@ -286,7 +294,7 @@ export async function GET() {
   }
 
   for (const t of trades) {
-    const listing = firstEmbed(t.market_listings as ListingEmbed | ListingEmbed[]);
+    const listing = visiblePair(t.market_listings as ListingEmbed | ListingEmbed[]);
     const status = t.status as string;
     const isReceiver = (t.receiver_id as string) === userId;
     const boot = (t.boot_amount_cents as number) > 0 ? ` + ${dollars(t.boot_amount_cents as number)}` : '';
@@ -311,7 +319,8 @@ export async function GET() {
       sort_at: t.created_at as string,
     };
     if (TRADE_DONE.has(status)) done.push(item);
-    else if (status === 'pending' && isReceiver) needs_you.push(item);
+    else if ((status === 'pending' && isReceiver) || ['fees_pending', 'receiver_accepted'].includes(status))
+      needs_you.push(item);
     else waiting.push(item);
   }
 

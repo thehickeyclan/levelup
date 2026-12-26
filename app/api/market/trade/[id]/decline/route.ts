@@ -2,10 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 
-export async function POST(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { tenant, user } = ctx;
@@ -15,7 +12,9 @@ export async function POST(
   const { data: trade } = await admin
     .from('market_trades')
     .select('id, receiver_id, status')
+    .eq('tenant_slug', tenant.slug)
     .eq('id', tradeId)
+    .eq('status', 'pending')
     .maybeSingle();
 
   if (!trade || trade.receiver_id !== user!.id) {
@@ -25,6 +24,11 @@ export async function POST(
     return NextResponse.json({ error: 'Trade is not pending' }, { status: 400 });
   }
 
-  await admin.from('market_trades').update({ status: 'rejected' }).eq('id', tradeId);
+  await admin
+    .from('market_trades')
+    .update({ status: 'rejected' })
+    .eq('tenant_slug', tenant.slug)
+    .eq('id', tradeId)
+    .eq('status', 'pending');
   return NextResponse.json({ success: true });
 }

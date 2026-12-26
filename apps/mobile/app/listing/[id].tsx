@@ -43,6 +43,8 @@ type ValueEvidence = {
 };
 
 type Listing = {
+  reserved?: boolean;
+  reservedForViewer?: boolean;
   status?: string | null;
   id: string;
   title: string;
@@ -97,19 +99,19 @@ const RARITY_COPY: Record<string, { label: string; hint: string }> = {
 };
 
 export default function ListingDetailScreen() {
-  const { id,published } = useLocalSearchParams<{ id: string;published?:string }>();
+  const { id, published } = useLocalSearchParams<{ id: string; published?: string }>();
   const router = useRouter();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
-  type Stock = {size_us:number;quantity:number};
-  const [stock,setStock]=useState<Stock[]>([]);
-  const [sizeUs,setSizeUs]=useState<number|null>(null);
+  type Stock = { size_us: number; quantity: number };
+  const [stock, setStock] = useState<Stock[]>([]);
+  const [sizeUs, setSizeUs] = useState<number | null>(null);
   const [listing, setListing] = useState<Listing | null>(null);
   const [seller, setSeller] = useState<Seller | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
   const [savingFollow, setSavingFollow] = useState(false);
-  const [storyOpen, setStoryOpen] = useState(published==='1');
+  const [storyOpen, setStoryOpen] = useState(published === '1');
   const [isOwner, setIsOwner] = useState(false);
   const [question, setQuestion] = useState('');
   const [sendingQuestion, setSendingQuestion] = useState(false);
@@ -124,7 +126,8 @@ export default function ListingDetailScreen() {
     void (async () => {
       try {
         const res = await apiFetch<{
-          listing: Listing;sizes?:Stock[];
+          listing: Listing;
+          sizes?: Stock[];
           seller?: Seller;
           following?: boolean;
           viewer?: { isSeller?: boolean };
@@ -134,7 +137,7 @@ export default function ListingDetailScreen() {
           reprice_hint?: { ratio: number; message: string } | null;
         }>(`/api/market/listings/${id}`);
         if (!cancelled) {
-          setStock(res.sizes??[]);
+          setStock(res.sizes ?? []);
           setSizeUs(null);
           setListing(res.listing);
           setValueReference(res.value_reference ?? null);
@@ -174,15 +177,10 @@ export default function ListingDetailScreen() {
     if (rows.length > 0) {
       return rows.map((image) => ({
         id: image.id,
-        url:
-          image.use_clean && image.clean_public_url
-            ? image.clean_public_url
-            : image.public_url,
+        url: image.use_clean && image.clean_public_url ? image.clean_public_url : image.public_url,
       }));
     }
-    return listing?.primary_image_url
-      ? [{ id: 'primary', url: listing.primary_image_url }]
-      : [];
+    return listing?.primary_image_url ? [{ id: 'primary', url: listing.primary_image_url }] : [];
   }, [listing]);
   const [activeImage, setActiveImage] = useState(0);
   const galleryWidth = Math.max(280, width - 40);
@@ -206,11 +204,13 @@ export default function ListingDetailScreen() {
   const listingType = listing.listing_type ?? '';
   const isCollection = listingType === 'collection' || listingType === 'vault';
   const pair = { ...listing, price_cents: listing.price_cents ?? null };
-  const active = listing.status == null || listing.status === 'active';
+  const active = !listing.reserved && (listing.status == null || listing.status === 'active');
   const canBuy = active && listingType === 'sell' && (listing.price_cents ?? 0) > 0;
   const canMakeOffer = active && !isOwner && (canTrade(pair) || takesOffers(pair));
   const offerLabel = canTrade(pair)
-    ? takesOffers(pair) ? 'Offer or trade' : 'Propose trade'
+    ? takesOffers(pair)
+      ? 'Offer or trade'
+      : 'Propose trade'
     : 'Make an offer';
 
   async function toggleFollow() {
@@ -254,16 +254,21 @@ export default function ListingDetailScreen() {
 
   async function buyNow() {
     if (!session) return promptSignIn(router, 'buy this pair');
-    if (checkingOut || (stock.length&&!sizeUs)) return;
+    if (checkingOut || (stock.length && !sizeUs)) return;
     setCheckingOut(true);
     setError(null);
     try {
       const result = await apiFetch<{ checkoutUrl?: string; orderRef?: string }>('/api/market/checkout', {
         method: 'POST',
-        body: JSON.stringify({ listingId: id,sizeUs:sizeUs??undefined }),
+        body: JSON.stringify({
+          listingId: id,
+          sizeUs: sizeUs ?? undefined,
+          totalCents: (listing?.price_cents ?? 0) + (listing?.shipping_cents ?? 0),
+        }),
       });
       if (!result.checkoutUrl) throw new Error('Could not start secure checkout');
       await WebBrowser.openBrowserAsync(result.checkoutUrl);
+      router.push('/market-activity');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start checkout');
     } finally {
@@ -324,13 +329,12 @@ export default function ListingDetailScreen() {
           <View style={styles.galleryFooter}>
             <View style={styles.dots}>
               {images.map((image, index) => (
-                <View
-                  key={image.id}
-                  style={[styles.dot, activeImage === index && styles.dotActive]}
-                />
+                <View key={image.id} style={[styles.dot, activeImage === index && styles.dotActive]} />
               ))}
             </View>
-            <Text style={styles.imageCount}>{activeImage + 1} / {images.length}</Text>
+            <Text style={styles.imageCount}>
+              {activeImage + 1} / {images.length}
+            </Text>
           </View>
         </View>
       ) : (
@@ -352,8 +356,17 @@ export default function ListingDetailScreen() {
       ) : null}
       <View style={styles.priceRow}>
         <Text style={styles.price}>
-          {!active ? 'Unavailable' : canBuy ? dollars(listing.price_cents!)
-            : listingType === 'trade' ? 'Trade only' : isCollection && !takesOffers(pair) ? 'Collection only' : 'Open to offers'}
+          {listing.reserved
+            ? 'Reserved'
+            : !active
+              ? 'Unavailable'
+              : canBuy
+                ? dollars(listing.price_cents!)
+                : listingType === 'trade'
+                  ? 'Trade only'
+                  : isCollection && !takesOffers(pair)
+                    ? 'Collection only'
+                    : 'Open to offers'}
         </Text>
         {canBuy && listing.shipping_cents ? (
           <Text style={styles.shipping}>+ {dollars(listing.shipping_cents)} shipping</Text>
@@ -369,10 +382,12 @@ export default function ListingDetailScreen() {
                 ? 'New in box'
                 : listing.wear_state === 'new_no_box'
                   ? 'New'
-                  : listing.condition?.replace('_',' ') || 'Used'
+                  : listing.condition?.replace('_', ' ') || 'Used'
             }
           />
-        ) : listing.condition ? <DetailBadge text={listing.condition} /> : null}
+        ) : listing.condition ? (
+          <DetailBadge text={listing.condition} />
+        ) : null}
         {listing.colorway ? <DetailBadge text={listing.colorway} /> : null}
         {listing.rarity ? (
           <DetailBadge text={RARITY_COPY[listing.rarity]?.label ?? listing.rarity} accent />
@@ -382,18 +397,39 @@ export default function ListingDetailScreen() {
 
       {isOwner ? (
         <View style={styles.actionGrid}>
-          <Pressable style={[styles.actionButton, styles.actionButtonPrimary]} onPress={() => router.push(`/manage-listing/${id}`)}>
+          <Pressable
+            style={[styles.actionButton, styles.actionButtonPrimary]}
+            onPress={() => router.push(`/manage-listing/${id}`)}
+          >
             <Text style={styles.buttonText}>Manage listing</Text>
           </Pressable>
-          {listing.status === 'active' && (
+          {listing.reservedForViewer && (
+            <Pressable style={styles.actionButtonPrimary} onPress={() => router.push('/market-activity')}>
+              <Text style={styles.buttonText}>View activity</Text>
+            </Pressable>
+          )}
+          {active && (
             <>
-              <Pressable style={[styles.actionButton, styles.actionButtonSecondary]} onPress={() => setStoryOpen(true)}>
+              <Pressable
+                style={[styles.actionButton, styles.actionButtonSecondary]}
+                onPress={() => setStoryOpen(true)}
+              >
                 <Text style={styles.actionButtonSecondaryText}>Share</Text>
               </Pressable>
               {storyOpen && (
-                <StoryModal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setStoryOpen(false)}>
-                  <ScrollView style={{ backgroundColor: '#0a0a0a' }} contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 52 }}>
-                    <Pressable style={{ alignSelf: 'flex-end', padding: 14 }} onPress={() => setStoryOpen(false)}>
+                <StoryModal
+                  animationType="slide"
+                  presentationStyle="pageSheet"
+                  onRequestClose={() => setStoryOpen(false)}
+                >
+                  <ScrollView
+                    style={{ backgroundColor: '#0a0a0a' }}
+                    contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 52 }}
+                  >
+                    <Pressable
+                      style={{ alignSelf: 'flex-end', padding: 14 }}
+                      onPress={() => setStoryOpen(false)}
+                    >
                       <Text style={{ color: '#dfbb78', fontWeight: '700' }}>Close</Text>
                     </Pressable>
                     <VaultSharePanel key={listing.id} id={listing.id} />
@@ -407,21 +443,48 @@ export default function ListingDetailScreen() {
         <>
           <View style={styles.actionPanel}>
             <Text style={styles.shipping}>{safetyTip}</Text>
-            {canBuy && stock.length>0 && <View>
-             <Text style={styles.shipping}>{stock.some(row=>row.quantity>0)?'Choose size (US men)':'Sold out'}</Text>
-             <View style={styles.badges}>{stock.filter(row=>row.quantity>0).map(row=><Pressable key={row.size_us} onPress={()=>setSizeUs(row.size_us)} accessibilityState={{selected:sizeUs===row.size_us}} style={{padding:14,backgroundColor:sizeUs===row.size_us?'#dfbb78':'#242424',borderRadius:10}}><Text style={{color:sizeUs===row.size_us?'black':'white'}}>{row.size_us}</Text></Pressable>)}</View>
-            </View>}
+            {canBuy && stock.length > 0 && (
+              <View>
+                <Text style={styles.shipping}>
+                  {stock.some((row) => row.quantity > 0) ? 'Choose size (US men)' : 'Sold out'}
+                </Text>
+                <View style={styles.badges}>
+                  {stock
+                    .filter((row) => row.quantity > 0)
+                    .map((row) => (
+                      <Pressable
+                        key={row.size_us}
+                        onPress={() => setSizeUs(row.size_us)}
+                        accessibilityState={{ selected: sizeUs === row.size_us }}
+                        style={{
+                          padding: 14,
+                          backgroundColor: sizeUs === row.size_us ? '#dfbb78' : '#242424',
+                          borderRadius: 10,
+                        }}
+                      >
+                        <Text style={{ color: sizeUs === row.size_us ? 'black' : 'white' }}>
+                          {row.size_us}
+                        </Text>
+                      </Pressable>
+                    ))}
+                </View>
+              </View>
+            )}
             <View style={styles.actionGridCompact}>
               {canBuy ? (
                 <Pressable
                   style={[styles.actionButton, styles.actionButtonPrimary]}
                   onPress={() => void buyNow()}
-                  disabled={checkingOut || (stock.length>0&&!sizeUs)}
+                  disabled={checkingOut || (stock.length > 0 && !sizeUs)}
                 >
                   {checkingOut ? (
                     <ActivityIndicator color={colors.black} />
                   ) : (
-                    <Text style={styles.buttonText}>{stock.length&&!sizeUs?'Choose size':'Buy now'}</Text>
+                    <Text style={styles.buttonText}>
+                      {stock.length && !sizeUs
+                        ? 'Choose size'
+                        : 'Buy · ' + dollars((listing.price_cents ?? 0) + (listing.shipping_cents ?? 0))}
+                    </Text>
                   )}
                 </Pressable>
               ) : null}
@@ -431,14 +494,11 @@ export default function ListingDetailScreen() {
                     styles.actionButton,
                     canBuy ? styles.actionButtonSecondary : styles.actionButtonPrimary,
                   ]}
-                  onPress={() => (session ? router.push(`/make-offer/${id}`) : promptSignIn(router, 'make an offer'))}
+                  onPress={() =>
+                    session ? router.push(`/make-offer/${id}`) : promptSignIn(router, 'make an offer')
+                  }
                 >
-                  <Text
-                    style={[
-                      styles.buttonText,
-                      canBuy && styles.actionButtonSecondaryText,
-                    ]}
-                  >
+                  <Text style={[styles.buttonText, canBuy && styles.actionButtonSecondaryText]}>
                     {offerLabel}
                   </Text>
                 </Pressable>
@@ -448,12 +508,17 @@ export default function ListingDetailScreen() {
               <Text style={styles.actionHint}>Vault only. This pair is on display and closed to offers.</Text>
             ) : null}
             <View style={styles.utilityGrid}>
-              <Pressable style={styles.utilityButton} onPress={() => reportContent('listing', listing?.id ?? '')}>
+              <Pressable
+                style={styles.utilityButton}
+                onPress={() => reportContent('listing', listing?.id ?? '')}
+              >
                 <Text style={styles.utilityButtonText}>Report</Text>
               </Pressable>
-              {listing.status==='active' && <Pressable style={styles.utilityButton} onPress={() => void shareListing()}>
-                <Text style={styles.utilityButtonText}>Share</Text>
-              </Pressable>}
+              {listing.status === 'active' && (
+                <Pressable style={styles.utilityButton} onPress={() => void shareListing()}>
+                  <Text style={styles.utilityButtonText}>Share</Text>
+                </Pressable>
+              )}
             </View>
           </View>
         </>
@@ -549,12 +614,11 @@ export default function ListingDetailScreen() {
           ) : null}
         </View>
       ) : null}
-      {isOwner ? null : (<>
+      {isOwner ? null : (
+        <>
           <View style={styles.askCard}>
             <Text style={styles.sectionLabel}>ASK THE SELLER</Text>
-            <Text style={styles.askHelp}>
-              Questions are public. Leave out contact details.
-            </Text>
+            <Text style={styles.askHelp}>Questions are public. Leave out contact details.</Text>
             <TextInput
               value={question}
               onChangeText={setQuestion}
@@ -615,32 +679,60 @@ function marketListingShareMessage(listing: Listing, shareUrl = marketListingSha
   const details = [listing.size ? `Size ${listing.size}` : null, marketListingShareStatus(listing)]
     .filter(Boolean)
     .join(' · ');
-  return [
-    marketListingShareTitle(listing),
-    details,
-    'See it on Guild Market:',
-    shareUrl,
-  ]
+  return [marketListingShareTitle(listing), details, 'See it on Guild Market:', shareUrl]
     .filter(Boolean)
     .join('\n');
 }
 
 const styles = StyleSheet.create({
-  heartButton: { position: 'absolute', top: 10, right: 10, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  heartButton: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
   heart: { fontSize: 22, color: '#8a8a8a', lineHeight: 24 },
   heartActive: { color: '#e0245e' },
   screen: { flex: 1, backgroundColor: colors.background },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.background },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: colors.background,
+  },
   container: { padding: 20, paddingBottom: 48 },
-  imageFrame: { aspectRatio: 1, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  imageFrame: {
+    aspectRatio: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   image: { width: '100%', height: '100%', backgroundColor: colors.surfaceRaised },
   emptyPhoto: { ...typography.body, color: colors.textMuted, fontSize: 13 },
-  galleryFooter: { minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 3 },
+  galleryFooter: {
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 3,
+  },
   dots: { flexDirection: 'row', gap: 5 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
   dotActive: { width: 16, backgroundColor: colors.accent },
-  imageCount: { ...typography.bodySemi, color: colors.textSecondary, fontSize: 10 },
-  brand: { ...typography.bodyBold, color: colors.accent, fontSize: 10, letterSpacing: 1.3, marginTop: 10 },
+  imageCount: { ...typography.bodySemi, color: colors.textSecondary, fontSize: 12 },
+  brand: { ...typography.bodyBold, color: colors.accent, fontSize: 12, letterSpacing: 1.3, marginTop: 10 },
   title: { ...typography.display, color: colors.text, fontSize: 27, marginTop: 7 },
   subtitle: { ...typography.body, color: colors.textMuted, fontSize: 13, marginTop: 5 },
   disclosureBadgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
@@ -666,7 +758,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginTop: 10,
   },
-  repriceKicker: { ...typography.bodySemi, color: '#f59e0b', fontSize: 10, letterSpacing: 0.8 },
+  repriceKicker: { ...typography.bodySemi, color: '#f59e0b', fontSize: 12, letterSpacing: 0.8 },
   evidenceCard: {
     borderWidth: 1,
     borderColor: colors.border,
@@ -678,21 +770,45 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     marginTop: 10,
   },
-  evidenceKicker: { ...typography.bodySemi, color: colors.textSecondary, fontSize: 10, letterSpacing: 0.8 },
+  evidenceKicker: { ...typography.bodySemi, color: colors.textSecondary, fontSize: 12, letterSpacing: 0.8 },
   evidenceLine: { ...typography.body, color: colors.text, fontSize: 12, marginTop: 4 },
   referenceTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
-  referenceKicker: { ...typography.bodySemi, color: colors.accentHover, fontSize: 10, letterSpacing: 0.8 },
+  referenceKicker: { ...typography.bodySemi, color: colors.accentHover, fontSize: 12, letterSpacing: 0.8 },
   referenceValue: { ...typography.bodyBold, color: colors.text, fontSize: 15 },
-  referenceMeta: { ...typography.body, color: colors.textMuted, fontSize: 11, marginTop: 4, lineHeight: 15 },
-  disclosureBadge: { borderWidth: 1, borderColor: colors.accent, borderRadius: 4, paddingHorizontal: 7, paddingVertical: 3, backgroundColor: 'rgba(184,157,96,0.14)' },
-  disclosureBadgeText: { ...typography.bodySemi, color: colors.accentHover, fontSize: 10, letterSpacing: 0.8 },
+  referenceMeta: { ...typography.body, color: colors.textMuted, fontSize: 12, marginTop: 4, lineHeight: 15 },
+  disclosureBadge: {
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    backgroundColor: 'rgba(184,157,96,0.14)',
+  },
+  disclosureBadgeText: {
+    ...typography.bodySemi,
+    color: colors.accentHover,
+    fontSize: 12,
+    letterSpacing: 0.8,
+  },
   priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 9, marginTop: 13 },
   price: { ...typography.display, fontSize: 25, color: colors.accent },
-  shipping: { ...typography.body, color: colors.textMuted, fontSize: 11 },
+  shipping: { ...typography.body, color: colors.textMuted, fontSize: 12 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 14 },
-  detailBadge: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  detailBadge: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
   detailBadgeAccent: { borderColor: colors.accent, backgroundColor: 'rgba(184,157,96,0.12)' },
-  detailBadgeText: { ...typography.bodySemi, color: colors.textMuted, fontSize: 10, textTransform: 'capitalize' },
+  detailBadgeText: {
+    ...typography.bodySemi,
+    color: colors.textMuted,
+    fontSize: 12,
+    textTransform: 'capitalize',
+  },
   detailBadgeTextAccent: { color: colors.accent },
   shareButton: {
     alignSelf: 'flex-start',
@@ -707,21 +823,57 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shareButtonText: { ...typography.bodyBold, color: colors.text, fontSize: 12 },
-  sellerCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 12, padding: 13, marginTop: 20 },
+  sellerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: 12,
+    padding: 13,
+    marginTop: 20,
+  },
   sellerPhoto: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceRaised },
-  sellerPhotoPlaceholder: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
+  sellerPhotoPlaceholder: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   sellerInitial: { ...typography.bodyBold, color: colors.accent, fontSize: 16 },
-  sellerLabel: { ...typography.bodyBold, color: colors.textSecondary, fontSize: 8, letterSpacing: 1 },
+  sellerLabel: { ...typography.bodyBold, color: colors.textSecondary, fontSize: 12, letterSpacing: 1 },
   sellerName: { ...typography.bodySemi, color: colors.text, fontSize: 14, marginTop: 3 },
-  sellerSchool: { ...typography.body, color: colors.textMuted, fontSize: 10, marginTop: 2 },
+  sellerSchool: { ...typography.body, color: colors.textMuted, fontSize: 12, marginTop: 2 },
   sellerViewLink: { ...typography.bodySemi, color: colors.accent, fontSize: 13 },
   descriptionCard: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 22, paddingTop: 18 },
   shoeAboutTitle: { ...typography.bodyBold, color: colors.text, fontSize: 15, marginBottom: 4 },
-  shoeAboutRarity: { ...typography.bodySemi, color: colors.accent, fontSize: 12, lineHeight: 17, marginBottom: 8 },
-  shoeAboutDetail: { ...typography.body, color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 8 },
-  sectionLabel: { ...typography.bodyBold, color: colors.textSecondary, fontSize: 9, letterSpacing: 1.1 },
+  shoeAboutRarity: {
+    ...typography.bodySemi,
+    color: colors.accent,
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 8,
+  },
+  shoeAboutDetail: {
+    ...typography.body,
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 8,
+  },
+  sectionLabel: { ...typography.bodyBold, color: colors.textSecondary, fontSize: 12, letterSpacing: 1.1 },
   body: { ...typography.body, marginTop: 9, fontSize: 14, lineHeight: 21, color: colors.textMuted },
-  askCard: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 13, padding: 14, marginTop: 18 },
+  askCard: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    borderRadius: 13,
+    padding: 14,
+    marginTop: 18,
+  },
   askHelp: { ...typography.body, color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 7 },
   askInput: {
     ...typography.body,
@@ -758,7 +910,7 @@ const styles = StyleSheet.create({
   actionButtonPrimary: { backgroundColor: colors.accent },
   actionButtonSecondary: { borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.background },
   actionButtonSecondaryText: { ...typography.bodyBold, color: colors.accent, fontSize: 14 },
-  actionHint: { ...typography.body, color: colors.textMuted, fontSize: 11, lineHeight: 16 },
+  actionHint: { ...typography.body, color: colors.textMuted, fontSize: 12, lineHeight: 16 },
   utilityGrid: { flexDirection: 'row', gap: 10 },
   utilityButton: {
     flex: 1,

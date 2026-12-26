@@ -1,12 +1,10 @@
 'use client';
 
+import { orderAmountLabel } from '@/lib/market/checkout-state';
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { formatEST } from '@/lib/format-date';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
 export type MarketOrderRow = {
@@ -27,6 +25,8 @@ export type MarketOrderRow = {
 
 function statusChip(status: string): { label: string; className: string } {
   switch (status) {
+    case 'pending_payment':
+      return { label: 'Awaiting payment', className: 'text-muted-foreground border-border' };
     case 'paid':
       return { label: 'Paid', className: 'text-amber-400 border-amber-500/40' };
     case 'shipped':
@@ -42,32 +42,9 @@ function statusChip(status: string): { label: string; className: string } {
   }
 }
 
-function OrderRow({ order, onRefresh }: { order: MarketOrderRow; onRefresh: () => void }) {
-  const [tracking, setTracking] = useState('');
-  const [acting, setActing] = useState(false);
-  const chip = statusChip(order.status);
+function OrderRow({ order }: { order: MarketOrderRow }) {
   const totalPaid = order.amount_cents + order.shipping_cents;
-
-  const patch = async (payload: Record<string, unknown>) => {
-    setActing(true);
-    try {
-      const res = await fetch(`/api/market/orders/${order.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || 'Failed');
-      }
-      onRefresh();
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Failed');
-    } finally {
-      setActing(false);
-    }
-  };
-
+  const chip = statusChip(order.status);
   return (
     <div className="bg-card rounded-xl p-3 flex gap-3 border border-border">
       <Link href={`/market/orders/${order.id}`} className="flex gap-3 flex-1 min-w-0">
@@ -77,10 +54,10 @@ function OrderRow({ order, onRefresh }: { order: MarketOrderRow; onRefresh: () =
           ) : null}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="font-mono text-xs text-muted-foreground">{order.order_ref}</p>
+          <p className="font-mono break-all text-xs text-muted-foreground">{order.order_ref}</p>
           <p className="text-sm font-medium text-foreground truncate">{order.listing_title}</p>
           <div className="flex flex-wrap items-center gap-2 mt-1">
-            <span className={cn('text-[10px] border rounded-full px-2 py-0.5', chip.className)}>
+            <span className={cn('text-xs border rounded-full px-2 py-0.5', chip.className)}>
               {chip.label}
             </span>
             <span className="text-xs text-muted-foreground">
@@ -88,42 +65,25 @@ function OrderRow({ order, onRefresh }: { order: MarketOrderRow; onRefresh: () =
             </span>
           </div>
           <p className="text-sm text-accent mt-1">
-            {order.is_buyer
-              ? `$${(totalPaid / 100).toFixed(2)} paid`
-              : `$${(order.seller_payout_cents / 100).toFixed(2)} payout`}
+            {orderAmountLabel(
+              order.status,
+              order.is_buyer ? totalPaid : order.seller_payout_cents,
+              order.is_buyer
+            )}
           </p>
         </div>
       </Link>
       <div className="shrink-0 flex flex-col gap-2">
-        {order.can_add_tracking ? (
-          <div className="flex gap-1">
-            <Input
-              className="h-8 w-24 text-xs"
-              placeholder="Tracking"
-              value={tracking}
-              onChange={(e) => setTracking(e.target.value)}
-            />
-            <Button
-              size="sm"
-              className="h-8 text-xs bg-accent text-accent-foreground"
-              disabled={acting || !tracking.trim()}
-              onClick={() => patch({ tracking_number: tracking.trim(), status: 'shipped' })}
-            >
-              Ship
-            </Button>
-          </div>
-        ) : null}
-        {order.can_confirm_delivery ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 text-xs"
-            disabled={acting}
-            onClick={() => patch({ status: 'completed' })}
-          >
-            Confirm delivery
-          </Button>
-        ) : null}
+        {order.status === 'pending_payment' && order.is_buyer && (
+          <Link className="market-action" href={'/market/orders/' + order.id}>
+            Review
+          </Link>
+        )}
+        {(order.can_add_tracking || order.can_confirm_delivery) && (
+          <Link className="market-action" href={'/market/orders/' + order.id}>
+            {order.can_add_tracking ? 'Ship' : 'Review'}
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -138,7 +98,6 @@ export function MarketOrdersClient({
   showSuccess: boolean;
   pendingOffers: number;
 }) {
-  const router = useRouter();
   const [tab, setTab] = useState<'buying' | 'selling'>('buying');
 
   const buying = orders.filter((o) => o.is_buyer);
@@ -153,7 +112,7 @@ export function MarketOrdersClient({
 
         {showSuccess ? (
           <p className="text-sm text-accent bg-accent/10 border border-accent/30 rounded-lg p-3">
-            Order placed — check your email for confirmation.
+            Check the payment status on your order.
           </p>
         ) : null}
 
@@ -164,7 +123,7 @@ export function MarketOrdersClient({
               type="button"
               onClick={() => setTab(t)}
               className={cn(
-                'rounded-full px-4 py-1.5 text-sm font-medium',
+                'min-h-11 rounded-full px-4 py-1.5 text-sm font-medium',
                 tab === t ? 'bg-accent text-accent-foreground' : 'border border-border text-muted-foreground'
               )}
             >
@@ -178,7 +137,7 @@ export function MarketOrdersClient({
         ) : (
           <div className="space-y-2 pb-4">
             {visible.map((o) => (
-              <OrderRow key={o.id} order={o} onRefresh={() => router.refresh()} />
+              <OrderRow key={o.id} order={o} />
             ))}
           </div>
         )}

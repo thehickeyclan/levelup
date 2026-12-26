@@ -19,7 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { apiFetch } from '@/lib/api';
 import { useMarketAttention } from '@/lib/use-market-attention';
-import { colors, typography } from '@/lib/theme';
+import { marketColors as colors, typography } from '@/lib/theme';
 import { shoeName, sizeLabel, pairLabel, type StoryShoe } from '@/lib/market-stories';
 import {
   vaultMode,

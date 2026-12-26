@@ -3,19 +3,23 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export async function getMarketOrderForUser(
   supabase: SupabaseClient,
   orderId: string,
-  userId: string
+  userId: string,
+  tenant: string
 ) {
   const { data: order, error } = await supabase
     .from('market_orders')
-    .select(`
+    .select(
+      `
       id, order_ref, status, amount_cents, shipping_cents, created_at, updated_at,
-      listing_id, buyer_id, seller_id,
+      listing_id, buyer_id, seller_id,size_us,
       shipping_address, shipping_carrier, tracking_number,
       shipping_label_storage_path,
       shipped_at, delivered_at,
       seller_payout_cents, seller_paid_at, seller_payout_method,
       market_listings(id, title, brand, model, size, market_listing_images(public_url, clean_public_url, use_clean, display_order))
-    `)
+    `
+    )
+    .eq('tenant_slug', tenant)
     .eq('id', orderId)
     .maybeSingle();
 
@@ -24,7 +28,10 @@ export async function getMarketOrderForUser(
   return order;
 }
 
-export function orderRole(order: { buyer_id: string; seller_id: string }, userId: string): 'buyer' | 'seller' | null {
+export function orderRole(
+  order: { buyer_id: string; seller_id: string },
+  userId: string
+): 'buyer' | 'seller' | null {
   if (order.buyer_id === userId) return 'buyer';
   if (order.seller_id === userId) return 'seller';
   return null;

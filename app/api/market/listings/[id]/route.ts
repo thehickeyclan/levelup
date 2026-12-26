@@ -5,16 +5,17 @@ import { requireMarketUser, optionalMarketUser } from '@/lib/market/auth';
 import { getSellerProfile, sellerFallbackDisplayName } from '@/lib/market/seller';
 import { fetchMarketSellerStats } from '@/lib/market/seller-reputation';
 import { notifySellerDropFollowers } from '@/lib/market/notify-seller-drop';
-import {
-  detectListingFollowEvents,
-  notifyListingFollowers,
-} from '@/lib/market/notify-listing-followers';
+import { detectListingFollowEvents, notifyListingFollowers } from '@/lib/market/notify-listing-followers';
 import { MARKET_LISTING_IMAGE_FIELDS_WITH_ID } from '@/lib/market/listing-images';
-import { isMissingColumnError, withoutColorFamily, withoutColumn, isMissingPurchasePrivateListingColumnError, withoutPurchasePrivateListingFields, hasPurchasePrivateListingFields } from '@/lib/market/listing-column-fallback';
 import {
-  getListingModeConstraints,
-  isListingModeChange,
-} from '@/lib/market/listing-mode-guards';
+  isMissingColumnError,
+  withoutColorFamily,
+  withoutColumn,
+  isMissingPurchasePrivateListingColumnError,
+  withoutPurchasePrivateListingFields,
+  hasPurchasePrivateListingFields,
+} from '@/lib/market/listing-column-fallback';
+import { getListingModeConstraints, isListingModeChange } from '@/lib/market/listing-mode-guards';
 import { stripSellerPrivateListingFields } from '@/lib/market/listing-private-fields';
 import { normalizeMarketRarity } from '@/lib/market/rarity';
 import { fetchMarketBrandCatalog, resolveListingBrand } from '@/lib/market/market-brand-catalog';
@@ -23,30 +24,26 @@ import { feedListingToCatalog } from '@/lib/market/catalog-from-listing';
 import { createMarketListingActivityPost } from '@/lib/activity-feed/market-listing-post';
 import { fetchCatalogListingEnrichment } from '@/lib/market/catalog-listing-enrich';
 import { fetchShoeModelAbout, shoeModelHistoryNeedsRegeneration } from '@/lib/market/shoe-model-content';
-import {
-  extractListingConditionRead,
-  publicListingConditionRead,
-} from '@/lib/market/listing-condition-read';
+import { extractListingConditionRead, publicListingConditionRead } from '@/lib/market/listing-condition-read';
 import type { MarketWearState } from '@/lib/market/wear-state';
 import { normalizeListingAcceptsOffers, normalizeListingTypeForWrite } from '@/lib/market/accepts-offers';
 import { normalizeDisclosureTags } from '@/lib/market/disclosure-tags';
 import { fetchListingValueAssessment } from '@/lib/market/value-reference';
 import { evaluateRepriceNudge, repriceNudgeCopy } from '@/lib/market/reprice-nudge';
 import { findCatalogEntry } from '@/lib/market/shoe-id/catalog';
-import {
-  matchColorwayProfile,
-  parseColorwayProfiles,
-} from '@/lib/market/shoe-id/colorway-profiles';
+import { matchColorwayProfile, parseColorwayProfiles } from '@/lib/market/shoe-id/colorway-profiles';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-async function applyListingUpdate(
-  supabase: SupabaseClient,
-  id: string,
-  updates: Record<string, unknown>
-) {
+async function applyListingUpdate(supabase: SupabaseClient, id: string, updates: Record<string, unknown>) {
   let payload = { ...updates };
   for (let attempt = 0; attempt < 3; attempt++) {
-    const result = await supabase.from('market_listings').update(payload).eq('id', id).select().single();
+    const result = await supabase
+      .from('market_listings')
+      .update(payload)
+      .eq('id', id)
+      .is('locked_buyer_id', null)
+      .select()
+      .single();
     if (!result.error) return result;
     const msg = result.error.message;
     if (isMissingColumnError(msg, 'color_family') && 'color_family' in payload) {
@@ -62,8 +59,12 @@ async function applyListingUpdate(
       continue;
     }
     // Never report a display-only pair as saved if the column is unavailable.
-    if (isMissingColumnError(msg, 'accepts_offers') && payload.accepts_offers === false &&
-      (payload.listing_type === 'collection' || payload.listing_type === 'sell')) return result;
+    if (
+      isMissingColumnError(msg, 'accepts_offers') &&
+      payload.accepts_offers === false &&
+      (payload.listing_type === 'collection' || payload.listing_type === 'sell')
+    )
+      return result;
     if (isMissingColumnError(msg, 'accepts_offers') && 'accepts_offers' in payload) {
       payload = withoutColumn(payload, 'accepts_offers');
       continue;
@@ -78,7 +79,13 @@ async function applyListingUpdate(
     }
     return result;
   }
-  return await supabase.from('market_listings').update(payload).eq('id', id).select().single();
+  return await supabase
+    .from('market_listings')
+    .update(payload)
+    .eq('id', id)
+    .is('locked_buyer_id', null)
+    .select()
+    .single();
 }
 
 async function fetchListingForDetail(
@@ -99,7 +106,12 @@ async function fetchListingForDetail(
     if (attempt.ai) embeds.push('market_ai_analysis(*)');
     const select = embeds.length ? `*, ${embeds.join(', ')}` : '*';
 
-    const result = await supabase.from('market_listings').select(select).eq('tenant_slug', tenantSlug).eq('id', id).maybeSingle();
+    const result = await supabase
+      .from('market_listings')
+      .select(select)
+      .eq('tenant_slug', tenantSlug)
+      .eq('id', id)
+      .maybeSingle();
     if (!result.error && result.data) {
       return result.data as unknown as Record<string, unknown>;
     }
@@ -111,10 +123,7 @@ async function fetchListingForDetail(
   return null;
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     // Listing pages are public; owner tools and follow state need sign-in.
     const ctx = await optionalMarketUser();
@@ -129,22 +138,13 @@ export async function GET(
     }
 
     const isOwner = user != null && listing.seller_id === user.id;
-    if (
-      !isOwner &&
-      listing.status !== 'active' &&
-      listing.status !== 'sold' &&
-      listing.status !== 'traded'
-    ) {
+    if (!isOwner && listing.status !== 'active' && listing.status !== 'sold' && listing.status !== 'traded') {
       return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
     }
 
     let viewerIsAdmin = false;
     if (user) {
-      const { data: viewerRow } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .maybeSingle();
+      const { data: viewerRow } = await supabase.from('users').select('role').eq('id', user.id).maybeSingle();
       viewerIsAdmin = viewerRow?.role === 'admin';
     }
 
@@ -173,15 +173,10 @@ export async function GET(
     let displayViews = (listing.views_count as number) ?? 0;
     if (listing.status === 'active' && !isOwner && listing.listing_type !== 'collection') {
       displayViews += 1;
-      await supabase
-        .from('market_listings')
-        .update({ views_count: displayViews })
-        .eq('id', id);
+      await supabase.from('market_listings').update({ views_count: displayViews }).eq('id', id);
     }
 
-    const aiAssisted = Boolean(
-      (listing.market_ai_analysis as { analyzed_at?: string } | null)?.analyzed_at
-    );
+    const aiAssisted = Boolean((listing.market_ai_analysis as { analyzed_at?: string } | null)?.analyzed_at);
 
     const { count: followerCount } = await supabase
       .from('market_listing_follows')
@@ -212,9 +207,7 @@ export async function GET(
     }
 
     const wearState = (listing.wear_state as MarketWearState) || 'used';
-    const sizes = supportsMultiSizeInventory(wearState)
-      ? await fetchListingSizes(supabase, id)
-      : [];
+    const sizes = supportsMultiSizeInventory(wearState) ? await fetchListingSizes(supabase, id) : [];
 
     const brand = String(listing.brand ?? '').trim();
     const model = String(listing.model ?? '').trim();
@@ -232,18 +225,11 @@ export async function GET(
 
     const shoeAbout =
       brand && model.length >= 2
-        ? await fetchShoeModelAbout(
-            supabase,
-            brand,
-            model,
-            (listing.model_year as number | null) ?? null
-          )
+        ? await fetchShoeModelAbout(supabase, brand, model, (listing.model_year as number | null) ?? null)
         : null;
 
     const shoeHistoryStale =
-      brand && model.length >= 2
-        ? await shoeModelHistoryNeedsRegeneration(supabase, brand, model)
-        : false;
+      brand && model.length >= 2 ? await shoeModelHistoryNeedsRegeneration(supabase, brand, model) : false;
 
     const catalogEnrichment =
       brand && model.length >= 2
@@ -298,10 +284,7 @@ export async function GET(
           reference: valueReference,
           catalogMatched: entry != null,
           profiles,
-          matchedProfile: matchColorwayProfile(
-            profiles,
-            (listing.colorway as string | null) ?? null
-          ),
+          matchedProfile: matchColorwayProfile(profiles, (listing.colorway as string | null) ?? null),
         });
         if (verdict.fire) {
           const title =
@@ -319,7 +302,13 @@ export async function GET(
     }
 
     return NextResponse.json({
-      listing: publicListing,
+      listing: {
+        ...publicListing,
+        reserved: Boolean(listing.locked_buyer_id),
+        reservedForViewer: !!user && user.id === listing.locked_buyer_id,
+        locked_buyer_id: undefined,
+        locked_at: undefined,
+      },
       sizes,
       seller: { ...seller, school: seller.school },
       sellerStats,
@@ -349,10 +338,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { supabase, tenant, user, role } = ctx;
@@ -361,17 +347,18 @@ export async function PATCH(
 
   let existingResult = await supabase
     .from('market_listings')
-    .select('seller_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity, accepts_offers')
+    .select(
+      'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity, accepts_offers'
+    )
     .eq('id', id)
     .single();
 
-  if (
-    existingResult.error &&
-    isMissingColumnError(existingResult.error.message, 'accepts_offers')
-  ) {
+  if (existingResult.error && isMissingColumnError(existingResult.error.message, 'accepts_offers')) {
     existingResult = await supabase
       .from('market_listings')
-      .select('seller_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity')
+      .select(
+        'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity'
+      )
       .eq('id', id)
       .single();
   }
@@ -383,10 +370,34 @@ export async function PATCH(
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (existing.locked_buyer_id || ['sold', 'traded'].includes(existing.status))
+    return NextResponse.json({ error: 'This pair is reserved or sold.' }, { status: 409 });
   const allowed = [
-    'title', 'brand', 'model', 'size', 'condition', 'condition_source', 'price_cents', 'shipping_cents',
-    'listing_type', 'open_to_trade', 'open_to_boot', 'accepts_offers', 'description', 'collector_notes', 'weight_class', 'model_year', 'wear_state', 'status', 'colorway', 'color_family', 'rarity',
-    'purchase_source', 'purchase_price_cents', 'purchased_at', 'disclosure_tags',
+    'title',
+    'brand',
+    'model',
+    'size',
+    'condition',
+    'condition_source',
+    'price_cents',
+    'shipping_cents',
+    'listing_type',
+    'open_to_trade',
+    'open_to_boot',
+    'accepts_offers',
+    'description',
+    'collector_notes',
+    'weight_class',
+    'model_year',
+    'wear_state',
+    'status',
+    'colorway',
+    'color_family',
+    'rarity',
+    'purchase_source',
+    'purchase_price_cents',
+    'purchased_at',
+    'disclosure_tags',
   ];
   const updates: Record<string, unknown> = {};
   for (const key of allowed) {
@@ -425,11 +436,7 @@ export async function PATCH(
   const prevPrice = existing.price_cents as number | null | undefined;
   const nextPrice = (updates.price_cents !== undefined ? updates.price_cents : prevPrice) as number | null;
 
-  if (
-    updates.accepts_offers !== undefined ||
-    nextType !== prevType ||
-    updates.price_cents !== undefined
-  ) {
+  if (updates.accepts_offers !== undefined || nextType !== prevType || updates.price_cents !== undefined) {
     // Type change without an explicit flag → use sell/collection defaults (on).
     // Same type → preserve existing opt-out / opt-in.
     const acceptsOffersInput =
@@ -492,11 +499,7 @@ export async function PATCH(
     void notifyListingFollowers(tenant.slug, listingMeta, event);
   }
 
-  if (
-    prevType === 'collection' &&
-    updates.listing_type === 'sell' &&
-    data
-  ) {
+  if (prevType === 'collection' && updates.listing_type === 'sell' && data) {
     void notifySellerDropFollowers(tenant.slug, existing.seller_id as string, {
       id: data.id as string,
       title: data.title as string,
@@ -518,10 +521,7 @@ export async function PATCH(
   return NextResponse.json({ listing: data });
 }
 
-export async function DELETE(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { supabase, tenant, user } = ctx;
@@ -578,11 +578,7 @@ export async function DELETE(
     await admin.storage.from('market-listing-photos').remove(paths);
   }
 
-  const { data: deleted, error } = await admin
-    .from('market_listings')
-    .delete()
-    .eq('id', id)
-    .select('id');
+  const { data: deleted, error } = await admin.from('market_listings').delete().eq('id', id).select('id');
 
   if (error) {
     console.error('market listing DELETE:', error);

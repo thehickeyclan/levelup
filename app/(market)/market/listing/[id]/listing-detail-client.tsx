@@ -1,5 +1,8 @@
 'use client';
 
+import { ReportPair } from '@/components/market/market-stories';
+import { safetyTip, dollars } from '@/apps/mobile/lib/market-stories';
+
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -89,7 +92,7 @@ function marketListingShareTitle(listing: MarketListingShareInput) {
 }
 
 function marketListingShareStatus(listing: MarketListingShareInput) {
-  if (listing.price_cents != null) return `$${(listing.price_cents / 100).toFixed(0)}`;
+  if (listing.price_cents != null) return dollars(listing.price_cents);
   if (listing.listing_type === 'trade') return 'Open to trade';
   if (listing.listing_type === 'collection' || listing.listing_type === 'vault') {
     return listing.accepts_offers === false ? 'Guild Collection' : 'Guild Collection · offers welcome';
@@ -132,6 +135,7 @@ export default function ListingDetailClient() {
     follower_count?: number;
     shoe_history_stale?: boolean;
     viewer?: {
+      authenticated?: boolean;
       isSeller: boolean;
       can_change_mode?: boolean;
       mode_blocked_reason?: string | null;
@@ -406,7 +410,6 @@ export default function ListingDetailClient() {
       : null,
     sellerId
   );
-  const sellerSchool = data.seller?.school ?? null;
 
   const colorLabel = formatListingColorLabel(
     l.color_family as string | null,
@@ -487,7 +490,7 @@ export default function ListingDetailClient() {
 
   const askingLabel = 'Asking';
 
-  const askingValue = priceCents != null ? `$${(priceCents / 100).toFixed(0)}` : null;
+  const askingValue = priceCents != null ? dollars(priceCents) : null;
 
   async function shareListing() {
     const origin =
@@ -592,7 +595,7 @@ export default function ListingDetailClient() {
             >
               <Link href={checkoutHref} className="flex items-center justify-center gap-2">
                 <ShoppingCart className="h-4 w-4" />
-                Buy now — ${(priceCents! / 100).toFixed(0)}
+                Buy now · {dollars(priceCents!)}
                 {selectedSizeUs != null &&
                 inventorySizes.length > 0 &&
                 supportsMultiSizeInventory(wearState)
@@ -655,7 +658,7 @@ export default function ListingDetailClient() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-10 mt-4 md:mt-6">
           {/* Hero photo */}
           <div className="space-y-0 -mx-4 md:mx-0">
-            <div className="relative w-full aspect-[4/5] md:aspect-square overflow-hidden md:rounded-2xl bg-muted">
+            <div className="relative w-full aspect-[5/4] md:aspect-square overflow-hidden md:rounded-2xl bg-muted">
               {heroUrl ? (
                 <img
                   src={heroUrl}
@@ -990,10 +993,16 @@ export default function ListingDetailClient() {
               ) : null}
             </div>
 
+            {!isSeller && (
+              <aside className="rounded-xl border border-border bg-card p-4 text-sm">
+                <p>{safetyTip}</p>
+                <ReportPair key={id} id={id} signedIn={!!data.viewer?.authenticated} />
+              </aside>
+            )}
+
             <ListingSellerCard
               sellerId={sellerId}
               displayName={sellerDisplayName}
-              school={sellerSchool}
               stats={stats}
             />
 
@@ -1016,7 +1025,7 @@ export default function ListingDetailClient() {
         showSellMakeOfferCta ||
         showBuyCta ||
         (isCollection && isActive && !isSeller && !collectionOffersOpen)) ? (
-        <div className="md:hidden fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 px-4 pb-2 pt-3 bg-gradient-to-t from-background via-background/98 to-transparent">
+        <div className="md:hidden fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 px-4 pb-2 pt-3 bg-gradient-to-t from-background via-background to-background">
           {isCollection && isActive && !collectionOffersOpen ? (
             collectionShowcaseBlock
           ) : showCollectionOfferCta ? (
@@ -1043,7 +1052,7 @@ export default function ListingDetailClient() {
               ) : (
                 <Button asChild className="w-full min-h-[52px] bg-accent text-accent-foreground font-semibold rounded-full">
                   <Link href={checkoutHref}>
-                    Buy now — ${(priceCents! / 100).toFixed(0)}
+                    Buy now · {dollars(priceCents!)}
                   </Link>
                 </Button>
               )}
@@ -1069,7 +1078,7 @@ export default function ListingDetailClient() {
           ) : (
             <Button asChild className="w-full min-h-[52px] bg-accent text-accent-foreground font-semibold rounded-full">
               <Link href={checkoutHref}>
-                Buy now — ${(priceCents! / 100).toFixed(0)}
+                Buy now · {dollars(priceCents!)}
               </Link>
             </Button>
           )}

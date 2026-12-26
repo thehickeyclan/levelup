@@ -77,6 +77,8 @@ export function ParentBottomNavWrapper({ children }: { children: React.ReactNode
   const pathname = usePathname();
   const { effectiveRole, userRole, viewAsRole } = useAuth();
   
+  if (pathname === '/market/giveaway') return <>{children}</>;
+
   // When admin switches to parent view, show parent nav regardless of current route
   const adminViewingAsParent = userRole === 'admin' && viewAsRole === 'parent';
   const adminViewingAsCoach = userRole === 'admin' && viewAsRole === 'coach';

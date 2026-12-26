@@ -1,3 +1,4 @@
+import { photoTip } from '@/lib/market-stories';
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
 import {
@@ -664,6 +665,7 @@ export default function AddShoeScreen() {
 
       {step === 'photos' ? (
         <>
+          <Text style={styles.photoTip}>Your public photos can appear in shoe stories. {photoTip}</Text>
           <Text style={styles.label}>PHOTOS · {photos.length}/6</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoRow}>
             <Pressable style={styles.addPhoto} onPress={() => void takePhoto()}>
@@ -984,6 +986,7 @@ function Field({
 }
 
 const styles = StyleSheet.create({
+  photoTip: { color: colors.text, fontSize: 14, lineHeight: 20, marginBottom: 12 },
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 48 },
   kicker: { ...typography.brand, color: colors.accent, fontSize: 10, marginBottom: 8 },

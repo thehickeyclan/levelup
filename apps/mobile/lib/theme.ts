@@ -19,7 +19,7 @@ export const colors = {
 
 /**
  * Native equivalent of the website's `.theme-market` storefront palette.
- * Market is intentionally the only light section of the mobile app.
+ * Used on light listing detail and transaction screens. Browse uses the main app theme.
  */
 export const marketColors = {
   black: '#000000',

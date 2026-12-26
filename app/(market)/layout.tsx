@@ -1,3 +1,4 @@
+import './market.css';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { getTenantByDomain } from '@/config/tenants';

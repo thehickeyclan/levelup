@@ -134,6 +134,7 @@ export function Header() {
 
   const isAdmin = userRole === 'admin';
   const onMarketingPage = isMarketingRoute(pathname);
+  if (pathname === '/market/giveaway') return null;
 
   const handleSignOut = async () => {
     await signOut();

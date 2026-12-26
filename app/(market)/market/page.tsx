@@ -1,3 +1,4 @@
+import { activeGiveaway } from '@/lib/market/giveaway';
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -7,6 +8,12 @@ import { fetchMarketBrowseListings } from '@/lib/market/browse-listings';
 import { fetchMarketCollectorBrowseData } from '@/lib/market/collector-browse';
 import { fetchMarketBrandCatalog } from '@/lib/market/market-brand-catalog';
 import { MarketBrowseClient } from './market-browse-client';
+
+export const metadata = {
+  title: 'Buy, Sell and Trade Wrestling Shoes | Guild Market',
+  description: 'Browse wrestling shoe stories, compare sizes and condition, buy a pair, post yours for sale or find a trade. Explore Guild Market without signing in.',
+  alternates: { canonical: 'https://www.wrestlingguild.com/market' },
+};
 
 async function fetchPendingOfferCount(tenantSlug: string, userId: string): Promise<number> {
   const admin = createAdminClient(tenantSlug);
@@ -47,6 +54,7 @@ export default async function MarketPage({
   const browseFilters =
     minPrice != null || maxPrice != null ? { minPrice, maxPrice } : undefined;
 
+  let signedIn = false;
   let listings: Awaited<ReturnType<typeof fetchMarketBrowseListings>> = [];
   let collectionListings: Awaited<ReturnType<typeof fetchMarketBrowseListings>> = [];
   let collectors: Awaited<ReturnType<typeof fetchMarketCollectorBrowseData>>['collectors'] = [];
@@ -60,6 +68,7 @@ export default async function MarketPage({
     const {
       data: { user },
     } = await supabase.auth.getUser();
+    signedIn = Boolean(user);
     // Browsing is public, but RLS hides listings from the anon client — read
     // the shared browse data through the admin client for logged-out visitors.
     const db = user ? supabase : createAdminClient(tenant.slug);
@@ -121,6 +130,8 @@ export default async function MarketPage({
       }
     >
       <MarketBrowseClient
+        giveawayOpen={Boolean(activeGiveaway())}
+        signedIn={signedIn}
         initialListings={listings}
         collectionListings={collectionListings}
         collectors={collectors}

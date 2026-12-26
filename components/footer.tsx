@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useTenant } from './theme-provider';
 import { useAuth } from '@/lib/auth/use-auth';
 import { Instagram, Facebook } from 'lucide-react';
@@ -9,6 +10,8 @@ import { GUILD_RECRUITING_PUBLIC, GUILD_VENTURES_FOOTER_LINE } from '@/lib/guild
 export function Footer() {
   const tenant = useTenant();
   const { effectiveRole, loading, user } = useAuth();
+
+  if (usePathname() === '/market/giveaway') return null;
 
   /** Logged-in coaches were hitting /earnings (marketing) instead of payouts. */
   const wrestlerCoachesEarningsHref =

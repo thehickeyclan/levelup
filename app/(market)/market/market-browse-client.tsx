@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Plus } from 'lucide-react';
+import { Heart, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import {
+  StoryRail,
+  ShoeStory,
+  MarketHelp,
+  PostSheet,
+  type MarketReel,
+} from '@/components/market/market-stories';
+import { storyReels, canTrade, takesOffers, photos, isRare } from '@/apps/mobile/lib/market-stories';
+import { marketOrder, buyNow, matchesText } from '@/lib/market/discovery';
 import { Button } from '@/components/ui/button';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
 import { MarketListingCard } from '@/components/market/listing-card';
@@ -12,33 +21,17 @@ import { MarketFilters } from '@/components/market/market-filters';
 import { matchesBrowseConditionFilter, type BrowseConditionFilter } from '@/lib/market/wear-state';
 import { matchesBrowseColorFilter } from '@/lib/market/color-family';
 import type { MarketBrowseListing } from '@/lib/market/browse-listings';
-import {
-  filterCollectorsForListings,
-  type MarketCollectorBrowse,
-} from '@/lib/market/collector-browse';
+import { filterCollectorsForListings, type MarketCollectorBrowse } from '@/lib/market/collector-browse';
 
-type TypeFilter = 'all' | 'buy' | 'trade' | 'collectors';
+type TypeFilter = 'all' | 'buy' | 'offer' | 'trade' | 'collectors' | 'rare';
 
 function sortListingsByNewest(listings: MarketBrowseListing[]): MarketBrowseListing[] {
-  return [...listings].sort(
-    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  );
-}
-
-function summarizeListingTypes(listings: MarketBrowseListing[]) {
-  let sell = 0;
-  let trade = 0;
-  let collection = 0;
-  for (const l of listings) {
-    if (l.listing_type === 'sell') sell += 1;
-    else if (l.listing_type === 'collection' || l.listing_type === 'vault') collection += 1;
-    // Trade counts formal trade listings plus open-to-trade pairs of any type.
-    if (l.listing_type === 'trade' || l.open_to_trade === true) trade += 1;
-  }
-  return { sell, trade, collection, total: listings.length };
+  return [...listings].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 }
 
 export function MarketBrowseClient({
+  signedIn,
+  giveawayOpen = false,
   initialListings,
   collectionListings = [],
   collectors = [],
@@ -47,6 +40,8 @@ export function MarketBrowseClient({
   browsePairCount = 0,
   myCollectionCount = 0,
 }: {
+  signedIn: boolean;
+  giveawayOpen?: boolean;
   initialListings: MarketBrowseListing[];
   collectionListings?: MarketBrowseListing[];
   collectors?: MarketCollectorBrowse[];
@@ -56,57 +51,74 @@ export function MarketBrowseClient({
   myCollectionCount?: number;
 }) {
   const router = useRouter();
+  const [query, setQuery] = useState('');
   const searchParams = useSearchParams();
 
+  const [reel, setReel] = useState<MarketReel | null>(null);
+  const [sheet, setSheet] = useState<'post' | 'help' | null>(null);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [notice, setNotice] = useState('');
+  const pending = useRef(new Set<string>());
   // One-tap hearts on browse cards: load the signed-in user's follows once;
   // null means signed out (heart taps route to signup).
   const [heartedIds, setHeartedIds] = useState<Set<string> | null>(null);
   const heartsLoaded = useRef(false);
   useEffect(() => {
-    if (heartsLoaded.current) return;
+    if (!signedIn || heartsLoaded.current) return;
     heartsLoaded.current = true;
     void (async () => {
       try {
         const res = await fetch('/api/market/my');
-        if (!res.ok) return; // guest
+        if (!res.ok) throw Error();
         const data = (await res.json()) as { watching?: { id: string }[] };
         setHeartedIds(new Set((data.watching ?? []).map((w) => w.id)));
       } catch {
-        /* stay in guest mode */
+        setNotice('Could not load saved pairs. Refresh to try again.');
       }
     })();
-  }, []);
+  }, [signedIn]);
 
   const toggleHeart = useCallback(
     (listingId: string) => {
-      if (heartedIds === null) {
-        router.push('/market-signup?redirect=/market');
+      if (!signedIn) {
+        router.push('/market-signup?redirect=' + encodeURIComponent('/market/listing/' + listingId));
         return;
       }
+      if (!heartedIds || pending.current.has(listingId)) return;
       const hearted = heartedIds.has(listingId);
-      const next = new Set(heartedIds);
-      if (hearted) next.delete(listingId);
-      else next.add(listingId);
-      setHeartedIds(next);
-      void fetch(`/api/market/listings/${listingId}/follow`, {
-        method: hearted ? 'DELETE' : 'POST',
-      }).then((res) => {
-        if (!res.ok) {
-          // revert on failure
-          setHeartedIds((current) => {
-            const reverted = new Set(current ?? []);
-            if (hearted) reverted.add(listingId);
-            else reverted.delete(listingId);
-            return reverted;
-          });
-        }
-      });
+      pending.current.add(listingId);
+      setNotice('');
+      const apply = (save: boolean) =>
+        setHeartedIds((prev) => {
+          const next = new Set(prev ?? []);
+          if (save) next.add(listingId);
+          else next.delete(listingId);
+          return next;
+        });
+      apply(!hearted);
+      void fetch('/api/market/listings/' + listingId + '/follow', { method: hearted ? 'DELETE' : 'POST' })
+        .then((res) => {
+          if (!res.ok) throw Error();
+        })
+        .catch(() => {
+          apply(hearted);
+          setNotice('Could not update saved pairs. Try again.');
+        })
+        .finally(() => pending.current.delete(listingId));
     },
-    [heartedIds, router]
+    [heartedIds, router, signedIn],
   );
 
   const rawType = searchParams.get('type') || 'all';
-  const type = (rawType === 'vault' ? 'collectors' : rawType) as TypeFilter;
+  const type = (
+    rawType === 'vault'
+      ? 'collectors'
+      : rawType === 'sell'
+        ? 'buy'
+        : ['all', 'buy', 'trade', 'offer', 'collectors', 'rare'].includes(rawType)
+          ? rawType
+          : 'all'
+  ) as TypeFilter;
   const brand = searchParams.get('brand') || 'all';
   const color = searchParams.get('color') || 'all';
   const size = searchParams.get('size') || '';
@@ -125,7 +137,13 @@ export function MarketBrowseClient({
   const maxPrice = searchParams.get('maxPrice') || '';
   const isCollectors = type === 'collectors';
   const hasActiveFilters =
-    brand !== 'all' || color !== 'all' || Boolean(size) || conditionMatch !== 'all' || Boolean(minPrice || maxPrice);
+    savedOnly ||
+    Boolean(query.trim()) ||
+    brand !== 'all' ||
+    color !== 'all' ||
+    Boolean(size) ||
+    conditionMatch !== 'all' ||
+    Boolean(minPrice || maxPrice);
 
   const setParam = useCallback(
     (key: string, value: string) => {
@@ -140,7 +158,7 @@ export function MarketBrowseClient({
       const qs = params.toString();
       router.replace(qs ? `/market?${qs}` : '/market', { scroll: false });
     },
-    [router, searchParams]
+    [router, searchParams],
   );
 
   const setPriceRange = useCallback(
@@ -153,10 +171,12 @@ export function MarketBrowseClient({
       const qs = params.toString();
       router.replace(qs ? `/market?${qs}` : '/market', { scroll: false });
     },
-    [router, searchParams]
+    [router, searchParams],
   );
 
   const clearAllFilters = useCallback(() => {
+    setQuery('');
+    setSavedOnly(false);
     const params = new URLSearchParams(searchParams.toString());
     params.delete('brand');
     params.delete('color');
@@ -174,6 +194,7 @@ export function MarketBrowseClient({
     if (!isCollectors) return [];
 
     return collectionListings.filter((l) => {
+      if ((savedOnly && !heartedIds?.has(l.id)) || !matchesText(l, query)) return false;
       if (brand !== 'all' && l.brand !== brand) return false;
       if (color !== 'all' && !matchesBrowseColorFilter(color, l.browse_colors)) return false;
       if (size && Number(l.size) !== Number(size)) return false;
@@ -185,37 +206,38 @@ export function MarketBrowseClient({
       }
       return true;
     });
-  }, [collectionListings, isCollectors, brand, color, size, conditionMatch]);
+  }, [collectionListings, isCollectors, brand, color, size, conditionMatch, query, savedOnly, heartedIds]);
 
   const displayedCollectors = useMemo(() => {
     if (!isCollectors) return [];
     return filterCollectorsForListings(collectors, collectionListings, filteredCollectionListings);
   }, [isCollectors, collectors, collectionListings, filteredCollectionListings]);
 
-  const totalCollectorPairs = collectors.reduce((sum, c) => sum + c.pair_count, 0);
   const collectorsFilterActive =
     isCollectors && filteredCollectionListings.length !== collectionListings.length;
 
-  const listingTypeCounts = useMemo(() => summarizeListingTypes(initialListings), [initialListings]);
-  const browseCount = browsePairCount > 0 ? browsePairCount : listingTypeCounts.total;
-
   const filtered = useMemo(() => {
+    if (isCollectors) return sortListingsByNewest(filteredCollectionListings);
     const min = minPrice ? Number(minPrice) : undefined;
     const max = maxPrice ? Number(maxPrice) : undefined;
 
     const result = sourceListings.filter((l) => {
-      if (!isCollectors) {
-        if (type === 'buy' && l.listing_type !== 'sell') return false;
-        // Trade shows formal trade listings plus any pair whose owner is open to trades.
-        if (type === 'trade' && l.listing_type !== 'trade' && l.open_to_trade !== true) return false;
-      }
+      if ((savedOnly && !heartedIds?.has(l.id)) || !matchesText(l, query)) return false;
+      if (type === 'buy' && !buyNow(l)) return false;
+      if (type === 'offer' && !takesOffers(l)) return false;
+      if (type === 'rare' && !isRare(l)) return false;
+      // Trade shows formal trade listings plus any pair whose owner is open to trades.
+      if (type === 'trade' && !canTrade(l)) return false;
       if (brand !== 'all' && l.brand !== brand) return false;
       if (color !== 'all' && !matchesBrowseColorFilter(color, l.browse_colors)) return false;
       if (size && Number(l.size) !== Number(size)) return false;
-      if (conditionMatch !== 'all' && !matchesBrowseConditionFilter(l.condition, l.wear_state, conditionMatch)) {
+      if (
+        conditionMatch !== 'all' &&
+        !matchesBrowseConditionFilter(l.condition, l.wear_state, conditionMatch)
+      ) {
         return false;
       }
-      if (!isCollectors && (min != null || max != null)) {
+      if (min != null || max != null) {
         if (l.listing_type === 'collection') return false;
         if (l.price_cents == null) return false;
         if (min != null && l.price_cents < min * 100) return false;
@@ -224,33 +246,85 @@ export function MarketBrowseClient({
       return true;
     });
 
-    return sortListingsByNewest(result);
-  }, [sourceListings, type, brand, color, size, conditionMatch, minPrice, maxPrice, isCollectors]);
+    const newest = sortListingsByNewest(result);
+    return type === 'all' ? newest.sort((a, b) => marketOrder(a) - marketOrder(b)) : newest;
+  }, [
+    sourceListings,
+    filteredCollectionListings,
+    type,
+    brand,
+    color,
+    size,
+    conditionMatch,
+    minPrice,
+    maxPrice,
+    isCollectors,
+    query,
+    savedOnly,
+    heartedIds,
+  ]);
 
+  const reels = useMemo(() => storyReels(filtered), [filtered]);
+  function openPair(id: string) {
+    const sequence = filtered.filter((p) => photos(p).length > 0),
+      i = sequence.findIndex((p) => p.id === id);
+    if (i >= 0) setReel({ key: 'feed', label: 'Shoe stories', pairs: sequence.slice(i, i + 12) });
+  }
   return (
-    <div className="min-h-screen pb-24 bg-background">
-      <div className="max-w-4xl mx-auto px-4 pt-6 pb-3">
-        <div className="flex items-start justify-between gap-3">
+    <div className="gm-store min-h-screen bg-background pb-24">
+      <div className="mx-auto max-w-6xl px-4">
+        <div className="gm-top">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-accent">Marketplace</p>
-            <h1 className="text-2xl font-bold text-foreground tracking-tight mt-1">The Guild Market</h1>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              {isCollectors
-                ? `${displayedCollectors.length} collector${displayedCollectors.length !== 1 ? 's' : ''} · ${totalCollectorPairs} pair${totalCollectorPairs !== 1 ? 's' : ''} in collections`
-                : `Browsing all pairs on The Guild · ${browseCount} pair${browseCount !== 1 ? 's' : ''}`}
-            </p>
+            <p className="gm-kicker">Wrestling shoes</p>
+            <h1>Guild Market</h1>
+          </div>
+          <div className="gm-tools">
+            <button className="gm-help" aria-label="Safer shopping" onClick={() => setSheet('help')}>
+              <ShieldCheck size={21} />
+            </button>
+            {signedIn && (
+              <button
+                aria-label="Show saved pairs"
+                aria-pressed={savedOnly}
+                onClick={() => setSavedOnly(!savedOnly)}
+              >
+                <Heart size={20} fill={savedOnly ? '#bb2946' : 'none'} />
+              </button>
+            )}
+            <button className="gm-post" onClick={() => setSheet('post')}>
+              <Plus size={17} /> Sell
+            </button>
           </div>
         </div>
-        <div className="mt-4">
+        {signedIn && (
           <MarketSubNav
             pendingOffers={pendingOffers}
-            browseCount={browseCount}
+            browseCount={browsePairCount}
             myCollectionCount={myCollectionCount}
           />
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {giveawayOpen && (
+          <Link className="gm-promo" href="/market/giveaway" prefetch={false}>
+            <span>Wrestling shoe giveaway</span> <strong>See prize →</strong>
+          </Link>
+        )}
+        <StoryRail reels={reels} open={setReel} />
+        <div className="gm-search">
+          <Search size={19} />
+          <input
+            aria-label="Search wrestling shoes"
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search shoes, brands or sizes"
+          />
+          {query && (
+            <button onClick={() => setQuery('')} aria-label="Clear search">
+              <X size={18} />
+            </button>
+          )}
         </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4">
         <MarketFilters
           type={type}
           brand={brand}
@@ -264,28 +338,51 @@ export function MarketBrowseClient({
           setPriceRange={setPriceRange}
           clearAllFilters={clearAllFilters}
         />
-        {isCollectors ? (
-          <p className="text-xs text-muted-foreground mt-3 mb-1">
-            Browse Guild Collections. Tap a profile to see every pair, favorite shoes, or ask if the owner would consider offers.
-          </p>
-        ) : type === 'all' ? (
-          <p className="text-xs text-muted-foreground mt-3 mb-1">
-            All pairs on the platform, sorted by newest. Badges show For sale, Collection, Trade, or
-            Offers.
-          </p>
-        ) : null}
+        <div className="gm-feedhead">
+          <h2>
+            {savedOnly
+              ? 'Saved pairs'
+              : isCollectors
+                ? 'Collections'
+                : type === 'trade'
+                  ? 'Trade floor'
+                  : type === 'offer'
+                    ? 'Open to offers'
+                    : type === 'rare'
+                      ? 'Rare pairs'
+                      : type === 'buy'
+                        ? 'Buy now'
+                        : 'All pairs'}{' '}
+            <small role="status">{isCollectors ? displayedCollectors.length : filtered.length}</small>
+          </h2>
+          {reels.length > 0 && (
+            <button className="gm-watch" onClick={() => setReel(reels[0])}>
+              Watch stories →
+            </button>
+          )}
+        </div>
+        {reel && (
+          <ShoeStory
+            reel={reel}
+            close={() => setReel(null)}
+            signedIn={signedIn}
+            toggle={toggleHeart}
+            saved={heartedIds}
+          />
+        )}
+        {sheet === 'post' && <PostSheet close={() => setSheet(null)} />}
+        {sheet === 'help' && <MarketHelp close={() => setSheet(null)} />}
       </div>
-
-      <div className="max-w-4xl mx-auto px-4 py-4">
+      <div className="max-w-6xl mx-auto px-4">
         {isCollectors ? (
           displayedCollectors.length === 0 ? (
             <div className="py-16 text-center">
               <p className="text-sm text-muted-foreground">
                 {collectors.length === 0
-                  ? 'No collection pairs yet. Add a pair as Collection type to appear here.'
+                  ? 'No collections here yet.'
                   : hasActiveFilters
                     ? 'No collectors match these filters.'
-                    : 'No collection pairs yet. Add a pair as Collection type to appear here.'}
+                    : 'No collections here yet.'}
               </p>
               <Button
                 asChild
@@ -298,7 +395,8 @@ export function MarketBrowseClient({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {displayedCollectors.map((collector) => {
                 const totalForSeller =
-                  collectors.find((c) => c.seller_id === collector.seller_id)?.pair_count ?? collector.pair_count;
+                  collectors.find((c) => c.seller_id === collector.seller_id)?.pair_count ??
+                  collector.pair_count;
                 return (
                   <CollectorCard
                     key={collector.seller_id}
@@ -314,23 +412,31 @@ export function MarketBrowseClient({
           <div className="py-16 text-center">
             <p className="text-sm text-muted-foreground">
               {sourceListings.length === 0
-                ? 'No available pairs yet — browse Guild Collections or add the first pair for sale or trade.'
+                ? 'No pairs here yet. Try a different category.'
                 : 'No listings match these filters.'}
             </p>
             <Button
               asChild
               className="mt-4 bg-accent text-accent-foreground font-semibold rounded-full hover:bg-accent/90"
             >
-                <Link href="/market/listing/new">Add a pair</Link>
-              </Button>
+              <Link
+                href="/market"
+                onClick={() => {
+                  setQuery('');
+                  setSavedOnly(false);
+                }}
+              >
+                See all pairs
+              </Link>
+            </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4">
             {filtered.map((listing) => (
               <MarketListingCard
                 key={listing.id}
                 listing={listing}
-                emphasizeType={type === 'all'}
+                open={() => openPair(listing.id)}
                 hearted={heartedIds?.has(listing.id) ?? false}
                 onHeartToggle={toggleHeart}
               />
@@ -338,14 +444,6 @@ export function MarketBrowseClient({
           </div>
         )}
       </div>
-
-      <Link
-        href="/market/listing/new"
-        className="fixed bottom-20 right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-lg hover:bg-accent/90 transition-colors"
-        aria-label="List a pair"
-      >
-        <Plus className="h-7 w-7" strokeWidth={2.5} />
-      </Link>
     </div>
   );
 }

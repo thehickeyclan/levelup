@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
-import { primaryListingImage, primaryListingImageUrl } from '@/lib/market/listing-images';
+import { primaryListingImage, primaryListingImageUrl, storyImages } from '@/lib/market/listing-images';
 import { fetchMarketBrandCatalog, resolveListingBrand } from '@/lib/market/market-brand-catalog';
 import { isMissingColumnError, withoutColorFamily, withoutColumn, isMissingPurchasePrivateListingColumnError, withoutPurchasePrivateListingFields, hasPurchasePrivateListingFields } from '@/lib/market/listing-column-fallback';
 import { normalizeMarketRarity } from '@/lib/market/rarity';
@@ -28,38 +28,44 @@ export async function GET(req: NextRequest) {
     ? Math.min(Math.max(Math.floor(requestedLimit), 1), 150)
     : 50;
 
-  let q = supabase
-    .from('market_listings')
-    .select(`
-      id, title, brand, model, model_year, size, condition, wear_state, price_cents, shipping_cents,
-      listing_type, status, open_to_trade, created_at, seller_id,
-      market_listing_images(id, public_url, clean_public_url, use_clean, display_order),
-      market_ai_analysis(analyzed_at)
-    `)
-    .eq('tenant_slug', ctx.tenant.slug)
-    .order('created_at', { ascending: false })
-    .limit(limit);
+  if (sellerMe && !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const query = async (optional: string) => {
+    let q = supabase
+      .from('market_listings')
+      .select(`
+        id, title, brand, model, model_year, size, condition, wear_state, price_cents, shipping_cents,
+        listing_type, status, open_to_trade, ${optional} created_at, seller_id,
+        market_listing_images(id, public_url, clean_public_url, use_clean, display_order),
+        market_ai_analysis(analyzed_at)
+      `)
+      .eq('tenant_slug', ctx.tenant.slug)
+      .order('created_at', { ascending: false })
+      .limit(limit);
 
-  if (sellerMe) {
-    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    q = q.eq('seller_id', user.id);
-    if (status) q = q.eq('status', status);
-  } else {
-    q = q.eq('status', 'active');
-  }
+    if (sellerMe) {
+      q = q.eq('seller_id', user!.id);
+      if (status) q = q.eq('status', status);
+    } else {
+      q = q.eq('status', 'active');
+    }
 
-  if (brand) q = q.eq('brand', brand);
-  if (listingType) q = q.eq('listing_type', listingType);
-  if (size) q = q.eq('size', Number(size));
-  if (excludeId) q = q.neq('id', excludeId);
+    if (brand) q = q.eq('brand', brand);
+    if (listingType) q = q.eq('listing_type', listingType);
+    if (size) q = q.eq('size', Number(size));
+    if (excludeId) q = q.neq('id', excludeId);
 
-  const { data, error } = await q;
+    return q;
+  };
+  let result = await query('accepts_offers, rarity,');
+  if (result.error && isMissingColumnError(result.error.message,'rarity')) result = await query('accepts_offers,');
+  if (result.error && isMissingColumnError(result.error.message,'accepts_offers')) result = await query('');
+  const { data, error } = result;
   if (error) {
     console.error('market listings GET:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const listings = (data ?? []).map((row) => {
+  const listings = ((data ?? []) as unknown as Record<string,unknown>[]).map((row) => {
     const ai = row.market_ai_analysis as { analyzed_at?: string } | { analyzed_at?: string }[] | null;
     const aiRow = Array.isArray(ai) ? ai[0] : ai;
     const images = row.market_listing_images as {
@@ -73,6 +79,7 @@ export async function GET(req: NextRequest) {
     return {
       ...rest,
       primary_image_url: primaryListingImageUrl(images),
+      story_images: storyImages(images),
       primary_original_image_url: primaryImage?.public_url ?? null,
       ai_assisted: Boolean(aiRow?.analyzed_at),
     };

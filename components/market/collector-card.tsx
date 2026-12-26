@@ -86,9 +86,6 @@ export function CollectorCard({
           <p className="text-sm font-semibold text-foreground truncate group-hover:text-accent transition-colors">
             {nameSegment}
           </p>
-          {collector.school ? (
-            <p className="text-[10px] text-muted-foreground truncate">{collector.school}</p>
-          ) : null}
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
               <Layers className="h-3 w-3 shrink-0" />

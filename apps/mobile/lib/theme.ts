@@ -19,24 +19,21 @@ export const colors = {
 
 /**
  * Native equivalent of the website's `.theme-market` storefront palette.
- * Used on light listing detail and transaction screens. Browse uses the main app theme.
  */
 export const marketColors = {
-  black: '#000000',
-  navy: '#0A1628',
-  background: '#FAF9F6',
-  surface: '#FFFFFF',
-  surfaceRaised: '#EEEAE4',
-  accent: '#B89D60',
-  accentHover: '#9A8550',
-  accentLight: '#C9B078',
-  text: '#1C1C1C',
-  textMuted: '#6B6B6B',
-  textSecondary: '#595959',
-  border: '#DEDAD4',
-  danger: '#B91C1C',
-  success: '#15803D',
-  white: '#FFFFFF',
+  ...colors,
+  background: '#0A0A0A',
+  surface: '#161616',
+  surfaceRaised: '#222222',
+  text: '#FAFAFA',
+  textMuted: '#BDBDBD',
+  textSecondary: '#B8B8B8',
+  border: '#383838',
+  accent: '#DBB570',
+  accentLight: '#E8C784',
+  accentHover: '#CDA45D',
+  danger: '#FF8989',
+  success: '#85D49D',
 };
 
 export const typography = {

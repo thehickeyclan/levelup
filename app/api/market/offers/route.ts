@@ -1,3 +1,5 @@
+import { sizeNote } from '@/lib/market/checkout-state';
+import { inventory } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -29,11 +31,13 @@ export async function GET(req: NextRequest) {
   if (mode === 'sent') {
     const { data, error } = await supabase
       .from('market_offers')
-      .select(`
+      .select(
+        `
       id, offer_type, amount_cents, message, status, created_at, expires_at, listing_id,
       trade_listing_id, accepted_order_id, accepted_trade_id,
       ${listingEmbed}
-      `)
+      `
+      )
       .eq('buyer_id', user!.id)
       .order('created_at', { ascending: false })
       .limit(50);
@@ -42,10 +46,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ offers: data ?? [] });
   }
 
-  const { data: myListings } = await supabase
-    .from('market_listings')
-    .select('id')
-    .eq('seller_id', user!.id);
+  const { data: myListings } = await supabase.from('market_listings').select('id').eq('seller_id', user!.id);
 
   const listingIds = (myListings ?? []).map((l) => l.id);
   if (!listingIds.length) {
@@ -54,11 +55,13 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await supabase
     .from('market_offers')
-    .select(`
+    .select(
+      `
       id, offer_type, amount_cents, message, status, created_at, expires_at, listing_id, buyer_id,
       trade_listing_id, accepted_order_id, accepted_trade_id,
       ${listingEmbed}
-    `)
+    `
+    )
     .in('listing_id', listingIds)
     .order('created_at', { ascending: false })
     .limit(50);
@@ -71,10 +74,7 @@ export async function GET(req: NextRequest) {
   const buyerIds = [...new Set(offers.map((o) => o.buyer_id as string))];
   const buyerNames = new Map<string, string>();
   if (buyerIds.length) {
-    const { data: buyers } = await supabase
-      .from('users')
-      .select('id, first_name')
-      .in('id', buyerIds);
+    const { data: buyers } = await supabase.from('users').select('id, first_name').in('id', buyerIds);
     for (const b of buyers ?? []) {
       buyerNames.set(b.id as string, buyerFirstName(b.first_name as string));
     }
@@ -115,8 +115,11 @@ export async function POST(req: NextRequest) {
 
   const { data: listing } = await supabase
     .from('market_listings')
-    .select('id, seller_id, status, listing_type, title, brand, model, price_cents, locked_buyer_id, accepts_offers, open_to_trade')
-    .eq('tenant_slug', tenant.slug).eq('id', listingId)
+    .select(
+      'id, seller_id, status, listing_type, title, brand, model, price_cents, locked_buyer_id, accepts_offers, open_to_trade'
+    )
+    .eq('tenant_slug', tenant.slug)
+    .eq('id', listingId)
     .single();
 
   if (!listing || listing.status !== 'active') {
@@ -149,7 +152,8 @@ export async function POST(req: NextRequest) {
     const { data: tradeListing } = await supabase
       .from('market_listings')
       .select('id, seller_id, status, locked_buyer_id')
-      .eq('tenant_slug', tenant.slug).eq('id', tradeListingId!)
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', tradeListingId!)
       .maybeSingle();
     if (
       !tradeListing ||
@@ -161,6 +165,14 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  await admin
+    .from('market_offers')
+    .update({ status: 'expired' })
+    .eq('tenant_slug', tenant.slug)
+    .eq('buyer_id', user!.id)
+    .eq('listing_id', listingId)
+    .eq('status', 'pending')
+    .lt('expires_at', new Date().toISOString());
   const { data: existingPending } = await admin
     .from('market_offers')
     .select('id')
@@ -171,17 +183,28 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
 
   if (existingPending) {
-    return NextResponse.json(
-      { error: 'You already have a pending offer on this listing' },
-      { status: 409 }
-    );
+    return NextResponse.json({ error: 'You already have a pending offer on this listing' }, { status: 409 });
   }
 
   const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
 
-  const insertAmount = offerType === 'trade' ? null : amountCents ?? null;
-  const insertTradeId = offerType === 'cash' ? null : tradeListingId ?? null;
-  const insertMessage = message?.trim() ? message.trim().slice(0, 200) : null;
+  const insertAmount = offerType === 'trade' ? null : (amountCents ?? null);
+  const insertTradeId = offerType === 'cash' ? null : (tradeListingId ?? null);
+  const stock = await inventory(admin, listingId);
+  const size = stock.length ? Number(rawBody.sizeUs ?? (stock.length === 1 ? stock[0].size : 0)) : null;
+  if (stock.length && !stock.some((r) => r.size === size && r.qty > 0))
+    return NextResponse.json({ error: 'Choose an available size.' }, { status: 409 });
+  if (tradeOffer) {
+    const offered = await inventory(admin, tradeListingId!);
+    if ([stock, offered].some((rows) => rows.length && rows.reduce((n, r) => n + r.qty, 0) !== 1))
+      return NextResponse.json(
+        { error: 'Trade one pair at a time. List that pair separately.' },
+        { status: 409 }
+      );
+  }
+  const insertMessage = sizeNote(size, message);
+  if (insertMessage && insertMessage.length > 200)
+    return NextResponse.json({ error: 'Shorten the note to leave room for the size.' }, { status: 400 });
 
   const { data, error } = await admin
     .from('market_offers')
@@ -232,16 +255,12 @@ export async function POST(req: NextRequest) {
 
   const sellerPhone = normalizePhone(sellerRow?.phone as string | null | undefined);
   if (sellerPhone) {
-    void sendSms(
-      sellerPhone,
-      `New offer on your ${listingTitle} in Guild Market. Open the app to review.`,
-      {
-        admin,
-        messageType: 'market_vault_offer',
-        recipientId: listing.seller_id as string,
-        recipientLabel: sellerRow?.first_name as string | undefined,
-      }
-    );
+    void sendSms(sellerPhone, `New offer on your ${listingTitle} in Guild Market. Open the app to review.`, {
+      admin,
+      messageType: 'market_vault_offer',
+      recipientId: listing.seller_id as string,
+      recipientLabel: sellerRow?.first_name as string | undefined,
+    });
   }
 
   const { count: pendingCount } = await admin

@@ -48,7 +48,7 @@ const ListingConditionReadSection = dynamic(
     import('@/components/market/listing-condition-read-section').then((m) => ({
       default: m.ListingConditionReadSection,
     })),
-  { ssr: false },
+  { ssr: false }
 );
 
 const ListingShoeAboutSections = dynamic(
@@ -56,7 +56,7 @@ const ListingShoeAboutSections = dynamic(
     import('@/components/market/listing-shoe-about-section').then((m) => ({
       default: m.ListingShoeAboutSections,
     })),
-  { ssr: false },
+  { ssr: false }
 );
 
 const ListingQaSection = dynamic(
@@ -64,7 +64,7 @@ const ListingQaSection = dynamic(
     import('@/components/market/listing-qa-section').then((m) => ({
       default: m.ListingQaSection,
     })),
-  { ssr: false },
+  { ssr: false }
 );
 
 type MarketListingShareInput = {
@@ -81,7 +81,7 @@ type MarketListingShareInput = {
 function marketListingShareUrl(
   listingId: string,
   origin = 'https://www.wrestlingguild.com',
-  coverVersion?: string,
+  coverVersion?: string
 ) {
   const url = `${origin.replace(/\/$/, '')}/share/listing/${listingId}`;
   return coverVersion ? `${url}?cover=${encodeURIComponent(coverVersion)}` : url;
@@ -105,7 +105,7 @@ function marketListingShareStatus(listing: MarketListingShareInput) {
 function marketListingShareMessage(
   listing: MarketListingShareInput & { id: string },
   origin = 'https://www.wrestlingguild.com',
-  coverVersion?: string,
+  coverVersion?: string
 ) {
   const details = [listing.size ? `Size ${listing.size}` : null, marketListingShareStatus(listing)]
     .filter(Boolean)
@@ -278,7 +278,7 @@ export default function ListingDetailClient() {
               following: !wasFollowing,
               follower_count: Math.max(0, (prev.follower_count ?? 0) + (wasFollowing ? -1 : 1)),
             }
-          : prev,
+          : prev
       );
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Failed');
@@ -322,7 +322,7 @@ export default function ListingDetailClient() {
 
   const l = data.listing;
   const images = ((l.market_listing_images as MarketListingImageRow[] | undefined) ?? []).sort(
-    (a, b) => a.display_order - b.display_order,
+    (a, b) => a.display_order - b.display_order
   );
   const activeImg = images[activeImage];
   const priceCents = l.price_cents as number | null;
@@ -378,13 +378,10 @@ export default function ListingDetailClient() {
           school: data.seller.school ?? null,
         }
       : null,
-    sellerId,
+    sellerId
   );
 
-  const colorLabel = formatListingColorLabel(
-    l.color_family as string | null,
-    l.colorway as string | null,
-  );
+  const colorLabel = formatListingColorLabel(l.color_family as string | null, l.colorway as string | null);
   const colorwayAlsoKnownAs = formatColorwayAlsoKnownAs(colorwayAliases);
   const sizeLabel = (() => {
     if (supportsMultiSizeInventory(wearState)) {
@@ -395,36 +392,19 @@ export default function ListingDetailClient() {
   })();
   const displayTitle = (l.model as string)?.trim() || (l.title as string);
   const listingRarity = normalizeMarketRarity(l.rarity as string | null);
-  const disclosureTags =
-    normalizeDisclosureTags((l as { disclosure_tags?: unknown }).disclosure_tags) ?? [];
+  const disclosureTags = normalizeDisclosureTags((l as { disclosure_tags?: unknown }).disclosure_tags) ?? [];
   const isTradeOnly = listingType === 'trade';
   const showTradeOnlyCta = isActive && isTradeOnly && !isSeller;
   const showCollectionOfferCta = isActive && !isSeller && collectionOffersOpen;
   const showMakeOfferCta =
-    isActive &&
-    !isSeller &&
-    !collectionOffersOpen &&
-    !isTradeOnly &&
-    !isCollection &&
-    priceCents == null;
+    isActive && !isSeller && !collectionOffersOpen && !isTradeOnly && !isCollection && priceCents == null;
   const showSellMakeOfferCta =
-    isActive &&
-    !isSeller &&
-    listingType === 'sell' &&
-    !isCollection &&
-    priceCents != null &&
-    sellOffersOpen;
+    isActive && !isSeller && listingType === 'sell' && !isCollection && priceCents != null && sellOffersOpen;
   const showBuyCta =
-    isActive &&
-    !isSeller &&
-    !collectionOffersOpen &&
-    !isTradeOnly &&
-    !isCollection &&
-    priceCents != null;
+    isActive && !isSeller && !collectionOffersOpen && !isTradeOnly && !isCollection && priceCents != null;
 
   async function shareListing() {
-    const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://www.wrestlingguild.com';
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.wrestlingguild.com';
     const coverVersion = images[0]?.id;
     const url = marketListingShareUrl(id, origin, coverVersion);
     const title = marketListingShareTitle({
@@ -444,7 +424,7 @@ export default function ListingDetailClient() {
         accepts_offers: l.accepts_offers as boolean | null,
       },
       origin,
-      coverVersion,
+      coverVersion
     );
 
     try {
@@ -560,10 +540,7 @@ export default function ListingDetailClient() {
                   const rail = e.currentTarget;
                   if (rail.clientWidth)
                     setActiveImage(
-                      Math.max(
-                        0,
-                        Math.min(images.length - 1, Math.round(rail.scrollLeft / rail.clientWidth)),
-                      ),
+                      Math.max(0, Math.min(images.length - 1, Math.round(rail.scrollLeft / rail.clientWidth)))
                     );
                 }}
               >
@@ -593,11 +570,7 @@ export default function ListingDetailClient() {
               )}
             </div>
             <dialog className="gp-zoom" ref={zoom}>
-              <button
-                className="gp-close"
-                aria-label="Close photo"
-                onClick={() => zoom.current?.close()}
-              >
+              <button className="gp-close" aria-label="Close photo" onClick={() => zoom.current?.close()}>
                 <X />
               </button>
               {arrows}
@@ -650,9 +623,7 @@ export default function ListingDetailClient() {
                 {status}
                 {isActive && !isTradeOnly && !isCollection && priceCents != null && (
                   <span>
-                    {shippingCents > 0
-                      ? ' + ' + dollars(shippingCents) + ' shipping'
-                      : 'Shipping included'}
+                    {shippingCents > 0 ? ' + ' + dollars(shippingCents) + ' shipping' : 'Shipping included'}
                   </span>
                 )}
               </div>
@@ -689,7 +660,7 @@ export default function ListingDetailClient() {
                               active_trade_id: null,
                             },
                           }
-                        : prev,
+                        : prev
                     );
                   }}
                 />
@@ -705,7 +676,18 @@ export default function ListingDetailClient() {
                 />
               </div>
             )}
-            {(showBuyCta || showOffer || showTrade) && (
+            {!!l.reserved && (
+              <div className="market-panel">
+                {l.reservedForViewer ? (
+                  <Link className="market-action" href="/market/orders">
+                    Check my orders
+                  </Link>
+                ) : (
+                  <p>Reserved · Check back later</p>
+                )}
+              </div>
+            )}
+            {!l.reserved && (showBuyCta || showOffer || showTrade) && (
               <div className="gp-bar">
                 {showBuyCta &&
                   (needsSizeSelection ? (
@@ -760,8 +742,7 @@ export default function ListingDetailClient() {
                       </p>
                       <p className="text-base font-bold text-foreground">
                         ~${Math.round(data.value_reference.mid_cents / 100)}
-                        {data.value_reference.low_cents != null &&
-                        data.value_reference.high_cents != null ? (
+                        {data.value_reference.low_cents != null && data.value_reference.high_cents != null ? (
                           <span className="ml-1.5 text-xs font-normal text-muted-foreground">
                             ${Math.round(data.value_reference.low_cents / 100)}–$
                             {Math.round(data.value_reference.high_cents / 100)}
@@ -771,9 +752,7 @@ export default function ListingDetailClient() {
                     </div>
                     <p className="text-[11px] text-muted-foreground mt-1">
                       {data.value_reference.source_label}
-                      {data.value_reference.detail_label
-                        ? ` · ${data.value_reference.detail_label}`
-                        : ''}
+                      {data.value_reference.detail_label ? ` · ${data.value_reference.detail_label}` : ''}
                     </p>
                     {data.value_reference.stock_caveat ? (
                       <p className="text-[11px] text-muted-foreground mt-1">
@@ -786,9 +765,7 @@ export default function ListingDetailClient() {
                     <p className="text-xs font-medium text-muted-foreground">
                       {isCollection ? 'Guild market evidence' : 'Guild sold-price evidence'}
                     </p>
-                    <p className="text-[11px] text-muted-foreground mt-1">
-                      {data.value_evidence.reason}
-                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-1">{data.value_evidence.reason}</p>
                     {data.value_evidence.lines.map((line) => (
                       <p key={line} className="text-[11px] text-foreground mt-1">
                         {line}

@@ -11,6 +11,9 @@ import { Label } from '@/components/ui/label';
 import { SHIPPING_CARRIERS, type MarketShippingCarrier } from '@/lib/market/shipping';
 
 type OrderDetail = {
+  fee_trade?: string | null;
+  deadline?: string | null;
+  size_us?: number | null;
   id: string;
   order_ref: string;
   status: string;
@@ -28,7 +31,7 @@ type OrderDetail = {
   label_image_url: string | null;
   can_add_tracking: boolean;
   can_mark_received: boolean;
-  can_review: boolean;
+  can_review_counterparty: boolean;
   thread_id: string | null;
   viewer_id: string | null;
   shipped_at: string | null;
@@ -43,10 +46,12 @@ function payoutStatusLine(order: OrderDetail): string {
     const when = order.payout_paid_at
       ? new Date(order.payout_paid_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
       : '';
-    const method = order.payout_method && order.payout_method !== 'other' ? ` via ${order.payout_method}` : '';
+    const method =
+      order.payout_method && order.payout_method !== 'other' ? ` via ${order.payout_method}` : '';
     return `Sent${method}${when ? ` · ${when}` : ''}`;
   }
-  if (order.payout_status === 'ready') return 'Processing — the Guild sends payouts within a few days of completion.';
+  if (order.payout_status === 'ready')
+    return 'Processing — the Guild sends payouts within a few days of completion.';
   if (order.payout_status === 'na') return 'No payout — this order was cancelled or refunded.';
   return 'Held until the buyer confirms delivery, then sent within a few days.';
 }
@@ -97,6 +102,32 @@ export default function MarketOrderDetailPage() {
     void load();
   }, [orderId]);
 
+  const [checking, setChecking] = useState(false);
+  useEffect(() => {
+    if (order?.status !== 'pending_payment' || new URLSearchParams(location.search).get('return') !== '1')
+      return;
+    const controller = new AbortController();
+    setChecking(true);
+    let checks = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    async function check() {
+      try {
+        const res = await fetch('/api/market/orders/' + orderId, { signal: controller.signal });
+        const data = res.ok ? await res.json() : null;
+        if (data?.order && !controller.signal.aborted) setOrder(data.order);
+      } catch {
+        /* The manual refresh button remains available. */
+      }
+      if (controller.signal.aborted) return;
+      if (++checks < 6) timer = setTimeout(check, 2500);
+      else setChecking(false);
+    }
+    timer = setTimeout(check, 1500);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [orderId, order?.status]);
   const onLabelPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -115,10 +146,7 @@ export default function MarketOrderDetailPage() {
         const s = data.scan as LabelScan;
         setTracking(s.tracking_number);
         setCarrier(s.carrier);
-        setScanNote(
-          s.note ||
-            `Detected (${s.confidence} confidence) — confirm before notifying buyer.`
-        );
+        setScanNote(s.note || `Detected (${s.confidence} confidence) — confirm before notifying buyer.`);
       } else {
         setError(data.error || 'Could not read label');
       }
@@ -186,6 +214,7 @@ export default function MarketOrderDetailPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not open dispute');
       setDisputeThreadId(data.threadId);
+      void load();
       setDisputeDetails('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not open dispute');
@@ -234,15 +263,47 @@ export default function MarketOrderDetailPage() {
         </div>
       ) : null}
 
-      <p className="text-sm">
-        ${((order.amount_cents + order.shipping_cents) / 100).toFixed(2)} total
-      </p>
+      <p className="text-sm">${((order.amount_cents + order.shipping_cents) / 100).toFixed(2)} total</p>
 
-      {order.role === 'seller' && order.payout_cents != null && order.payout_status !== 'na' ? (
-        <div className="rounded-lg border border-border p-4 space-y-1">
-          <p className="text-sm font-medium">
-            Your payout: ${(order.payout_cents / 100).toFixed(2)}
+      {order.size_us && <p>US men’s size {order.size_us}</p>}
+      {order.status === 'pending_payment' && (
+        <section className="market-panel">
+          <p role="status">
+            {checking
+              ? 'Checking your payment with Stripe…'
+              : order.role === 'seller'
+                ? 'Wait for payment before shipping.'
+                : order.fee_trade
+                  ? 'Both trade fees come first.'
+                  : 'Review the total and pay securely with Stripe.'}
           </p>
+          {order.deadline && <p>Reserved until {new Date(order.deadline).toLocaleString()}</p>}
+          {checking ? null : order.fee_trade ? (
+            <Link className="market-action" href={'/market/trade/' + order.fee_trade}>
+              View trade
+            </Link>
+          ) : (
+            order.role === 'buyer' && (
+              <Link
+                className="market-action"
+                href={'/market/listing/' + order.listing_id + '/checkout?order=' + orderId}
+              >
+                Review and pay
+              </Link>
+            )
+          )}
+          <button onClick={() => void load()}>Refresh status</button>
+        </section>
+      )}
+      {order.status === 'disputed' && (
+        <p role="status">Dispute open. Check with Guild support before shipping or arranging a payout.</p>
+      )}
+      {order.status !== 'disputed' &&
+      order.role === 'seller' &&
+      order.payout_cents != null &&
+      order.payout_status !== 'na' ? (
+        <div className="rounded-lg border border-border p-4 space-y-1">
+          <p className="text-sm font-medium">Your payout: ${(order.payout_cents / 100).toFixed(2)}</p>
           <p className="text-sm text-muted-foreground">{payoutStatusLine(order)}</p>
         </div>
       ) : null}
@@ -278,7 +339,8 @@ export default function MarketOrderDetailPage() {
           <div>
             <p className="text-sm font-medium">Add shipping</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Photo your label or receipt — we&apos;ll read the tracking number. Confirm before the buyer is notified.
+              Photo your label or receipt — we&apos;ll read the tracking number. Confirm before the buyer is
+              notified.
             </p>
           </div>
 
@@ -302,7 +364,9 @@ export default function MarketOrderDetailPage() {
               onChange={(e) => setCarrier(e.target.value as MarketShippingCarrier)}
             >
               {SHIPPING_CARRIERS.map((c) => (
-                <option key={c.value} value={c.value}>{c.label}</option>
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
               ))}
             </select>
           </div>
@@ -339,51 +403,58 @@ export default function MarketOrderDetailPage() {
         </Button>
       ) : null}
 
-      {order.can_review ? (
+      {order.can_review_counterparty ? (
         <Button asChild variant="outline" className="w-full">
-          <Link href={`/market/orders/${orderId}/review`}>Rate seller</Link>
+          <Link href={`/market/orders/${orderId}/review`}>
+            {order.role === 'seller' ? 'Rate buyer' : 'Rate seller'}
+          </Link>
         </Button>
       ) : null}
 
       {order.thread_id && order.viewer_id ? (
         <div className="space-y-2">
-          <h3 className="text-sm font-medium text-muted-foreground">Coordinate shipping</h3>
+          <h3 className="text-sm font-medium text-muted-foreground">Order messages</h3>
           <MessageThread
             threadId={order.thread_id}
             currentUserId={order.viewer_id}
-            placeholder="Share your shipping address, tracking number…"
+            placeholder="Ask about delivery. Keep addresses out of chat."
             maxHeight="320px"
             showSenderName
           />
         </div>
       ) : null}
 
-      <div className="rounded-lg border border-border p-4 space-y-2">
-        <p className="text-sm font-medium">Problem with this order?</p>
-        <p className="text-xs text-muted-foreground">
-          Open a private dispute record for Guild staff while keeping communication attached to the order.
-        </p>
-        <textarea
-          value={disputeDetails}
-          onChange={(e) => setDisputeDetails(e.target.value)}
-          className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-          placeholder="What happened? Missing shipment, wrong item, condition issue…"
-        />
-        <Button variant="outline" onClick={() => void openDispute()} disabled={openingDispute}>
-          {openingDispute ? 'Opening…' : 'Open a dispute'}
-        </Button>
-        {disputeThreadId && order.viewer_id ? (
-          <MessageThread
-            threadId={disputeThreadId}
-            currentUserId={order.viewer_id}
-            placeholder="Add details about this dispute…"
-            maxHeight="320px"
-            showSenderName
+      {['paid', 'shipped', 'delivered', 'completed', 'disputed'].includes(order.status) && (
+        <details className="market-panel">
+          <summary>Problem with this order?</summary>
+          <p className="text-xs text-muted-foreground">
+            Describe the issue for Guild staff. Keep personal information out of messages.
+          </p>
+          <textarea
+            value={disputeDetails}
+            onChange={(e) => setDisputeDetails(e.target.value)}
+            className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            placeholder="What happened? Missing shipment, wrong item, condition issue…"
           />
-        ) : null}
-      </div>
+          <Button variant="outline" onClick={() => void openDispute()} disabled={openingDispute}>
+            {openingDispute ? 'Opening…' : 'Open a dispute'}
+          </Button>
+          {disputeThreadId && order.viewer_id ? (
+            <MessageThread
+              threadId={disputeThreadId}
+              currentUserId={order.viewer_id}
+              placeholder="Add details about this dispute…"
+              maxHeight="320px"
+              showSenderName
+            />
+          ) : null}
+        </details>
+      )}
 
-      <Link href={`/market/listing/${order.listing_id}`} className="text-sm text-accent hover:underline block">
+      <Link
+        href={`/market/listing/${order.listing_id}`}
+        className="text-sm text-accent hover:underline block"
+      >
         View listing
       </Link>
 

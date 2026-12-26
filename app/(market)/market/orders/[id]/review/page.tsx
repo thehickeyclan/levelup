@@ -7,12 +7,12 @@ import { Star } from 'lucide-react';
 import { BackLink } from '@/components/back-link';
 import { Button } from '@/components/ui/button';
 
-const TAG_OPTIONS = ['As described', 'Fast shipping', 'Great communication', 'Would buy again'];
-
 export default function MarketOrderReviewPage() {
   const params = useParams();
   const router = useRouter();
   const orderId = params.id as string;
+  const [target, setTarget] = useState<'buyer' | 'seller' | null>(null);
+  const [options, setOptions] = useState<string[]>([]);
   const [rating, setRating] = useState(0);
   const [hover, setHover] = useState(0);
   const [comment, setComment] = useState('');
@@ -24,16 +24,22 @@ export default function MarketOrderReviewPage() {
 
   useEffect(() => {
     fetch(`/api/market/orders/${orderId}/review`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
       .then((d) => {
-        setCanReview(Boolean(d.canReview));
+        setTarget(d.direction);
+        setOptions(d.tagOptions ?? []);
+        setCanReview(Boolean(d.canReviewCounterparty));
         if (d.review?.rating) {
           setExistingRating(d.review.rating);
           setRating(d.review.rating);
           setComment(d.review.comment || '');
           setTags(d.review.tags || []);
         }
-      });
+      })
+      .catch(() => setError('Could not load this review. Reopen the order to try again.'));
   }, [orderId]);
 
   const display = hover || rating;
@@ -70,20 +76,20 @@ export default function MarketOrderReviewPage() {
   return (
     <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto space-y-6">
       <BackLink fallbackHref="/market/orders" label="Back to orders" />
-      <h1 className="text-2xl font-bold">Rate your seller</h1>
+      <h1 className="text-2xl font-bold">{target ? 'Rate your ' + target : 'Order feedback'}</h1>
       <p className="text-sm text-muted-foreground">
-        Your feedback helps other wrestling parents buy with confidence — like eBay seller ratings.
+        Help other families by sharing how the deal went. Leave out names, contact details and addresses.
       </p>
 
       {existingRating && !canReview ? (
-        <p className="text-sm text-green-600">Thanks — you already left feedback for this order.</p>
+        <p className="text-sm text-emerald-400">Thanks — you already left feedback for this order.</p>
       ) : null}
 
-      {!canReview && !existingRating ? (
+      {target && !canReview && !existingRating ? (
         <p className="text-sm text-muted-foreground">Feedback unlocks when the order is marked completed.</p>
       ) : null}
 
-      {(canReview || existingRating) ? (
+      {canReview || existingRating ? (
         <div className="space-y-4">
           <div className="flex gap-1">
             {[1, 2, 3, 4, 5].map((i) => (
@@ -91,7 +97,9 @@ export default function MarketOrderReviewPage() {
                 key={i}
                 type="button"
                 disabled={!canReview}
-                className="p-1"
+                aria-label={i === 1 ? '1 star' : i + ' stars'}
+                aria-pressed={i === rating}
+                className="min-w-11 min-h-11 flex items-center justify-center"
                 onMouseEnter={() => canReview && setHover(i)}
                 onMouseLeave={() => setHover(0)}
                 onClick={() => canReview && setRating(i)}
@@ -104,13 +112,14 @@ export default function MarketOrderReviewPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {TAG_OPTIONS.map((tag) => (
+            {options.map((tag) => (
               <button
                 key={tag}
                 type="button"
                 disabled={!canReview}
                 onClick={() => toggleTag(tag)}
-                className={`text-xs rounded-full border px-3 py-1 ${
+                aria-pressed={tags.includes(tag)}
+                className={`min-h-11 text-sm rounded-full border px-3 py-1 ${
                   tags.includes(tag) ? 'border-accent text-accent' : 'border-border text-muted-foreground'
                 }`}
               >
@@ -121,7 +130,8 @@ export default function MarketOrderReviewPage() {
 
           <textarea
             className="w-full min-h-[100px] rounded-md border border-input bg-background px-3 py-2 text-sm"
-            placeholder="Optional comment for other buyers"
+            aria-label="Public comment"
+            placeholder="Public comment (optional)"
             value={comment}
             disabled={!canReview}
             onChange={(e) => setComment(e.target.value)}
@@ -129,7 +139,7 @@ export default function MarketOrderReviewPage() {
 
           {canReview ? (
             <Button
-              className="w-full bg-accent text-accent-foreground font-semibold"
+              className="w-full min-h-12 bg-accent text-accent-foreground font-semibold"
               onClick={submit}
               disabled={submitting}
             >

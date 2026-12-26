@@ -1,3 +1,4 @@
+import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +18,9 @@ import { apiFetch } from '@/lib/api';
 import { marketColors as colors, typography } from '@/lib/theme';
 
 type OrderDetail = {
+  fee_trade?: string | null;
+  deadline?: string | null;
+  size_us?: number | null;
   id: string;
   order_ref?: string | null;
   status: string;
@@ -73,7 +77,7 @@ type ReviewState = {
 
 function formatMoney(cents: number | null | undefined) {
   if (cents == null) return '$0';
-  return `$${(cents / 100).toFixed(0)}`;
+  return `$${(cents / 100).toFixed(2)}`;
 }
 
 function formatDate(value?: string | null) {
@@ -145,6 +149,46 @@ export default function OrderDetailScreen() {
     }
   }
 
+  const [problem, setProblem] = useState('');
+  async function fileIssue() {
+    if (!order || !problem.trim() || saving) return;
+    setSaving(true);
+    try {
+      await apiFetch('/api/market/orders/' + order.id + '/dispute', {
+        method: 'POST',
+        body: JSON.stringify({ details: problem.trim() }),
+      });
+      setProblem('');
+      await load();
+      Alert.alert('Report sent', 'Guild staff can review your order.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Please retry.');
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function pay() {
+    if (!order || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ checkoutUrl?: string }>('/api/market/checkout', {
+        method: 'POST',
+        body: JSON.stringify({
+          listingId: order.listing_id,
+          orderId: id,
+          totalCents: order.amount_cents + (order.shipping_cents ?? 0),
+        }),
+      });
+      if (!res.checkoutUrl) throw Error('Check Orders before trying again.');
+      await WebBrowser.openBrowserAsync(res.checkoutUrl);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to start payment.');
+    } finally {
+      setSaving(false);
+    }
+  }
   async function markReceived() {
     if (!id) return;
     setSaving(true);
@@ -174,9 +218,7 @@ export default function OrderDetailScreen() {
         body: JSON.stringify({ rating, comment, tags: selectedTags }),
       });
       setReview((current) =>
-        current
-          ? { ...current, review: res.review, canReviewCounterparty: false }
-          : current
+        current ? { ...current, review: res.review, canReviewCounterparty: false } : current
       );
       Alert.alert('Feedback saved', 'Your review was added to the marketplace history.');
     } catch (e) {
@@ -215,7 +257,9 @@ export default function OrderDetailScreen() {
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.accent} />}
+      refreshControl={
+        <RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.accent} />
+      }
     >
       <Text style={styles.kicker}>MARKET ORDER</Text>
       <Text style={styles.heading}>{order.role === 'seller' ? 'Sale details' : 'Order details'}</Text>
@@ -233,18 +277,24 @@ export default function OrderDetailScreen() {
           <View style={styles.image} />
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.title} numberOfLines={2}>{order.listing_title}</Text>
-          <Text style={styles.meta}>{order.role === 'seller' ? 'You sold this pair' : 'You bought this pair'}</Text>
+          <Text style={styles.title} numberOfLines={2}>
+            {order.listing_title}
+          </Text>
+          <Text style={styles.meta}>{order.role === 'seller' ? 'Selling' : 'Buying'}</Text>
         </View>
         <Text style={styles.amount}>{formatMoney(total)}</Text>
       </Pressable>
 
       <View style={styles.panel}>
         <Text style={styles.panelTitle}>Status</Text>
-        <View style={styles.statusPill}><Text style={styles.statusText}>{order.status_label}</Text></View>
+        <View style={styles.statusPill}>
+          <Text style={styles.statusText}>{order.status_label}</Text>
+        </View>
         {order.created_at ? <Text style={styles.line}>Created {formatDate(order.created_at)}</Text> : null}
         {order.shipped_at ? <Text style={styles.line}>Shipped {formatDate(order.shipped_at)}</Text> : null}
-        {order.delivered_at ? <Text style={styles.line}>Completed {formatDate(order.delivered_at)}</Text> : null}
+        {order.delivered_at ? (
+          <Text style={styles.line}>Completed {formatDate(order.delivered_at)}</Text>
+        ) : null}
         {order.thread_id ? (
           <Pressable style={styles.secondaryButton} onPress={() => router.push(`/thread/${order.thread_id}`)}>
             <Text style={styles.secondaryButtonText}>Message about this order</Text>
@@ -252,75 +302,136 @@ export default function OrderDetailScreen() {
         ) : null}
       </View>
 
-      {order.role === 'seller' ? (
+      {order.status === 'pending_payment' && (
         <View style={styles.panel}>
-          <Text style={styles.panelTitle}>Seller checklist</Text>
-          {order.payout_cents != null && order.payout_status !== 'na' ? (
-            <>
-              <Text style={styles.label}>Your payout</Text>
-              <Text style={styles.payoutAmount}>${(order.payout_cents / 100).toFixed(2)}</Text>
-              <Text style={styles.payoutNote}>{payoutStatusLine(order)}</Text>
-            </>
-          ) : null}
-          {order.shipping_address_formatted ? (
-            <>
-              <Text style={styles.label}>Ship to</Text>
-              <Text style={styles.address}>{order.shipping_address_formatted}</Text>
-            </>
-          ) : (
-            <Text style={styles.line}>Buyer shipping address will appear after payment.</Text>
+          <Text style={styles.panelTitle}>
+            {order.role === 'seller' ? 'Wait for payment before shipping' : 'Review your order'}
+          </Text>
+          {!!order.size_us && <Text style={styles.line}>US men’s size {order.size_us}</Text>}
+          <Text style={styles.line}>
+            Pair {formatMoney(order.amount_cents)} · Shipping {formatMoney(order.shipping_cents)} · Total{' '}
+            {formatMoney(total)}
+          </Text>
+          {!!order.deadline && (
+            <Text style={styles.line}>Reserved until {new Date(order.deadline).toLocaleString()}</Text>
           )}
-          {order.can_add_tracking ? (
-            <>
-              <Text style={styles.label}>Tracking number</Text>
-              <TextInput
-                value={tracking}
-                onChangeText={setTracking}
-                placeholder="USPS / UPS / FedEx tracking"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.input}
-                autoCapitalize="characters"
-              />
-              <Pressable style={styles.primaryButton} onPress={() => void saveTracking()} disabled={saving}>
-                <Text style={styles.primaryButtonText}>{saving ? 'Saving…' : 'Save tracking'}</Text>
-              </Pressable>
-            </>
-          ) : order.tracking_number ? (
+          {order.fee_trade ? (
             <Pressable
-              style={styles.secondaryButton}
-              onPress={() => order.tracking_url && Linking.openURL(order.tracking_url)}
+              style={styles.primaryButton}
+              onPress={() => router.push(('/market-trade/' + order.fee_trade) as never)}
             >
-              <Text style={styles.secondaryButtonText}>Track shipment · {order.tracking_number}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : (
-        <View style={styles.panel}>
-          <Text style={styles.panelTitle}>Buyer checklist</Text>
-          {order.tracking_number ? (
-            <Pressable
-              style={styles.secondaryButton}
-              onPress={() => order.tracking_url && Linking.openURL(order.tracking_url)}
-            >
-              <Text style={styles.secondaryButtonText}>Track shipment · {order.tracking_number}</Text>
+              <Text style={styles.primaryButtonText}>View trade fees</Text>
             </Pressable>
           ) : (
-            <Text style={styles.line}>Tracking will appear here when the seller ships.</Text>
+            order.role === 'buyer' && (
+              <>
+                <Text style={styles.line}>
+                  Enter shipping and payment on Stripe. Under 18? Ask a parent to help.
+                </Text>
+                <Pressable style={styles.primaryButton} disabled={saving} onPress={pay}>
+                  <Text style={styles.primaryButtonText}>
+                    {saving ? 'Opening…' : 'Pay ' + formatMoney(total) + ' with Stripe'}
+                  </Text>
+                </Pressable>
+              </>
+            )
           )}
-          {order.can_mark_received ? (
-            <Pressable style={styles.primaryButton} onPress={() => void markReceived()} disabled={saving}>
-              <Text style={styles.primaryButtonText}>{saving ? 'Saving…' : 'Mark received'}</Text>
-            </Pressable>
-          ) : null}
         </View>
       )}
+      {['paid', 'shipped', 'completed', 'delivered', 'disputed'].includes(order.status) && (
+        <View style={styles.panel}>
+          <Text style={styles.panelTitle}>
+            {order.status === 'disputed' ? 'Dispute open · contact Guild support' : 'Need help?'}
+          </Text>
+          <TextInput
+            accessibilityLabel="Order issue"
+            value={problem}
+            onChangeText={setProblem}
+            maxLength={1000}
+            style={{ color: colors.text, fontSize: 16, minHeight: 48 }}
+            placeholderTextColor={colors.textMuted}
+            placeholder="Describe the issue without personal details"
+          />
+          {!!problem.trim() && (
+            <Pressable style={styles.secondaryButton} onPress={fileIssue} disabled={saving}>
+              <Text style={styles.secondaryButtonText}>Send to Guild for review</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {['paid', 'shipped', 'completed', 'delivered'].includes(order.status) &&
+        (order.role === 'seller' ? (
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Seller checklist</Text>
+            {order.payout_cents != null && order.payout_status !== 'na' ? (
+              <>
+                <Text style={styles.label}>Your payout</Text>
+                <Text style={styles.payoutAmount}>${(order.payout_cents / 100).toFixed(2)}</Text>
+                <Text style={styles.payoutNote}>{payoutStatusLine(order)}</Text>
+              </>
+            ) : null}
+            {order.shipping_address_formatted ? (
+              <>
+                <Text style={styles.label}>Ship to</Text>
+                <Text style={styles.address}>{order.shipping_address_formatted}</Text>
+              </>
+            ) : (
+              <Text style={styles.line}>Keep addresses out of chat.</Text>
+            )}
+            {order.can_add_tracking ? (
+              <>
+                <Text style={styles.label}>Tracking number</Text>
+                <TextInput
+                  value={tracking}
+                  onChangeText={setTracking}
+                  placeholder="USPS / UPS / FedEx tracking"
+                  placeholderTextColor={colors.textSecondary}
+                  style={styles.input}
+                  autoCapitalize="characters"
+                />
+                <Pressable style={styles.primaryButton} onPress={() => void saveTracking()} disabled={saving}>
+                  <Text style={styles.primaryButtonText}>{saving ? 'Saving…' : 'Save tracking'}</Text>
+                </Pressable>
+              </>
+            ) : order.tracking_number ? (
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => order.tracking_url && Linking.openURL(order.tracking_url)}
+              >
+                <Text style={styles.secondaryButtonText}>Track shipment · {order.tracking_number}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : (
+          <View style={styles.panel}>
+            <Text style={styles.panelTitle}>Buyer checklist</Text>
+            {order.tracking_number ? (
+              <Pressable
+                style={styles.secondaryButton}
+                onPress={() => order.tracking_url && Linking.openURL(order.tracking_url)}
+              >
+                <Text style={styles.secondaryButtonText}>Track shipment · {order.tracking_number}</Text>
+              </Pressable>
+            ) : (
+              <Text style={styles.line}>Tracking will appear here when the seller ships.</Text>
+            )}
+            {order.can_mark_received ? (
+              <Pressable style={styles.primaryButton} onPress={() => void markReceived()} disabled={saving}>
+                <Text style={styles.primaryButtonText}>{saving ? 'Saving…' : 'Mark received'}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
 
       {order.status === 'completed' ? (
         <View style={styles.panel}>
           <Text style={styles.panelTitle}>Feedback</Text>
           {review?.review ? (
             <>
-              <Text style={styles.stars}>{'★'.repeat(review.review.rating)}{'☆'.repeat(5 - review.review.rating)}</Text>
+              <Text style={styles.stars}>
+                {'★'.repeat(review.review.rating)}
+                {'☆'.repeat(5 - review.review.rating)}
+              </Text>
               {review.review.comment ? <Text style={styles.line}>{review.review.comment}</Text> : null}
               {(review.review.tags ?? []).length > 0 ? (
                 <Text style={styles.line}>{(review.review.tags ?? []).join(' · ')}</Text>
@@ -328,10 +439,18 @@ export default function OrderDetailScreen() {
             </>
           ) : review?.canReviewCounterparty ? (
             <>
-              <Text style={styles.line}>Leave a quick review for the {reviewTarget} so marketplace history stays trustworthy.</Text>
+              <Text style={styles.line}>
+                Leave a quick review for the {reviewTarget} so marketplace history stays trustworthy.
+              </Text>
               <View style={styles.ratingRow}>
                 {[1, 2, 3, 4, 5].map((value) => (
-                  <Pressable key={value} onPress={() => setRating(value)}>
+                  <Pressable
+                    key={value}
+                    accessibilityRole="button"
+                    accessibilityLabel={value === 1 ? '1 star' : value + ' stars'}
+                    style={{ minWidth: 44, minHeight: 44, alignItems: 'center' }}
+                    onPress={() => setRating(value)}
+                  >
                     <Text style={[styles.starButton, value <= rating && styles.starButtonSelected]}>★</Text>
                   </Pressable>
                 ))}
@@ -340,7 +459,11 @@ export default function OrderDetailScreen() {
                 {(review.tagOptions ?? []).map((tag) => {
                   const selected = selectedTags.includes(tag);
                   return (
-                    <Pressable key={tag} style={[styles.tag, selected && styles.tagSelected]} onPress={() => toggleTag(tag)}>
+                    <Pressable
+                      key={tag}
+                      style={[styles.tag, selected && styles.tagSelected]}
+                      onPress={() => toggleTag(tag)}
+                    >
                       <Text style={[styles.tagText, selected && styles.tagTextSelected]}>{tag}</Text>
                     </Pressable>
                   );
@@ -371,38 +494,117 @@ export default function OrderDetailScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: 20, paddingBottom: 46 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, padding: 20 },
-  kicker: { ...typography.brand, color: colors.accent, fontSize: 10, marginBottom: 8 },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+    padding: 20,
+  },
+  kicker: { ...typography.brand, color: colors.accent, fontSize: 12, marginBottom: 8 },
   heading: { ...typography.display, color: colors.text, fontSize: 31 },
   sub: { ...typography.body, color: colors.textMuted, fontSize: 13, marginTop: 4, marginBottom: 16 },
   error: { ...typography.body, color: colors.danger, fontSize: 13, lineHeight: 18, marginBottom: 12 },
-  listingCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 12 },
+  listingCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 12,
+  },
   image: { width: 78, height: 78, borderRadius: 12, backgroundColor: colors.surfaceRaised },
   title: { ...typography.bodyBold, color: colors.text, fontSize: 15, lineHeight: 19 },
-  meta: { ...typography.body, color: colors.textMuted, fontSize: 11, marginTop: 5 },
+  meta: { ...typography.body, color: colors.textMuted, fontSize: 12, marginTop: 5 },
   amount: { ...typography.display, color: colors.accent, fontSize: 24 },
-  panel: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14, marginTop: 14 },
+  panel: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    padding: 14,
+    marginTop: 14,
+  },
   panelTitle: { ...typography.bodyBold, color: colors.text, fontSize: 16, marginBottom: 10 },
-  statusPill: { alignSelf: 'flex-start', backgroundColor: 'rgba(184,157,96,0.14)', borderWidth: 1, borderColor: colors.accent, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8 },
-  statusText: { ...typography.bodyBold, color: colors.accent, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.4 },
+  statusPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(184,157,96,0.14)',
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
+  statusText: {
+    ...typography.bodyBold,
+    color: colors.accent,
+    fontSize: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
   line: { ...typography.body, color: colors.textMuted, fontSize: 12, lineHeight: 18, marginTop: 6 },
   label: { ...typography.bodyBold, color: colors.text, fontSize: 12, marginTop: 8, marginBottom: 5 },
   payoutAmount: { ...typography.bodyBold, color: colors.accent, fontSize: 20 },
   payoutNote: { ...typography.body, color: colors.textMuted, fontSize: 12, marginTop: 3, marginBottom: 4 },
-  address: { ...typography.body, color: colors.text, fontSize: 12, lineHeight: 18, backgroundColor: colors.surfaceRaised, borderRadius: 12, padding: 10 },
-  input: { ...typography.body, minHeight: 46, color: colors.text, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, fontSize: 13 },
+  address: {
+    ...typography.body,
+    color: colors.text,
+    fontSize: 12,
+    lineHeight: 18,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: 12,
+    padding: 10,
+  },
+  input: {
+    ...typography.body,
+    minHeight: 46,
+    color: colors.text,
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    fontSize: 13,
+  },
   commentInput: { minHeight: 94, paddingTop: 12, textAlignVertical: 'top', marginTop: 10 },
-  primaryButton: { minHeight: 48, borderRadius: 12, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  primaryButton: {
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+  },
   primaryButtonText: { ...typography.bodyBold, color: colors.black, fontSize: 14 },
-  secondaryButton: { minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.accent, alignItems: 'center', justifyContent: 'center', marginTop: 12, paddingHorizontal: 12 },
+  secondaryButton: {
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 12,
+    paddingHorizontal: 12,
+  },
   secondaryButtonText: { ...typography.bodyBold, color: colors.accent, fontSize: 13 },
   stars: { color: colors.accent, fontSize: 20, letterSpacing: 1.5 },
-  ratingRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  ratingRow: { flexDirection: 'row', gap: 4, marginTop: 10 },
   starButton: { color: colors.textSecondary, fontSize: 30 },
   starButtonSelected: { color: colors.accent },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  tag: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 7 },
+  tag: {
+    minHeight: 44,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
   tagSelected: { borderColor: colors.accent, backgroundColor: 'rgba(184,157,96,0.14)' },
-  tagText: { ...typography.bodySemi, color: colors.textMuted, fontSize: 11 },
+  tagText: { ...typography.bodySemi, color: colors.textMuted, fontSize: 12 },
   tagTextSelected: { color: colors.accent },
 });

@@ -3,11 +3,14 @@ import { View } from 'react-native';
 import { Stack, usePathname, useRootNavigationState, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
-import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import {
-  PlayfairDisplay_400Regular,
-  PlayfairDisplay_700Bold,
-} from '@expo-google-fonts/playfair-display';
+  useFonts,
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+} from '@expo-google-fonts/inter';
+import { PlayfairDisplay_400Regular, PlayfairDisplay_700Bold } from '@expo-google-fonts/playfair-display';
 import { AuthProvider } from '@/lib/auth';
 import { colors, marketColors } from '@/lib/theme';
 import { getNotificationDeepLink } from '@/lib/push';
@@ -18,6 +21,10 @@ export default function RootLayout() {
   const router = useRouter();
   const pathname = usePathname();
   const isMarketScreen =
+    pathname === '/market' ||
+    pathname === '/my-market' ||
+    pathname === '/shoe-scan' ||
+    pathname.startsWith('/seller/') ||
     pathname.startsWith('/listing/') ||
     pathname === '/add-shoe' ||
     pathname.startsWith('/manage-listing/') ||
@@ -80,7 +87,7 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <MobileCartProvider>
-        <StatusBar style={isMarketScreen ? 'dark' : 'light'} />
+        <StatusBar style="light" />
         <Stack
           screenOptions={{
             headerStyle: {

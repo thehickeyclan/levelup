@@ -3,48 +3,15 @@ import Stripe from 'stripe';
 import { headers } from 'next/headers';
 import { getStripeInstance } from '@/lib/stripe/webhooks';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getTenantByDomain, tenants } from '@/config/tenants';
+import { getTenantByDomain } from '@/config/tenants';
 import { createNotification } from '@/lib/notifications';
-import {
-  detectListingFollowEvents,
-  notifyListingFollowers,
-} from '@/lib/market/notify-listing-followers';
-import { listingInventoryDepleted, restoreListingSize } from '@/lib/market/listing-sizes';
+import { detectListingFollowEvents, notifyListingFollowers } from '@/lib/market/notify-listing-followers';
+import { adoptLegacyHold, inventory, orderFields, type HeldOrder } from '@/lib/market/reservation';
+import { paymentMatches, shippingDestination } from '@/lib/market/checkout-state';
+import { calcMarketTradeFees } from '@/lib/market/fees';
 import { completeTradeListings } from '@/lib/market/trade-lifecycle';
 import { findOrCreateThread } from '@/lib/guild-messaging';
 import { normalizePhone, sendSms } from '@/lib/twilio';
-import type { ShippingAddress } from '@/lib/market/shipping';
-
-function stripeSessionShippingAddress(session: Stripe.Checkout.Session): ShippingAddress | null {
-  const checkoutSession = session as Stripe.Checkout.Session & {
-    shipping_details?: {
-      name?: string | null;
-      address?: {
-        line1?: string | null;
-        line2?: string | null;
-        city?: string | null;
-        state?: string | null;
-        postal_code?: string | null;
-      } | null;
-    } | null;
-  };
-  const details = checkoutSession.shipping_details;
-  const address = details?.address ?? session.customer_details?.address;
-  if (!address) return null;
-  const name = details?.name ?? session.customer_details?.name ?? undefined;
-  const normalized: ShippingAddress = {
-    name: name ?? undefined,
-    line1: address.line1 ?? undefined,
-    line2: address.line2 ?? undefined,
-    city: address.city ?? undefined,
-    state: address.state ?? undefined,
-    zip: address.postal_code ?? undefined,
-  };
-  return normalized.line1 && normalized.city && normalized.state && normalized.zip
-    ? normalized
-    : null;
-}
-
 function getMarketWebhookSecret(tenantSlug: string): string {
   const key =
     process.env.MARKET_STRIPE_WEBHOOK_SECRET?.trim() ||
@@ -75,64 +42,138 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 400 });
   }
 
-  if (event.type === 'checkout.session.completed') {
+  const paymentDb = () => createAdminClient(tenant.slug);
+  const received = () => NextResponse.json({ received: true });
+  const retry = () => NextResponse.json({ error: 'Payment requires reconciliation.' }, { status: 503 });
+  if (event.type === 'charge.refunded' || event.type === 'charge.dispute.created') {
+    const obj = event.data.object as Stripe.Charge | Stripe.Dispute;
+    const pi = typeof obj.payment_intent === 'string' ? obj.payment_intent : obj.payment_intent?.id;
+    if (pi) {
+      const admin = paymentDb();
+      const refunded = event.type === 'charge.refunded' && (obj as Stripe.Charge).refunded;
+      const { error } = await admin
+        .from('market_orders')
+        .update({ status: refunded ? 'refunded' : 'disputed' })
+        .eq('tenant_slug', tenant.slug)
+        .eq('stripe_payment_intent_id', pi)
+        .in('status', ['paid', 'shipped', 'completed', 'delivered', 'disputed']);
+      if (error) return retry();
+    }
+    return received();
+  }
+  if (
+    event.type === 'checkout.session.completed' ||
+    event.type === 'checkout.session.async_payment_succeeded'
+  ) {
     const session = event.data.object as Stripe.Checkout.Session;
     if (session.metadata?.app !== 'guild-market') {
       return NextResponse.json({ received: true });
     }
 
     const rawSlug = (session.metadata?.tenant_slug as string | undefined)?.trim().toLowerCase();
-    const tenantSlug = rawSlug && rawSlug in tenants ? rawSlug : tenant.slug;
-    const supabase = createAdminClient(tenantSlug);
+    if (rawSlug !== tenant.slug) return received();
+    const tenantSlug = tenant.slug;
+    if (session.payment_status !== 'paid') return received();
+    const supabase = paymentDb();
 
     if (session.metadata?.market_trade_fee === 'true') {
       const tradeId = session.metadata.trade_id;
       const payerSide = session.metadata.payer_side;
       if (!tradeId || !payerSide) return NextResponse.json({ received: true });
 
-      const updates: Record<string, unknown> = {};
-      if (payerSide === 'initiator') updates.initiator_fee_paid = true;
-      if (payerSide === 'receiver') updates.receiver_fee_paid = true;
-      updates.status = 'fees_pending';
-
-      await supabase.from('market_trades').update(updates).eq('id', tradeId);
-
-      const { data: trade } = await supabase
+      if (!['initiator', 'receiver'].includes(payerSide)) return received();
+      const side = payerSide === 'initiator' ? 'initiator' : 'receiver';
+      const { data: deal, error: lookup } = await supabase
         .from('market_trades')
-        .select('initiator_fee_paid, receiver_fee_paid, initiator_listing_id, receiver_listing_id, initiator_id, receiver_id')
+        .select(
+          'id,status,initiator_id,receiver_id,boot_amount_cents,initiator_stripe_session_id,receiver_stripe_session_id,initiator_fee_paid,receiver_fee_paid'
+        )
+        .eq('tenant_slug', tenantSlug)
+        .eq('id', tradeId)
+        .maybeSingle();
+      if (lookup || !deal) return retry();
+
+      const expected = calcMarketTradeFees({
+        bootAmountCents: deal.boot_amount_cents,
+        paysBootFee: side === 'initiator',
+      }).totalFeeCents;
+      if (
+        !['receiver_accepted', 'fees_pending', 'completed'].includes(deal.status) ||
+        session.metadata.payer_id !== deal[`${side}_id` as const] ||
+        !paymentMatches(session, deal[`${side}_stripe_session_id` as const], expected)
+      )
+        return retry();
+      if (!deal[`${side}_fee_paid` as const]) {
+        const { error } = await supabase
+          .from('market_trades')
+          .update({ [side + '_fee_paid']: true, status: 'fees_pending' })
+          .eq('id', tradeId)
+          .eq('tenant_slug', tenantSlug)
+          .eq(side + '_stripe_session_id', session.id)
+          .in('status', ['receiver_accepted', 'fees_pending']);
+        if (error) return retry();
+      }
+      const { data: trade, error: readError } = await supabase
+        .from('market_trades')
+        .select(
+          'initiator_fee_paid,receiver_fee_paid,initiator_listing_id,receiver_listing_id,initiator_id,receiver_id'
+        )
+        .eq('tenant_slug', tenantSlug)
         .eq('id', tradeId)
         .single();
-
-      if (trade?.initiator_fee_paid && trade.receiver_fee_paid) {
-        await supabase.from('market_trades').update({ status: 'completed' }).eq('id', tradeId);
-        await completeTradeListings(supabase, [
-          trade.initiator_listing_id as string,
-          trade.receiver_listing_id as string,
-        ]);
+      if (readError || !trade) return retry();
+      if (trade.initiator_fee_paid && trade.receiver_fee_paid && Number(deal.boot_amount_cents) === 0) {
+        const { data: won, error: finished } = await supabase
+          .from('market_trades')
+          .update({ status: 'completed' })
+          .eq('tenant_slug', tenantSlug)
+          .eq('id', tradeId)
+          .eq('status', 'fees_pending')
+          .eq('initiator_fee_paid', true)
+          .eq('receiver_fee_paid', true)
+          .select('id')
+          .maybeSingle();
+        if (finished) return retry();
+        if (!won && deal.status !== 'completed') return retry();
+        if (
+          !(await completeTradeListings(
+            supabase,
+            [trade.initiator_listing_id, trade.receiver_listing_id],
+            trade.initiator_id,
+            tenantSlug
+          ))
+        )
+          return received();
         const { data: tradedListings } = await supabase
           .from('market_listings')
           .select('id, seller_id, title, brand, model')
           .in('id', [trade.initiator_listing_id, trade.receiver_listing_id]);
         for (const row of tradedListings ?? []) {
-          void notifyListingFollowers(tenantSlug, {
-            id: row.id as string,
-            seller_id: row.seller_id as string,
-            title: row.title as string,
-            brand: row.brand as string,
-            model: row.model as string,
-          }, { type: 'traded' });
+          void notifyListingFollowers(
+            tenantSlug,
+            {
+              id: row.id as string,
+              seller_id: row.seller_id as string,
+              title: row.title as string,
+              brand: row.brand as string,
+              model: row.model as string,
+            },
+            { type: 'traded' }
+          );
         }
         await createNotification(supabase, {
           user_id: trade.initiator_id,
           type: 'market_trade_completed',
           title: 'Trade completed',
-          body: 'Both fees paid — coordinate shipping with your trade partner.',
+          body: 'Both fees cleared. Open the trade and arrange shipping with a parent if under 18.',
+          data: { trade_id: tradeId, link: '/market/trade/' + tradeId },
         });
         await createNotification(supabase, {
           user_id: trade.receiver_id,
           type: 'market_trade_completed',
           title: 'Trade completed',
-          body: 'Both fees paid — coordinate shipping with your trade partner.',
+          body: 'Both fees cleared. Open the trade and arrange shipping with a parent if under 18.',
+          data: { trade_id: tradeId, link: '/market/trade/' + tradeId },
         });
       }
 
@@ -150,51 +191,180 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Missing metadata' }, { status: 500 });
     }
 
-    const { data: existing } = await supabase
+    const result = await supabase
       .from('market_orders')
-      .select('status')
+      .select(orderFields + ',stripe_payment_intent_id,shipping_address')
+      .eq('tenant_slug', tenantSlug)
+      .eq('listing_id', listingId)
       .eq('id', orderId)
       .maybeSingle();
-
-    if (existing?.status === 'paid' || existing?.status === 'completed') {
-      return NextResponse.json({ received: true });
-    }
-
-    const paymentIntentId =
+    const existing = result.data as unknown as
+      | (HeldOrder & {
+          stripe_payment_intent_id: string | null;
+          shipping_address: import('@/lib/market/shipping').ShippingAddress | null;
+        })
+      | null;
+    if (result.error || !existing) return retry();
+    const pi =
       typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
-
-    const orderUpdates: Record<string, unknown> = {
-      status: 'paid',
-      stripe_payment_intent_id: paymentIntentId ?? null,
-    };
-    const collectedShippingAddress = stripeSessionShippingAddress(session);
-    if (collectedShippingAddress) {
-      orderUpdates.shipping_address = collectedShippingAddress;
+    if (
+      !pi ||
+      !paymentMatches(
+        session,
+        existing.stripe_checkout_session_id,
+        existing.amount_cents + existing.shipping_cents
+      ) ||
+      existing.buyer_id !== session.metadata.buyer_id ||
+      existing.seller_id !== session.metadata.seller_id
+    )
+      return retry();
+    if (existing.status !== 'pending_payment' && existing.status !== 'paid')
+      return existing.stripe_payment_intent_id === pi ? received() : retry();
+    const intent = await getStripeInstance(tenantSlug).paymentIntents.retrieve(pi, {
+      expand: ['latest_charge'],
+    });
+    const charge = intent.latest_charge;
+    if (
+      intent.status !== 'succeeded' ||
+      intent.currency !== 'usd' ||
+      intent.amount_received !== session.amount_total ||
+      !charge ||
+      typeof charge === 'string'
+    )
+      return retry();
+    if (charge.disputed || charge.amount_refunded > 0) {
+      const hold = await supabase
+        .from('market_orders')
+        .update({ stripe_payment_intent_id: pi, status: charge.refunded ? 'refunded' : 'disputed' })
+        .eq('id', orderId)
+        .eq('tenant_slug', tenantSlug)
+        .in('status', ['pending_payment', 'paid']);
+      return hold.error ? retry() : received();
     }
-
-    await supabase.from('market_orders').update(orderUpdates).eq('id', orderId);
-
-    const depleted = await listingInventoryDepleted(supabase, listingId);
-    if (depleted) {
-      await supabase
-        .from('market_listings')
-        .update({
-          status: 'sold',
-          locked_buyer_id: null,
-          locked_at: null,
-        })
-        .eq('id', listingId);
+    const dest =
+      shippingDestination(session) ??
+      (session.shipping_address_collection ? null : existing.shipping_address);
+    if (!dest?.name || !dest?.line1 || !dest?.city || !dest?.state || !dest?.zip) return retry();
+    const { data: pair, error: pairErr } = await supabase
+      .from('market_listings')
+      .select('status,locked_buyer_id,locked_at')
+      .eq('tenant_slug', tenantSlug)
+      .eq('id', listingId)
+      .eq('seller_id', existing.seller_id)
+      .maybeSingle();
+    if (pairErr || !pair) return retry();
+    if (existing.status === 'paid' && existing.stripe_payment_intent_id !== pi) return retry();
+    if (
+      existing.status === 'paid' &&
+      (pair.status !== 'active' ||
+        pair.locked_buyer_id !== existing.buyer_id ||
+        Date.parse(pair.locked_at) !== Date.parse(existing.created_at))
+    )
+      return received();
+    if (
+      Date.parse(pair.locked_at) !== Date.parse(existing.created_at) ||
+      pair.locked_buyer_id !== existing.buyer_id
+    ) {
+      if (!(await adoptLegacyHold(supabase, existing, session))) return retry();
+      pair.locked_buyer_id = existing.buyer_id;
+      pair.locked_at = existing.created_at;
+    }
+    if (pair.status !== 'active' || pair.locked_buyer_id !== existing.buyer_id) return retry();
+    const link = await supabase
+      .from('market_offers')
+      .select('accepted_trade_id,offer_type,status')
+      .eq('tenant_slug', tenantSlug)
+      .eq('accepted_order_id', orderId)
+      .maybeSingle();
+    if (link.error || (link.data && link.data.status !== 'accepted')) return retry();
+    const tradeId = link.data?.accepted_trade_id;
+    let otherPair: string | undefined;
+    if (tradeId) {
+      const { data: deal } = await supabase
+        .from('market_trades')
+        .select('initiator_listing_id')
+        .eq('tenant_slug', tenantSlug)
+        .eq('id', tradeId)
+        .eq('initiator_id', existing.buyer_id)
+        .eq('receiver_id', existing.seller_id)
+        .eq('receiver_listing_id', listingId)
+        .eq('boot_amount_cents', existing.amount_cents)
+        .eq('initiator_fee_paid', true)
+        .eq('receiver_fee_paid', true)
+        .in('status', ['fees_pending', 'completed'])
+        .maybeSingle();
+      if (!deal) return retry();
+      otherPair = deal.initiator_listing_id;
+    }
+    const remaining = (await inventory(supabase, listingId)).filter((row) => row.qty > 0);
+    // Multiple legacy sizes may already have been reserved by different buyers.
+    const otherHolds =
+      existing.size_us != null && !remaining.length
+        ? await supabase
+            .from('market_orders')
+            .select('id')
+            .eq('listing_id', listingId)
+            .eq('tenant_slug', tenantSlug)
+            .eq('status', 'pending_payment')
+            .neq('id', existing.id)
+            .limit(1)
+        : null;
+    if (otherHolds?.error) return retry();
+    const soldOut = !remaining.length && !otherHolds?.data?.length;
+    if (existing.status === 'pending_payment') {
+      const { data: paid, error: paymentError } = await supabase
+        .from('market_orders')
+        .update({ status: 'paid', stripe_payment_intent_id: pi, shipping_address: dest })
+        .eq('id', orderId)
+        .eq('tenant_slug', tenantSlug)
+        .eq('stripe_checkout_session_id', session.id)
+        .eq('status', 'pending_payment')
+        .select('id')
+        .maybeSingle();
+      if (paymentError) return retry();
+      if (!paid) return received();
+    }
+    if (tradeId && otherPair) {
+      const finished = await supabase
+        .from('market_trades')
+        .update({ status: 'completed' })
+        .eq('tenant_slug', tenantSlug)
+        .eq('id', tradeId)
+        .in('status', ['fees_pending', 'completed'])
+        .select('id')
+        .maybeSingle();
+      if (!finished.data) return retry();
+      if (!(await completeTradeListings(supabase, [otherPair, listingId], existing.buyer_id, tenantSlug)))
+        return received();
     } else {
-      await supabase
+      const { data: closed, error: closeError } = await supabase
         .from('market_listings')
         .update({
+          ...(remaining.length
+            ? { size: Math.min(...remaining.map((r) => r.size)) }
+            : soldOut
+              ? { status: 'sold' }
+              : {}),
           locked_buyer_id: null,
           locked_at: null,
         })
-        .eq('id', listingId);
+        .eq('id', listingId)
+        .eq('tenant_slug', tenantSlug)
+        .eq('status', 'active')
+        .eq('locked_buyer_id', existing.buyer_id)
+        .eq('locked_at', pair.locked_at)
+        .select('id')
+        .maybeSingle();
+      if (closeError || !closed) return retry();
     }
-
-    const sellerId = session.metadata.seller_id;
+    if (soldOut)
+      await supabase
+        .from('market_offers')
+        .update({ status: 'declined' })
+        .eq('listing_id', listingId)
+        .eq('tenant_slug', tenantSlug)
+        .eq('status', 'pending');
+    const sellerId = existing.seller_id;
     const { data: listingRow } = await supabase
       .from('market_listings')
       .select('title, brand, model, seller_id')
@@ -202,14 +372,18 @@ export async function POST(req: NextRequest) {
       .maybeSingle();
     const listingTitle = (listingRow?.title as string) || 'listing';
 
-    if (listingRow) {
-      void notifyListingFollowers(tenantSlug, {
-        id: listingId,
-        seller_id: listingRow.seller_id as string,
-        title: listingRow.title as string,
-        brand: listingRow.brand as string,
-        model: listingRow.model as string,
-      }, { type: 'sold' });
+    if (listingRow && soldOut && !tradeId) {
+      void notifyListingFollowers(
+        tenantSlug,
+        {
+          id: listingId,
+          seller_id: listingRow.seller_id as string,
+          title: listingRow.title as string,
+          brand: listingRow.brand as string,
+          model: listingRow.model as string,
+        },
+        { type: 'sold' }
+      );
     }
 
     const { data: orderRow } = await supabase
@@ -218,7 +392,18 @@ export async function POST(req: NextRequest) {
       .eq('id', orderId)
       .maybeSingle();
 
-    if (sellerId) {
+    if (tradeId) {
+      for (const user_id of [sellerId, existing.buyer_id]) {
+        await createNotification(supabase, {
+          user_id,
+          type: 'market_trade_completed',
+          title: 'Trade payments confirmed',
+          body: 'Cash and both fees cleared. Both sides must ship a pair. Open the trade for next steps.',
+          data: { trade_id: tradeId, order_id: orderId, link: '/market/trade/' + tradeId },
+        });
+      }
+    }
+    if (sellerId && !tradeId) {
       await createNotification(supabase, {
         user_id: sellerId,
         type: 'market_listing_sold',
@@ -233,16 +418,20 @@ export async function POST(req: NextRequest) {
         .maybeSingle();
       const sellerPhone = normalizePhone(sellerUser?.phone as string | null | undefined);
       if (sellerPhone) {
-        void sendSms(sellerPhone, `Your ${listingTitle} sold on Guild Market. Ship to the buyer within 3 days.`, {
-          admin: supabase,
-          messageType: 'market_listing_sold',
-          recipientId: sellerId,
-        });
+        void sendSms(
+          sellerPhone,
+          `Your ${listingTitle} sold on Guild Market. Ship to the buyer within 3 days.`,
+          {
+            admin: supabase,
+            messageType: 'market_listing_sold',
+            recipientId: sellerId,
+          }
+        );
       }
     }
 
     const buyerId = session.metadata.buyer_id;
-    if (buyerId) {
+    if (buyerId && !tradeId) {
       await createNotification(supabase, {
         user_id: buyerId,
         type: 'market_order_placed',
@@ -263,29 +452,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  if (event.type === 'payment_intent.payment_failed') {
-    const pi = event.data.object as Stripe.PaymentIntent;
-    const orderId = pi.metadata?.market_order_id;
-    const listingId = pi.metadata?.listing_id;
-    if (orderId && listingId && pi.metadata?.market_checkout === 'true') {
-      const rawSlug = (pi.metadata?.tenant_slug as string | undefined)?.trim().toLowerCase();
-      const tenantSlug = rawSlug && rawSlug in tenants ? rawSlug : tenant.slug;
-      const supabase = createAdminClient(tenantSlug);
-      const { data: orderRow } = await supabase
-        .from('market_orders')
-        .select('size_us')
-        .eq('id', orderId)
-        .maybeSingle();
-      await supabase.from('market_orders').update({ status: 'cancelled' }).eq('id', orderId);
-      if (orderRow?.size_us != null) {
-        await restoreListingSize(supabase, listingId, Number(orderRow.size_us));
-      }
-      await supabase
-        .from('market_listings')
-        .update({ status: 'active', locked_buyer_id: null, locked_at: null })
-        .eq('id', listingId);
-    }
-  }
-
-  return NextResponse.json({ received: true });
+  // A failed card attempt can still be retried in the same session.
+  // Expiry is reconciled by the reservation cleanup after checking Stripe.
+  return received();
 }

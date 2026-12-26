@@ -120,13 +120,13 @@ export function MarketAdminClient({
 
   const markPaid = async (order: AdminMarketOrder) => {
     const reference = window.prompt(
-      `Paste the Venmo/Zelle/check reference or short note for paying ${order.payout_recipient_label} ${money(order.seller_payout_cents)}:`,
+      `After sending funds separately, enter the payment reference for ${order.payout_recipient_label} ${money(order.seller_payout_cents)}:`,
       order.seller_payout_reference ?? ''
     );
-    if (reference === null) return;
+    if (!reference?.trim()) return;
     const method =
-      window.prompt('Payout method? venmo, zelle, cash, check, or other:', order.seller_payout_method ?? 'venmo') ??
-      'other';
+      window.prompt('Payout method? venmo, zelle, cash, check, or other:', order.seller_payout_method ?? 'venmo');
+    if(!method)return;
 
     setActing(order.id);
     try {

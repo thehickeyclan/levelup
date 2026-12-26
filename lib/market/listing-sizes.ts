@@ -52,7 +52,7 @@ export function formatMarketShoeSize(size: number | string | null | undefined): 
 }
 
 export function formatMarketShoeSizeFieldLabel(): string {
-  return 'Size (men\'s US — women\'s shown in dropdown)';
+  return "Size (men's US — women's shown in dropdown)";
 }
 
 /** Men's US sizes for wrestling retail; DB stores men's, women's = men + 1.5. */
@@ -127,9 +127,7 @@ export async function fetchListingSizes(
   }));
 }
 
-export function normalizeSizeInputs(
-  inputs: ListingSizeInput[]
-): ListingSizeInput[] {
+export function normalizeSizeInputs(inputs: ListingSizeInput[]): ListingSizeInput[] {
   const bySize = new Map<number, number>();
   for (const row of inputs) {
     const size = parseListingSizeUs(row.size_us);
@@ -149,13 +147,13 @@ export async function replaceListingSizes(
   inputs: ListingSizeInput[]
 ): Promise<{ sizes: ListingSizeRow[]; error?: string }> {
   const normalized = normalizeSizeInputs(inputs);
-  const { error: delErr } = await supabase
-    .from('market_listing_sizes')
-    .delete()
-    .eq('listing_id', listingId);
+  const { error: delErr } = await supabase.from('market_listing_sizes').delete().eq('listing_id', listingId);
   if (delErr) {
     if (isMissingSizesTableError(delErr.message)) {
-      return { sizes: [], error: 'Size inventory is not available yet — run the market listing sizes migration.' };
+      return {
+        sizes: [],
+        error: 'Size inventory is not available yet — run the market listing sizes migration.',
+      };
     }
     return { sizes: [], error: delErr.message };
   }
@@ -258,6 +256,6 @@ export async function listingInventoryDepleted(
   listingId: string
 ): Promise<boolean> {
   const sizes = await fetchListingSizes(supabase, listingId);
-  if (!sizes.length) return false;
+  if (!sizes.length) return true;
   return sizes.every((s) => s.quantity <= 0);
 }

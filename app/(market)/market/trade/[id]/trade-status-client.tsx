@@ -1,17 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatDistanceToNow } from 'date-fns';
 import { BackLink } from '@/components/back-link';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MessageThread } from '@/components/guild/message-thread';
 import { TradeOfferListingReviewCard } from '@/components/market/trade-offer-listing-review';
 import type { TradeOfferListingReview } from '@/lib/market/trade-listing-review';
@@ -21,6 +16,7 @@ import { cn } from '@/lib/utils';
 export type TradeListingCard = TradeOfferListingReview;
 
 export type TradePageData = {
+  order_id?: string | null;
   id: string;
   status: string;
   boot_amount_cents: number;
@@ -59,11 +55,14 @@ export function TradeStatusClient({
   const router = useRouter();
   const [acting, setActing] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  useEffect(() => {
+    if (!feePaidBanner || trade.viewer_fee_paid) return;
+    const t = setTimeout(() => router.refresh(), 2200);
+    return () => clearTimeout(t);
+  }, [feePaidBanner, trade.viewer_fee_paid, router]);
   const current = stepIndex(trade.status, trade.initiator_fee_paid, trade.receiver_fee_paid);
-  const needsFee =
-    ['receiver_accepted', 'fees_pending'].includes(trade.status) && !trade.viewer_fee_paid;
-  const canCancel =
-    ['receiver_accepted', 'fees_pending'].includes(trade.status) && !trade.viewer_fee_paid;
+  const needsFee = ['receiver_accepted', 'fees_pending'].includes(trade.status) && !trade.viewer_fee_paid;
+  const canCancel = ['receiver_accepted', 'fees_pending'].includes(trade.status) && !trade.viewer_fee_paid;
   const waitingOnOther =
     ['receiver_accepted', 'fees_pending'].includes(trade.status) &&
     trade.viewer_fee_paid &&
@@ -125,9 +124,25 @@ export function TradeStatusClient({
     <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto space-y-6 bg-background">
       <BackLink fallbackHref="/market/offers" label="Back" />
 
-      {feePaidBanner ? (
+      <h1 className="font-bold text-2xl">Trade status</h1>
+      {trade.order_id && (
+        <section className="market-panel">
+          {trade.status !== 'completed' && (
+            <p>Both fees and the cash payment must clear before either pair ships.</p>
+          )}
+          <Link className="market-action" href={'/market/orders/' + trade.order_id}>
+            {trade.viewer_side === 'initiator' &&
+            trade.initiator_fee_paid &&
+            trade.receiver_fee_paid &&
+            trade.status === 'fees_pending'
+              ? 'Review cash payment'
+              : 'View order'}
+          </Link>
+        </section>
+      )}
+      {feePaidBanner && !trade.viewer_fee_paid ? (
         <p className="text-sm text-accent bg-accent/10 border border-accent/30 rounded-lg p-3">
-          Fee payment received — waiting for your trade partner.
+          Checking your payment. Refresh to see the latest status.
         </p>
       ) : null}
 
@@ -160,11 +175,11 @@ export function TradeStatusClient({
       {trade.boot_amount_cents > 0 ? (
         <div className="rounded-xl border border-border bg-muted/40 p-3 text-sm text-muted-foreground space-y-1">
           <p>
-            {cashSideName} adds ${(trade.boot_amount_cents / 100).toFixed(0)} boot cash.
+            {cashSideName} adds ${(trade.boot_amount_cents / 100).toFixed(2)} boot cash.
           </p>
           <p>
-            Both sides pay a $4.99 trade protection fee. {cashSideName} also pays 3% on the cash kicker.
-            No Guild fee is charged on the shoe value.
+            Both sides pay a $4.99 trade protection fee. {cashSideName} also pays 3% on the cash kicker. No
+            Guild fee is charged on the shoe value.
           </p>
         </div>
       ) : null}
@@ -172,12 +187,7 @@ export function TradeStatusClient({
       <div className="flex justify-between gap-1">
         {STEPS.map((label, i) => (
           <div key={label} className="flex-1 text-center">
-            <div
-              className={cn(
-                'h-1 rounded-full mb-1',
-                i <= current ? 'bg-accent' : 'bg-muted'
-              )}
-            />
+            <div className={cn('h-1 rounded-full mb-1', i <= current ? 'bg-accent' : 'bg-muted')} />
             <p className={cn('text-[10px]', i === current ? 'text-accent' : 'text-muted-foreground')}>
               {label}
             </p>
@@ -240,7 +250,7 @@ export function TradeStatusClient({
           <MessageThread
             threadId={threadId}
             currentUserId={currentUserId}
-            placeholder="Share your shipping address, tracking number…"
+            placeholder="Ask about tracking. Keep addresses out of chat."
             maxHeight="320px"
             showSenderName
           />

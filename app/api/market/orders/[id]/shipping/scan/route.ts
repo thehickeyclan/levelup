@@ -2,27 +2,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 import { callClaude, extractJsonFromClaude } from '@/lib/market/ai/client';
-import {
-  parseShippingLabelScan,
-  SHIPPING_LABEL_SYSTEM_PROMPT,
-} from '@/lib/market/ai/shipping-label';
+import { parseShippingLabelScan, SHIPPING_LABEL_SYSTEM_PROMPT } from '@/lib/market/ai/shipping-label';
 import { getMarketOrderForUser } from '@/lib/market/order-access';
 import { normalizeCarrier } from '@/lib/market/shipping';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_SIZE = 10 * 1024 * 1024;
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { supabase, tenant, user } = ctx;
   const { id: orderId } = await params;
   const admin = createAdminClient(tenant.slug);
 
-  const order = await getMarketOrderForUser(supabase, orderId, user!.id);
+  const order = await getMarketOrderForUser(supabase, orderId, user!.id, tenant.slug);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   if (order.seller_id !== user!.id) {
     return NextResponse.json({ error: 'Only the seller can scan a shipping label' }, { status: 403 });
@@ -54,10 +48,7 @@ export async function POST(
     return NextResponse.json({ error: uploadError.message }, { status: 500 });
   }
 
-  await admin
-    .from('market_orders')
-    .update({ shipping_label_storage_path: storagePath })
-    .eq('id', orderId);
+  await admin.from('market_orders').update({ shipping_label_storage_path: storagePath }).eq('id', orderId);
 
   const mediaType = file.type;
   const claude = await callClaude(SHIPPING_LABEL_SYSTEM_PROMPT, [
@@ -82,12 +73,15 @@ export async function POST(
   }
 
   if (!scan) {
-    return NextResponse.json({
-      error: claude.ok
-        ? 'Could not read tracking from this image — enter it manually.'
-        : 'AI unavailable — enter tracking manually.',
-      label_saved: true,
-    }, { status: claude.ok ? 422 : 503 });
+    return NextResponse.json(
+      {
+        error: claude.ok
+          ? 'Could not read tracking from this image — enter it manually.'
+          : 'AI unavailable — enter tracking manually.',
+        label_saved: true,
+      },
+      { status: claude.ok ? 422 : 503 }
+    );
   }
 
   return NextResponse.json({

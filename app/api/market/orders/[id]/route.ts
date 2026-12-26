@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 import { getMarketOrderForUser, orderRole } from '@/lib/market/order-access';
-import { findThreadIdByContext } from '@/lib/guild-messaging';
+
 import {
   formatShippingAddress,
   orderStatusLabel,
@@ -14,11 +14,44 @@ import { createNotification } from '@/lib/notifications';
 import { primaryListingImageUrl } from '@/lib/market/listing-images';
 import { recordCompletedGuildSale } from '@/lib/market/market-value';
 
+async function privateOrderThread(
+  admin: ReturnType<typeof createAdminClient>,
+  tenant: string,
+  order: { id: string; buyer_id: string; seller_id: string }
+) {
+  const { data } = await admin
+    .from('guild_threads')
+    .select('id,participant_ids')
+    .eq('tenant_slug', tenant)
+    .eq('order_id', order.id)
+    .eq('thread_type', 'order')
+    .eq('is_public', false)
+    .maybeSingle();
+  const ids = data?.participant_ids;
+  return Array.isArray(ids) &&
+    ids.length === 2 &&
+    ids.includes(order.buyer_id) &&
+    ids.includes(order.seller_id)
+    ? data!.id
+    : null;
+}
+function labelPath(
+  order: { id: string; seller_id: string; status: string; shipping_label_storage_path: string | null },
+  tenant: string,
+  user: string
+) {
+  const path = order.shipping_label_storage_path;
+  const prefix = tenant + '/' + user + '/' + order.id + '/label-';
+  return order.seller_id === user &&
+    ['paid', 'shipped'].includes(order.status) &&
+    path?.startsWith(prefix) &&
+    /^\d+\.(jpg|jpeg|png|webp|heic)$/i.test(path.slice(prefix.length))
+    ? path
+    : null;
+}
 async function signedLabelUrl(admin: ReturnType<typeof createAdminClient>, storagePath: string | null) {
   if (!storagePath) return null;
-  const { data } = await admin.storage
-    .from('market-shipping-labels')
-    .createSignedUrl(storagePath, 3600);
+  const { data } = await admin.storage.from('market-shipping-labels').createSignedUrl(storagePath, 3600);
   return data?.signedUrl ?? null;
 }
 
@@ -33,7 +66,9 @@ function serializeOrder(
   const primary = primaryListingImageUrl(images);
   const carrier = (order.shipping_carrier as MarketShippingCarrier) || 'other';
   const tracking = (order.tracking_number as string) || null;
-  const addr = order.shipping_address as ShippingAddress | null;
+  const addr = (
+    role === 'seller' && ['paid', 'shipped'].includes(String(order.status)) ? order.shipping_address : null
+  ) as ShippingAddress | null;
 
   return {
     id: order.id,
@@ -53,8 +88,9 @@ function serializeOrder(
     tracking_number: tracking,
     tracking_url: tracking ? trackingUrl(carrier, tracking) : null,
     shipping_address: role === 'seller' ? addr : null,
-    shipping_address_formatted: role === 'seller' ? formatShippingAddress(addr) : null,
-    label_image_url: labelSignedUrl,
+    shipping_address_formatted: addr ? formatShippingAddress(addr) : null,
+    size_us: order.size_us,
+    label_image_url: role === 'seller' && addr ? labelSignedUrl : null,
     // Seller-only payout visibility: amount, and whether the Guild has sent it yet.
     payout_cents: role === 'seller' ? ((order.seller_payout_cents as number) ?? null) : null,
     payout_paid_at: role === 'seller' ? ((order.seller_paid_at as string) ?? null) : null,
@@ -78,45 +114,66 @@ function serializeOrder(
   };
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { supabase, tenant, user } = ctx;
   const { id } = await params;
 
-  const order = await getMarketOrderForUser(supabase, id, user!.id);
+  const order = await getMarketOrderForUser(supabase, id, user!.id, tenant.slug);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
   const role = orderRole(order, user!.id)!;
   const admin = createAdminClient(tenant.slug);
-  const labelSignedUrl = await signedLabelUrl(
-    admin,
-    order.shipping_label_storage_path as string | null
-  );
-  const threadId = await findThreadIdByContext(admin, 'order', { orderId: id });
+  const labelSignedUrl = await signedLabelUrl(admin, labelPath(order, tenant.slug, user!.id));
+  const threadId = await privateOrderThread(admin, tenant.slug, order);
   const serialized = serializeOrder(order, role, labelSignedUrl, threadId);
+  const link =
+    order.status === 'pending_payment'
+      ? await supabase
+          .from('market_offers')
+          .select('accepted_trade_id')
+          .eq('tenant_slug', tenant.slug)
+          .eq('accepted_order_id', id)
+          .maybeSingle()
+      : null;
+  if (link?.error) return NextResponse.json({ error: 'Check payment status again.' }, { status: 503 });
+  const tradeId = link?.data?.accepted_trade_id;
+  let feeTrade = null;
+  if (tradeId) {
+    const { data } = await supabase
+      .from('market_trades')
+      .select('initiator_fee_paid,receiver_fee_paid')
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', tradeId)
+      .maybeSingle();
+    if (!data?.initiator_fee_paid || !data.receiver_fee_paid) feeTrade = tradeId;
+  }
+  Object.assign(serialized, {
+    fee_trade: feeTrade,
+    deadline:
+      order.status === 'pending_payment'
+        ? new Date(
+            Date.parse(order.created_at) + (tradeId ? 72 * 3600000 : link?.data ? 86400000 : 35 * 60000)
+          ).toISOString()
+        : null,
+  });
   serialized.viewer_id = user!.id;
 
   return NextResponse.json({ order: serialized });
 }
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { supabase, tenant, user } = ctx;
   const { id } = await params;
   const admin = createAdminClient(tenant.slug);
 
-  const order = await getMarketOrderForUser(supabase, id, user!.id);
+  const order = await getMarketOrderForUser(supabase, id, user!.id, tenant.slug);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
-  const threadId = await findThreadIdByContext(admin, 'order', { orderId: id });
+  const threadId = await privateOrderThread(admin, tenant.slug, order);
 
   const body = (await req.json().catch(() => ({}))) as {
     action?: string;
@@ -130,13 +187,19 @@ export async function PATCH(
       return NextResponse.json({ error: 'Order is not ready for tracking' }, { status: 400 });
     }
     const tracking = body.tracking_number.trim();
-    if (!tracking) return NextResponse.json({ error: 'Tracking number required' }, { status: 400 });
+    if (tracking.length < 6) return NextResponse.json({ error: 'Tracking number required' }, { status: 400 });
 
     const now = new Date().toISOString();
-    await admin
+    const changed = await admin
       .from('market_orders')
       .update({ status: 'shipped', tracking_number: tracking, shipped_at: now })
-      .eq('id', id);
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', id)
+      .eq('status', order.status)
+      .select('id')
+      .maybeSingle();
+    if (!changed.data)
+      return NextResponse.json({ error: 'Order changed. Refresh before continuing.' }, { status: 409 });
 
     await createNotification(admin, {
       user_id: order.buyer_id as string,
@@ -147,57 +210,34 @@ export async function PATCH(
     });
 
     const updated = { ...order, status: 'shipped', tracking_number: tracking, shipped_at: now };
-    const labelSignedUrl = await signedLabelUrl(admin, order.shipping_label_storage_path as string | null);
+    const labelSignedUrl = await signedLabelUrl(admin, labelPath(order, tenant.slug, user!.id));
     const serialized = serializeOrder(updated, 'seller', labelSignedUrl, threadId);
     serialized.viewer_id = user!.id;
     return NextResponse.json({ order: serialized });
   }
 
-  if (body.status === 'completed' && role === 'buyer') {
-    if (order.status !== 'shipped') {
-      return NextResponse.json({ error: 'Order is not shipped yet' }, { status: 400 });
-    }
-    const now = new Date().toISOString();
-    await admin
-      .from('market_orders')
-      .update({ status: 'completed', delivered_at: now })
-      .eq('id', id);
-
-    await createNotification(admin, {
-      user_id: order.seller_id as string,
-      type: 'market_order_delivered',
-      title: 'Buyer confirmed delivery',
-      body: 'Order marked complete. Payout processes per Guild Market policy.',
-      data: { order_id: id },
-    });
-
-    void recordCompletedGuildSale(admin, id).catch((err) => {
-      console.error('recordCompletedGuildSale:', err);
-    });
-
-    const labelSignedUrl = await signedLabelUrl(admin, order.shipping_label_storage_path as string | null);
-    const updated = { ...order, status: 'completed', delivered_at: now };
-    const serialized = serializeOrder(updated, 'buyer', labelSignedUrl, threadId);
-    serialized.viewer_id = user!.id;
-    return NextResponse.json({ order: serialized });
-  }
-
-  if (body.action === 'received' && role === 'buyer') {
+  if ((body.action === 'received' || body.status === 'completed') && role === 'buyer') {
     if (order.status !== 'shipped') {
       return NextResponse.json({ error: 'Order is not shipped yet' }, { status: 400 });
     }
 
     const now = new Date().toISOString();
-    await admin
+    const changed = await admin
       .from('market_orders')
       .update({ status: 'completed', delivered_at: now })
-      .eq('id', id);
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', id)
+      .eq('status', order.status)
+      .select('id')
+      .maybeSingle();
+    if (!changed.data)
+      return NextResponse.json({ error: 'Order changed. Refresh before continuing.' }, { status: 409 });
 
     await createNotification(admin, {
       user_id: order.seller_id as string,
       type: 'market_order_delivered',
       title: 'Buyer received your shipment',
-      body: 'They can leave seller feedback. Payout processes per Guild Market policy.',
+      body: 'The buyer confirmed delivery. Check Orders for payout status.',
       data: { order_id: id },
     });
 
@@ -205,10 +245,7 @@ export async function PATCH(
       console.error('recordCompletedGuildSale:', err);
     });
 
-    const labelSignedUrl = await signedLabelUrl(
-      admin,
-      order.shipping_label_storage_path as string | null
-    );
+    const labelSignedUrl = await signedLabelUrl(admin, labelPath(order, tenant.slug, user!.id));
     const updated = { ...order, status: 'completed', delivered_at: now };
     const serialized = serializeOrder(updated, 'buyer', labelSignedUrl, threadId);
     serialized.viewer_id = user!.id;

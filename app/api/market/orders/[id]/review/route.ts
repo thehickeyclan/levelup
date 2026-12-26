@@ -28,10 +28,7 @@ function reviewError(error: { code?: string; message?: string } | null) {
   return NextResponse.json({ error: error.message ?? 'Could not save feedback' }, { status: 500 });
 }
 
-export async function POST(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { supabase, user } = ctx;
@@ -51,17 +48,20 @@ export async function POST(
   const { data: order } = await supabase
     .from('market_orders')
     .select('id, buyer_id, seller_id, status')
+    .eq('tenant_slug', ctx.tenant.slug)
     .eq('id', orderId)
     .maybeSingle();
 
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
-  const role =
-    order.buyer_id === user!.id ? 'buyer' : order.seller_id === user!.id ? 'seller' : null;
+  const role = order.buyer_id === user!.id ? 'buyer' : order.seller_id === user!.id ? 'seller' : null;
   if (!role) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   if (order.status !== 'completed') {
-    return NextResponse.json({ error: 'Feedback is available after the order is completed' }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Feedback is available after the order is completed' },
+      { status: 400 }
+    );
   }
 
   const allowedTags = role === 'buyer' ? SELLER_REVIEW_TAGS : BUYER_REVIEW_TAGS;
@@ -105,10 +105,7 @@ export async function POST(
   return NextResponse.json({ review: data, direction: 'buyer' });
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { supabase, user } = ctx;
@@ -117,6 +114,7 @@ export async function GET(
   const { data: order } = await supabase
     .from('market_orders')
     .select('id, buyer_id, seller_id, status')
+    .eq('tenant_slug', ctx.tenant.slug)
     .eq('id', orderId)
     .maybeSingle();
 
@@ -125,8 +123,7 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const role =
-    order.buyer_id === user!.id ? 'buyer' : order.seller_id === user!.id ? 'seller' : null;
+  const role = order.buyer_id === user!.id ? 'buyer' : order.seller_id === user!.id ? 'seller' : null;
 
   const { data: sellerReview } = await supabase
     .from('market_seller_reviews')
@@ -139,8 +136,7 @@ export async function GET(
     .select('id, rating, comment, tags, created_at, seller_id')
     .eq('order_id', orderId)
     .maybeSingle();
-  const buyerReview =
-    buyerReviewResult.error?.code === '42P01' ? null : buyerReviewResult.data;
+  const buyerReview = buyerReviewResult.error?.code === '42P01' ? null : buyerReviewResult.data;
   const currentReview = role === 'seller' ? buyerReview : sellerReview;
   const tagOptions = role === 'seller' ? BUYER_REVIEW_TAGS : SELLER_REVIEW_TAGS;
 

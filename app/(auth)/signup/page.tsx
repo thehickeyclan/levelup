@@ -59,6 +59,7 @@ export default function SignupPage() {
     !redirectTo.includes(':')
       ? redirectTo
       : null;
+  const marketSignup=safeRedirect?.startsWith('/market/');
   const tenant = useTenant();
   const supabase = createClient(tenant.slug);
   const [loading, setLoading] = useState(false);
@@ -149,7 +150,7 @@ export default function SignupPage() {
       });
 
       if (authError || !authData.user) {
-        router.push('/login?message=signup_success');
+        router.push('/login?message=signup_success'+(marketSignup?'&redirect='+encodeURIComponent(safeRedirect!):''));
         return;
       }
 
@@ -183,12 +184,12 @@ export default function SignupPage() {
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-foreground font-serif">
-            {isYouthWrestlerSignup ? 'Wrestler Sign Up' : 'Parent Sign Up'}
+            {isYouthWrestlerSignup ? 'Wrestler Sign Up' : marketSignup?'Guild Market · Parent account':'Parent Sign Up'}
           </CardTitle>
           <CardDescription>
             {isYouthWrestlerSignup
               ? 'Create your free wrestler account to follow coaches and book training.'
-              : 'Create your account to book training sessions for your wrestler'}
+              : marketSignup?'Create a free family account to make offers, buy shoes and track orders.':'Create your account to book training sessions for your wrestler'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -275,7 +276,7 @@ export default function SignupPage() {
                     <FormDescription>
                       {isYouthWrestlerSignup
                         ? 'Used for training alerts, coach messages, and account recovery.'
-                        : 'Required for session texts and coach contact (same standard as wrestler signup).'}
+                        : marketSignup?'Use a parent’s number for account and order updates.':'Required for session texts and coach contact (same standard as wrestler signup).'}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

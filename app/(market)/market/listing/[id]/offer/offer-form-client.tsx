@@ -27,6 +27,8 @@ export type OfferListingSummary = {
   imageUrl: string | null;
   listingType?: string;
   priceCents?: number | null;
+  shippingCents?: number;
+  sizes?: number[];
 };
 
 const OFFER_MODES: { id: OfferMode; label: string }[] = [
@@ -66,6 +68,7 @@ export function OfferFormClient({
 }) {
   const router = useRouter();
   const [offerMode, setOfferMode] = useState<OfferMode>(defaultTrade ? 'trade' : 'cash');
+  const [size, setSize] = useState(listing.sizes?.length === 1 ? String(listing.sizes[0]) : '');
   const [amount, setAmount] = useState('');
   const [tradeListingId, setTradeListingId] = useState<string | null>(null);
   const [myTradeListings, setMyTradeListings] = useState(myListings);
@@ -97,7 +100,7 @@ export function OfferFormClient({
     paysBootFee: true,
     bootAmountCents: showCash && !validation.amount ? Math.round(Number(amount) * 100) : 0,
   });
-  const canSubmit = !submitting && Object.keys(validation).length === 0;
+  const canSubmit = (!listing.sizes?.length || !!size) && !submitting && Object.keys(validation).length === 0;
 
   const submit = async () => {
     setFieldErrors(validation);
@@ -111,6 +114,7 @@ export function OfferFormClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           listingId,
+          sizeUs: size || undefined,
           offerType: offerMode,
           amountCents: showCash ? Math.round(Number(amount) * 100) : undefined,
           tradeListingId: showTrade ? tradeListingId : undefined,
@@ -190,7 +194,9 @@ export function OfferFormClient({
             <p className="font-semibold truncate">{listing.model || listing.title}</p>
             <p className="text-xs text-accent font-medium mt-0.5">{listing.brand}</p>
             <p className="text-xs text-muted-foreground mt-1">
-              {formatMarketShoeSizeDual(listing.size)}
+              {listing.sizes && listing.sizes.length > 1 && !size
+                ? 'Choose a size'
+                : formatMarketShoeSizeDual(size ? Number(size) : listing.size)}
               {listing.conditionLabel ? ` · ${listing.conditionLabel}` : ''}
             </p>
           </div>
@@ -202,6 +208,23 @@ export function OfferFormClient({
             : 'No set price — the seller will review your offer'}
         </p>
 
+        {!!listing.sizes && listing.sizes.length > 1 && (
+          <label className="block">
+            US men’s size
+            <select
+              className="w-full rounded-xl p-3 bg-card border border-border"
+              value={size}
+              onChange={(e) => setSize(e.target.value)}
+            >
+              <option value="">Select size</option>
+              {listing.sizes.map((n) => (
+                <option key={n} value={n}>
+                  {formatMarketShoeSizeDual(n)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {allowsCash && allowsTrade && (
           <div>
             <p className="text-sm font-medium text-foreground/80 mb-2">Offer type</p>
@@ -215,7 +238,7 @@ export function OfferFormClient({
                     'rounded-full px-4 py-2 text-sm font-medium transition-colors',
                     offerMode === mode.id
                       ? 'bg-accent text-accent-foreground'
-                      : 'border border-border text-muted-foreground',
+                      : 'border border-border text-muted-foreground'
                   )}
                 >
                   {mode.label}
@@ -263,7 +286,7 @@ export function OfferFormClient({
                       onClick={() => setTradeListingId(item.id)}
                       className={cn(
                         'shrink-0 w-28 rounded-xl border overflow-hidden text-left transition-colors',
-                        selected ? 'border-accent ring-1 ring-accent' : 'border-border',
+                        selected ? 'border-accent ring-1 ring-accent' : 'border-border'
                       )}
                     >
                       <div className="aspect-square bg-card">
@@ -332,14 +355,28 @@ export function OfferFormClient({
             id="offer-message"
             className="w-full min-h-[88px] mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm resize-none"
             value={message}
-            maxLength={200}
+            maxLength={listing.sizes?.length ? 175 : 200}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Happy to ship today if accepted."
+            placeholder="Add a question about the shoes"
           />
-          <p className="text-xs text-muted-foreground mt-1 text-right">{message.length}/200</p>
+          <p className="text-xs text-muted-foreground mt-1 text-right">
+            {message.length}/{listing.sizes?.length ? 175 : 200}
+          </p>
         </div>
 
         <div className="rounded-xl border-l-4 border-accent bg-accent/5 px-4 py-3 text-sm text-foreground/80">
+          {showCash && (
+            <p className="mb-2">
+              {!validation.amount && (
+                <strong>
+                  {dollars(Math.round(Number(amount) * 100) + (listing.shippingCents ?? 0))}{' '}
+                  {showTrade ? 'before trade fee' : 'total'} ·{' '}
+                </strong>
+              )}
+              {listing.shippingCents ? dollars(listing.shippingCents) + ' shipping' : 'Shipping included'}.
+              Offer lasts 48 hours. Pay only if accepted.
+            </p>
+          )}
           {showTrade && (
             <p className="mb-2">
               Your trade fee if accepted · {dollars(tradeFee.totalFeeCents)}. Shipping is separate.
@@ -350,7 +387,7 @@ export function OfferFormClient({
 
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-        <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 px-4 pb-2 pt-2 bg-gradient-to-t from-black via-black/95 to-transparent">
+        <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 max-w-lg mx-auto px-4 pb-2 pt-2 bg-gradient-to-t from-black via-black/95 to-transparent">
           <Button
             className="w-full min-h-[48px] bg-accent text-accent-foreground font-semibold rounded-full hover:bg-accent/90"
             onClick={submit}

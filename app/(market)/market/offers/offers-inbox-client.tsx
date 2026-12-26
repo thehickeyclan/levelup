@@ -93,9 +93,7 @@ function DealLinks({ o }: { o: Offer }) {
         <Link
           className="go-main"
           href={
-            checkout
-              ? pairPath(o.pair.id) + '/checkout?order=' + o.order.id
-              : '/market/orders/' + o.order.id
+            checkout ? pairPath(o.pair.id) + '/checkout?order=' + o.order.id : '/market/orders/' + o.order.id
           }
         >
           {checkout ? 'Complete purchase' : 'View order'} <ArrowUpRight size={16} />
@@ -225,7 +223,7 @@ function Confirmation({ offer: o }: { offer: Offer }) {
               Seller payout <strong>{dollars(payoutCents)}</strong>
             </div>
             <div className="go-row">
-              Buyer pays for shipping <span>{dollars(o.pair.shipping_cents)}</span>
+              Shipping paid by buyer <span>{dollars(o.pair.shipping_cents)}</span>
             </div>
           </>
         )}
@@ -245,7 +243,11 @@ function Confirmation({ offer: o }: { offer: Offer }) {
         )}
       </div>
       <p>Accepting notifies the buyer and closes all other pending offers on this pair.</p>
-      {cash > 0 && <p>Wait for payment confirmation in Orders before shipping.</p>}
+      {cash > 0 && (
+        <p>
+          For a cash sale, the buyer has 24 hours to pay. Wait for confirmation in Orders before shipping.
+        </p>
+      )}
       {!!tradeFee && <p>Both sides must pay the trade fee. Follow the steps in Guild before shipping.</p>}
     </>
   );
@@ -258,7 +260,7 @@ const titles: Record<Action, string> = {
   revise: 'Replace your offer?',
   report: 'Report this offer',
   message: 'Private messages',
-  counter: 'Make a counteroffer',
+  counter: 'Suggest a price',
 };
 const confirmText = {
   accept: 'Confirm acceptance',
@@ -314,7 +316,7 @@ function OfferPanel({
         method: withdraw ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
-          report ? { threadId: o.thread, reason, details } : { action: withdraw ? 'withdraw' : action },
+          report ? { threadId: o.thread, reason, details } : { action: withdraw ? 'withdraw' : action }
         ),
       });
       const data = await res.json().catch(() => null);
@@ -322,17 +324,17 @@ function OfferPanel({
         throw new Error(
           res.status === 409 || res.status === 400
             ? 'This offer may have changed. Refresh to check it.'
-            : 'Could not confirm this action. Refresh before trying again.',
+            : 'Could not confirm this action. Refresh before trying again.'
         );
       if (report) return done('Report sent privately to Guild staff.');
       if (action === 'revise')
         return done(
           'Offer withdrawn.',
-          pairPath(o.pair.id) + '/offer' + (o.type === 'trade' ? '?trade=1' : ''),
+          pairPath(o.pair.id) + '/offer' + (o.type === 'trade' ? '?trade=1' : '')
         );
       done(
         withdraw ? 'Offer withdrawn.' : action === 'accept' ? 'Offer accepted.' : 'Offer declined.',
-        data.redirectUrl,
+        data.redirectUrl
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Please refresh and try again.');
@@ -353,8 +355,8 @@ function OfferPanel({
             <p>Keep payments and messages in Guild. Don’t share your number or address.</p>
             {panel.draft && (
               <p>
-                Review your counter and tap Send. The current offer stays open until the buyer replaces it
-                or it expires.
+                Review your counter and tap Send. The current offer stays open until the buyer replaces it or
+                it expires.
               </p>
             )}
             {o.thread && (
@@ -472,7 +474,7 @@ export function OffersInboxClient({
   const [now, setNow] = useState(initialTime);
   const sections = inboxSections(offers, now);
   const [tab, setTab] = useState<InboxTab>(
-    initialTab ?? (!filtered && !sections.received.length && sections.sent.length ? 'sent' : 'received'),
+    initialTab ?? (!filtered && !sections.received.length && sections.sent.length ? 'sent' : 'received')
   );
   const [panel, setPanel] = useState<Panel>();
   const [notice, setNotice] = useState('');

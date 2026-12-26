@@ -1,3 +1,4 @@
+import { offerSize } from './checkout-state';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatSellerDisplayName } from './seller';
 import { primaryListingImageUrl, type MarketListingImageRow } from './listing-images';
@@ -80,7 +81,7 @@ export async function fetchInbox(
   tenant: string,
   userId: string,
   direction: Direction,
-  filter?: string,
+  filter?: string
 ): Promise<Offer[]> {
   if (filter && !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(filter)) return [];
   const result: Offer[] = [];
@@ -94,14 +95,12 @@ export async function fetchInbox(
       market_listings!listing_id!inner(${listingFields}),
       market_orders!accepted_order_id(id,status,tenant_slug,seller_id,buyer_id,listing_id),
       market_trades!accepted_trade_id(id,status,tenant_slug,initiator_id,receiver_id,initiator_listing_id,receiver_listing_id)
-    `,
+    `
       )
       .eq('tenant_slug', tenant)
       .eq('market_listings.tenant_slug', tenant);
     query =
-      direction === 'received'
-        ? query.eq('market_listings.seller_id', userId)
-        : query.eq('buyer_id', userId);
+      direction === 'received' ? query.eq('market_listings.seller_id', userId) : query.eq('buyer_id', userId);
     if (filter) query = query.eq('listing_id', filter);
     const { data, error } = await query
       .order('created_at', { ascending: false })
@@ -142,13 +141,12 @@ export async function fetchInbox(
           .eq('tenant_slug', tenant)
           .in('offer_id', ids),
       ]);
-      if (users?.error || pairs?.error || threads.error)
-        throw users?.error || pairs?.error || threads.error;
+      if (users?.error || pairs?.error || threads.error) throw users?.error || pairs?.error || threads.error;
       const names = new Map(
         (users?.data ?? []).map((b) => [
           b.id,
           b.first_name ? formatSellerDisplayName(b.first_name, b.last_name) : 'Buyer',
-        ]),
+        ])
       );
       const tradePairs = new Map((pairs?.data ?? []).map((t) => [t.id, t]));
       const threadsByOffer = new Map((threads.data ?? []).map((t) => [t.offer_id, t]));
@@ -172,7 +170,7 @@ export async function fetchInbox(
           direction,
           pair:
             direction === 'received' || publicPair
-              ? pair(listing)
+              ? { ...pair(listing), size: offerSize(row.message) ?? listing.size }
               : {
                   id: row.listing_id,
                   status: 'unavailable',

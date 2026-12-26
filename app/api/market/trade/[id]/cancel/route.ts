@@ -8,10 +8,7 @@ import {
   type TradeLifecycleRow,
 } from '@/lib/market/trade-lifecycle';
 
-export async function POST(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireMarketUser();
   if (ctx.error) return ctx.error;
   const { tenant, user } = ctx;
@@ -20,12 +17,15 @@ export async function POST(
 
   const { data: trade } = await admin
     .from('market_trades')
-    .select(`
-      id, status, initiator_id, receiver_id,
+    .select(
+      `
+      id, tenant_slug,status, initiator_id, receiver_id,
       initiator_listing_id, receiver_listing_id,
       initiator_fee_paid, receiver_fee_paid,
       initiator_stripe_session_id, receiver_stripe_session_id
-    `)
+    `
+    )
+    .eq('tenant_slug', tenant.slug)
     .eq('id', tradeId)
     .maybeSingle();
 
@@ -43,17 +43,21 @@ export async function POST(
 
   const viewerPaid = isInitiator ? trade.initiator_fee_paid : trade.receiver_fee_paid;
   if (viewerPaid) {
-    return NextResponse.json(
-      { error: 'Contact support to cancel after paying your fee.' },
-      { status: 403 }
-    );
+    return NextResponse.json({ error: 'Contact support to cancel after paying your fee.' }, { status: 403 });
   }
 
-  const stripe = getStripeInstance(tenant.slug);
-  await terminateActiveTrade(admin, stripe, trade as TradeLifecycleRow, {
-    finalStatus: 'cancelled',
-    cancelledByUserId: user!.id,
-  });
+  try {
+    const stripe = getStripeInstance(tenant.slug);
+    await terminateActiveTrade(admin, stripe, trade as TradeLifecycleRow, {
+      finalStatus: 'cancelled',
+      cancelledByUserId: user!.id,
+    });
 
-  return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true });
+  } catch {
+    return NextResponse.json(
+      { error: 'Payment or refund needs review. Check the trade or contact support.' },
+      { status: 409 }
+    );
+  }
 }

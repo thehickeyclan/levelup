@@ -720,3 +720,54 @@
  .gp-info {padding:6px 0}
  .gp-bar{position:static;padding:0;border:0}
 }
+
+/* Order review, reservations and payment actions */
+.market-step {
+  max-width: 32rem;
+  margin: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px 16px calc(6rem + env(safe-area-inset-bottom));
+}
+.market-step h1 {
+  font-size: clamp(1.625rem, 6vw, 2rem);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.market-panel {
+  padding: 16px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  background: hsl(var(--card));
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.market-panel:not(.flex) > * + * { margin-top: 12px; }
+.market-action, .market-link, .market-panel > button, .market-panel summary {
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: hsl(var(--accent));
+  font-weight: 600;
+}
+.market-action, .market-link { display: flex; }
+.market-panel summary { line-height: 3rem; }
+.market-action {
+  padding: 10px 16px;
+  background: hsl(var(--accent));
+  color: black;
+  font-weight: 700;
+  border-radius: 12px;
+  text-align: center;
+}
+.market-action:disabled { opacity: .7; cursor: progress; }
+@media (max-width: 639px) {
+  .theme-market :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea) {
+    font-size: 16px;
+  }
+  .theme-market form :is(button[type=submit],select) { min-height: 44px; }
+  .market-step img { width: 28%; height: auto; aspect-ratio: 1; }
+}

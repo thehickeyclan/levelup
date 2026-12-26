@@ -1,3 +1,5 @@
+import { shoeName, dollars } from '@/apps/mobile/lib/market-stories';
+import { vaultLabel } from '@/apps/mobile/lib/vault';
 import ListingDetailClient from './listing-detail-client';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
@@ -9,11 +11,6 @@ import { resolveSiteBaseUrl, siteShareImageMetadata } from '@/lib/site-metadata'
 type PageProps = {
   params: Promise<{ id: string }>;
 };
-
-function formatPrice(priceCents: number | null | undefined): string | null {
-  if (!priceCents || priceCents <= 0) return null;
-  return `$${Math.round(priceCents / 100)}`;
-}
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params;
@@ -35,8 +32,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { data: listing } = await admin
     .from('market_listings')
     .select(
-      'id, title, brand, model, colorway, price_cents, listing_type'
+      'id, brand, model, price_cents, listing_type, accepts_offers, status'
     )
+    .eq('tenant_slug', tenant.slug)
+    .in('status', ['active', 'sold', 'traded'])
     .eq('id', id)
     .maybeSingle();
 
@@ -57,17 +56,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const shareImageUrl = primaryImageUrl
     ? new URL(primaryImageUrl, baseUrl).toString()
     : `${baseUrl}/api/market/listings/${id}/share-image`;
-  const titleBase =
-    (listing.title as string | null)?.trim() ||
-    [listing.brand, listing.model].filter(Boolean).join(' ').trim() ||
-    'Wrestling shoes';
-  const price = formatPrice(listing.price_cents as number | null);
-  const colorway = (listing.colorway as string | null)?.trim();
-  const listingType = listing.listing_type === 'collection' ? 'Guild Collection' : listing.listing_type === 'trade' ? 'Open to trade' : 'For sale';
-  const title = price ? `${titleBase} — ${price}` : titleBase;
-  const description = [colorway, listingType, 'View photos and message through Guild Market.']
-    .filter(Boolean)
-    .join(' · ');
+  const titleBase = shoeName(listing);
+  const title = listing.status === 'active' && listing.listing_type === 'sell' && listing.price_cents > 0
+    ? `${titleBase} — ${dollars(listing.price_cents)}` : titleBase;
+  const status = listing.status === 'active' ? vaultLabel(listing) : listing.status;
+  const description = `${status} · View this pair on Guild Market.`;
   const canonicalUrl = `${baseUrl}/market/listing/${id}`;
 
   return {

@@ -2,306 +2,195 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Check, ChevronDown, LockKeyhole } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Sheet } from './market-stories';
 import {
-  SELLER_LISTING_TYPE_OPTIONS,
-  sellerListingTypeLabel,
-  type MarketListingType,
-} from '@/lib/market/listing-type-options';
-import { cn } from '@/lib/utils';
+  vaultChoices,
+  vaultMode,
+  vaultLabel,
+  vaultPatch,
+  verifyVaultSave,
+  type VaultMode,
+  type VaultPair,
+  type VaultPatch,
+} from '@/apps/mobile/lib/vault';
 
-export type ListingTypePatch = {
-  listing_type: MarketListingType;
-  price_cents: number | null;
-  shipping_cents?: number;
-  open_to_trade?: boolean;
-};
-
-function patchForType(type: MarketListingType, priceDollars?: string): ListingTypePatch {
-  switch (type) {
-    case 'sell': {
-      const dollars = Number(priceDollars || 0);
-      return {
-        listing_type: 'sell',
-        price_cents: Math.round(dollars * 100),
-        shipping_cents: 1000,
-        open_to_trade: false,
-      };
-    }
-    case 'trade':
-      return { listing_type: 'trade', price_cents: null, open_to_trade: false };
-    case 'collection':
-      return {
-        listing_type: 'collection',
-        price_cents: null,
-        open_to_trade: false,
-        shipping_cents: 0,
-      };
-  }
+export function VaultChoices({
+  value,
+  select,
+  disabled,
+}: {
+  value: VaultMode;
+  select: (mode: VaultMode) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="gv-choices">
+      {vaultChoices.map((choice) => (
+        <button
+          key={choice.id}
+          type="button"
+          aria-pressed={choice.id === value}
+          disabled={disabled}
+          onClick={() => select(choice.id)}
+        >
+          <strong>
+            {choice.label}
+            {choice.id === value && <Check size={17} />}
+          </strong>
+          <span>{choice.hint}</span>
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function ListingTypeQuickActions({
   listingId,
-  currentType,
-  currentPriceCents,
+  pair,
+  name,
   onUpdated,
-  compact = false,
-  title,
-  modeBlockedReason = null,
-  activeTradeId = null,
+  modeBlockedReason,
+  activeTradeId,
 }: {
   listingId: string;
-  currentType: MarketListingType;
-  currentPriceCents?: number | null;
-  onUpdated?: (patch: ListingTypePatch) => void;
-  compact?: boolean;
-  title?: string;
+  pair: VaultPair;
+  name: string;
+  onUpdated: (patch: VaultPatch) => void;
   modeBlockedReason?: string | null;
   activeTradeId?: string | null;
 }) {
-  const [acting, setActing] = useState<MarketListingType | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [sellMode, setSellMode] = useState(false);
-  const [price, setPrice] = useState(
-    currentPriceCents != null ? String(Math.round(currentPriceCents / 100)) : ''
-  );
-
-  const modeBlocked = Boolean(modeBlockedReason);
-
-  const applyType = async (type: MarketListingType, priceDollars?: string) => {
-    if (modeBlocked && type !== currentType) return;
-    if (type === currentType && type !== 'sell') return;
-    if (type === 'sell' && !priceDollars?.trim()) {
-      setSellMode(true);
-      setError(null);
-      return;
-    }
-    if (type === 'sell') {
-      const n = Number(priceDollars);
-      if (!Number.isFinite(n) || n <= 0) {
-        setError('Enter a price to list for sale.');
-        return;
-      }
-    }
-
-    setActing(type);
-    setError(null);
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [mode, choose] = useState<VaultMode>(vaultMode(pair));
+  const [offers, setOffers] = useState(false);
+  const [trades, setTrades] = useState(false);
+  const [price, setPrice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const label = vaultLabel(pair);
+  function show() {
+    choose(vaultMode(pair));
+    setOffers(pair.listing_type === 'sell' && pair.accepts_offers !== false);
+    setTrades(Boolean(pair.open_to_trade));
+    setPrice(pair.price_cents ? String(pair.price_cents / 100) : '');
+    setError('');
+    setOpen(true);
+  }
+  async function save() {
+    if (busy || modeBlockedReason) return;
+    setBusy(true);
+    setError('');
     try {
-      const body = patchForType(type, priceDollars);
-      const res = await fetch(`/api/market/listings/${listingId}`, {
+      const patch = vaultPatch(mode, price, offers, trades, pair);
+      const response = await fetch('/api/market/listings/' + listingId, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(patch),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        if (res.status === 409 && data.active_trade_id) {
-          throw new Error(
-            `${data.error || 'Cannot change listing mode right now.'} Open the trade to cancel or wait for it to finish.`
-          );
-        }
-        throw new Error(data.error || 'Could not update listing');
-      }
-
-      setSellMode(false);
-      onUpdated?.(body);
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not save this pair.');
+      verifyVaultSave(result.listing, patch);
+      onUpdated(patch);
+      setOpen(false);
+      router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Update failed');
+      setError(e instanceof Error ? e.message : 'Could not save. Try again.');
     } finally {
-      setActing(null);
+      setBusy(false);
     }
-  };
-
-  const heading =
-    title ??
-    (currentType === 'collection'
-      ? 'Ready to list this pair for sale?'
-      : currentType === 'sell'
-        ? 'Still in your collection — change how buyers see this pair'
-        : 'Change how this pair is listed');
-
-  const blockedNote = modeBlockedReason ? (
-    <p className="text-[10px] text-muted-foreground leading-snug">
-      {modeBlockedReason}
-      {activeTradeId ? (
-        <>
-          {' '}
-          <Link href={`/market/trade/${activeTradeId}`} className="text-accent hover:underline">
-            View trade
-          </Link>
-        </>
-      ) : modeBlockedReason.includes('pending offer') ? (
-        <>
-          {' '}
-          <Link href={`/market/offers?listing=${listingId}`} className="text-accent hover:underline">
-            Review offers
-          </Link>
-        </>
-      ) : null}
-    </p>
-  ) : null;
-
-  if (compact) {
-    return (
-      <div className="space-y-2 mt-2 pt-2 border-t border-border/60" onClick={(e) => e.preventDefault()}>
-        <p className="text-xs text-muted-foreground">
-          {currentType === 'collection' ? (
-            <>
-              In your collection — tap <span className="text-foreground font-medium">For sale</span> when you&apos;re ready
-            </>
-          ) : (
-            <>
-              Listed as{' '}
-              <span className="text-foreground font-medium">{sellerListingTypeLabel(currentType)}</span>
-              {' — tap Collection to pull back from the market'}
-            </>
-          )}
-        </p>
-        <div className="flex flex-wrap gap-1.5">
-          {(['sell', 'trade', 'collection'] as const).map((type) => {
-            const opt = SELLER_LISTING_TYPE_OPTIONS.find((o) => o.value === type)!;
-            const shortLabel =
-              type === 'collection'
-                ? currentType === 'collection'
-                  ? 'Collection'
-                  : 'Back to collection'
-                : type === 'sell'
-                  ? 'For sale'
-                  : opt.label;
-            const isCurrent = currentType === type;
-            const disabled = Boolean(acting) || (modeBlocked && !isCurrent);
-            return (
-              <button
-                key={type}
-                type="button"
-                disabled={disabled}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void applyType(type, type === 'sell' ? price : undefined);
-                }}
-                className={cn(
-                  'rounded-full px-2.5 py-1 text-[10px] font-medium border transition-colors',
-                  isCurrent
-                    ? 'border-accent bg-accent/15 text-accent'
-                    : disabled
-                      ? 'border-border/50 text-muted-foreground/50 cursor-not-allowed'
-                      : 'border-border text-muted-foreground hover:border-accent/50 hover:text-accent'
-                )}
-              >
-                {acting === type ? (
-                  <Loader2 className="h-3 w-3 animate-spin inline" />
-                ) : (
-                  shortLabel
-                )}
-              </button>
-            );
-          })}
-        </div>
-        {sellMode || (currentType === 'sell' && !price) ? (
-          <div className="flex gap-2 items-center" onClick={(e) => e.stopPropagation()}>
-            <Input
-              value={price}
-              onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))}
-              placeholder="Asking price $"
-              className="h-9 text-sm flex-1"
-              inputMode="decimal"
-            />
-            <Button
-              type="button"
-              size="sm"
-              className="h-9 bg-accent text-accent-foreground shrink-0"
-              disabled={acting === 'sell'}
-              onClick={(e) => {
-                e.stopPropagation();
-                void applyType('sell', price);
-              }}
-            >
-              {acting === 'sell' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'List'}
-            </Button>
-          </div>
-        ) : currentType === 'sell' && price ? (
-          <button
-            type="button"
-            className="text-xs text-accent hover:underline"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSellMode(true);
-            }}
-          >
-            Change price (${price})
-          </button>
-        ) : null}
-        {blockedNote}
-        {error ? <p className="text-[10px] text-destructive">{error}</p> : null}
-      </div>
-    );
   }
-
   return (
-    <div className="rounded-xl border border-accent/30 bg-accent/5 p-4 space-y-3">
-      <div>
-        <p className="text-sm font-medium text-foreground">{heading}</p>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          Currently: <span className="text-accent">{sellerListingTypeLabel(currentType)}</span>
-        </p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        {SELLER_LISTING_TYPE_OPTIONS.map((opt) => {
-          const isCurrent = currentType === opt.value;
-          const busy = acting === opt.value;
-          const disabled = Boolean(acting) || (modeBlocked && !isCurrent);
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              disabled={disabled}
-              onClick={() => void applyType(opt.value, opt.value === 'sell' ? price : undefined)}
-              className={cn(
-                'text-left rounded-lg border px-3 py-2.5 transition-colors',
-                isCurrent
-                  ? 'border-accent bg-accent/15'
-                  : disabled
-                    ? 'border-border/50 bg-muted/30 cursor-not-allowed'
-                    : 'border-border bg-card hover:border-accent/40'
-              )}
-            >
-              <p className="text-sm font-medium flex items-center gap-1.5">
-                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" /> : null}
-                {opt.label}
-              </p>
-              <p className="text-[10px] text-muted-foreground mt-0.5 leading-snug">{opt.hint}</p>
-            </button>
-          );
-        })}
-      </div>
-
-      {(sellMode || currentType === 'sell') && (
-        <div className="space-y-2">
-          <label className="text-xs text-muted-foreground">Asking price ($)</label>
-          <div className="flex gap-2">
-            <Input
-              value={price}
-              onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))}
-              placeholder="e.g. 120"
-              inputMode="decimal"
-            />
-            <Button
-              type="button"
-              className="bg-accent text-accent-foreground shrink-0"
-              disabled={acting === 'sell'}
-              onClick={() => void applyType('sell', price)}
-            >
-              {acting === 'sell' ? 'Saving…' : 'List for sale'}
-            </Button>
+    <>
+      <button
+        className="gv-status"
+        type="button"
+        onClick={show}
+        aria-label={name + ' · ' + label + ' · Change status'}
+      >
+        {label}
+        {modeBlockedReason ? <LockKeyhole size={14} /> : <ChevronDown size={17} />}
+      </button>
+      {open && (
+        <Sheet
+          label="Change status"
+          close={() => {
+            if (!busy) setOpen(false);
+          }}
+        >
+          <div className="gv-panel">
+            <p className="gm-kicker">{name}</p>
+            <h2>How should it be listed?</h2>
+            {modeBlockedReason ? (
+              <>
+                <p>{modeBlockedReason}</p>
+                <Link
+                  className="gv-primary"
+                  href={
+                    activeTradeId ? '/market/trade/' + activeTradeId : '/market/offers?listing=' + listingId
+                  }
+                >
+                  {activeTradeId ? 'View trade' : 'Review activity'}
+                </Link>
+              </>
+            ) : (
+              <>
+                <VaultChoices
+                  value={mode}
+                  disabled={busy}
+                  select={(m) => {
+                    choose(m);
+                    setError('');
+                  }}
+                />
+                {mode === 'sell' && (
+                  <>
+                    <label>
+                      Price ($)
+                      <input
+                        className="gv-price"
+                        inputMode="decimal"
+                        value={price}
+                        disabled={busy}
+                        placeholder="75.00"
+                        onChange={(e) => setPrice(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={offers}
+                        disabled={busy}
+                        onChange={(e) => setOffers(e.target.checked)}
+                      />{' '}
+                      Allow lower offers
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={trades}
+                        disabled={busy}
+                        onChange={(e) => setTrades(e.target.checked)}
+                      />{' '}
+                      Also open to trades
+                    </label>
+                  </>
+                )}
+                <p>
+                  {mode === 'vault'
+                    ? 'Anyone can see this pair. No sales, trades or offers.'
+                    : 'Anyone can see this pair on Guild Market.'}
+                </p>
+                {error && <p role="alert">{error}</p>}
+                <button className="gv-primary" type="button" onClick={save} disabled={busy}>
+                  {busy ? 'Saving…' : 'Save changes'}
+                </button>
+              </>
+            )}
           </div>
-        </div>
+        </Sheet>
       )}
-
-      {blockedNote ? <div className="text-xs text-muted-foreground">{blockedNote}</div> : null}
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-    </div>
+    </>
   );
 }

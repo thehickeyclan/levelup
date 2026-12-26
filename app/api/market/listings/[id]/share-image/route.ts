@@ -1,3 +1,4 @@
+import { storyArt } from '@/lib/market/story-art';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { getTenantByDomain, resolveHostnameFromHeaders } from '@/config/tenants';
@@ -13,6 +14,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
+    const story = new URL(_req.url).searchParams.get('format') === 'story';
     const headersList = await headers();
     const host = resolveHostnameFromHeaders(headersList);
     const tenant = getTenantByDomain(host);
@@ -24,11 +26,12 @@ export async function GET(
     const admin = createAdminClient(tenant.slug);
     const { data: listing } = await admin
       .from('market_listings')
-      .select('id, status')
+      .select('id, status, brand, model, size, listing_type, price_cents, accepts_offers')
+      .eq('tenant_slug', tenant.slug)
       .eq('id', id)
       .maybeSingle();
 
-    if (!listing || !['active', 'sold', 'traded'].includes(String(listing.status))) {
+    if (!listing || (story && listing.status !== 'active') || !['active', 'sold', 'traded'].includes(String(listing.status))) {
       return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
     }
 
@@ -51,7 +54,13 @@ export async function GET(
       return NextResponse.json({ error: 'Listing image not found' }, { status: 404 });
     }
 
+    const source = new URL(imageUrl);
+    if (story && (source.protocol !== 'https:' ||
+      !['.supabase.co', '.public.blob.vercel-storage.com'].some(suffix => source.hostname.endsWith(suffix)))) {
+      return NextResponse.json({ error: 'Photo unavailable' }, { status: 404 });
+    }
     const imageRes = await fetch(imageUrl, {
+      ...(story ? { redirect: 'error', signal: AbortSignal.timeout(10000) } : {}),
       headers: {
         accept: 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
       },
@@ -67,6 +76,24 @@ export async function GET(
       return NextResponse.json({ error: 'Listing image unavailable' }, { status: 502 });
     }
 
+    if (story) {
+      const maxBytes = 16 * 1024 * 1024;
+      const reader = imageRes.body?.getReader();
+      if (!reader) return NextResponse.json({ error: 'Missing photo' }, { status: 502 });
+      let length = 0;
+      const chunks: Uint8Array[] = [];
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        length += value.length;
+        if (length > maxBytes) {
+          await reader.cancel();
+          return NextResponse.json({ error: 'Photo too large' }, { status: 413 });
+        }
+        chunks.push(value);
+      }
+      return await storyArt(listing, Buffer.concat(chunks));
+    }
     const bytes = await imageRes.arrayBuffer();
     return new NextResponse(bytes, {
       status: 200,

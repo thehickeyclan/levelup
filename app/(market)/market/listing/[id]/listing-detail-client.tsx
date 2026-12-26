@@ -904,13 +904,13 @@ export default function ListingDetailClient() {
               </div>
             ) : null}
 
-            {isSeller && canEdit ? (
+            {isSeller && canEdit && isActive ? (
               <div className="rounded-xl border border-border bg-card p-3">
                 <ListingTypeQuickActions
                   listingId={id}
-                  currentType={listingType}
-                  currentPriceCents={priceCents}
-                  compact
+                  name={[l.brand, l.model].filter(Boolean).join(' ')}
+                  pair={{listing_type: rawListingType, price_cents: priceCents,
+                    accepts_offers: l.accepts_offers as boolean | null, open_to_trade: Boolean(l.open_to_trade)}}
                   modeBlockedReason={
                     data.viewer?.can_change_mode === false
                       ? data.viewer.mode_blocked_reason
@@ -924,11 +924,7 @@ export default function ListingDetailClient() {
                             ...prev,
                             listing: {
                               ...prev.listing,
-                              listing_type: patch.listing_type,
-                              price_cents: patch.price_cents,
-                              ...(patch.shipping_cents != null
-                                ? { shipping_cents: patch.shipping_cents }
-                                : {}),
+                              ...patch,
                             },
                             viewer: {
                               ...prev.viewer,

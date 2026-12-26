@@ -8,14 +8,46 @@ export async function GET() {
   if (ctx.error) return ctx.error;
   const { supabase, user } = ctx;
   const userId = user!.id;
+  const tenantSlug = ctx.tenant.slug;
 
-  const [groups, followsResult, ordersResult, tradesResult] = await Promise.all([
-    fetchMyListings(supabase, userId),
-    supabase
-      .from('market_listing_follows')
-      .select('listing_id, created_at')
-      .eq('follower_id', userId)
-      .order('created_at', { ascending: false }),
+  async function loadFavorites() {
+    const watching = [];
+    const pageSize = 100;
+    for (let from = 0; ; from += pageSize) {
+      const follows = await supabase.from('market_listing_follows')
+        .select('listing_id, created_at')
+        .eq('follower_id', userId)
+        .order('created_at', { ascending: false }).order('id')
+        .range(from, from + pageSize - 1);
+      if (follows.error) throw follows.error;
+      const ids = follows.data.map(row => row.listing_id as string);
+      if (!ids.length) break;
+      const listings = await supabase.from('market_listings')
+        .select(`
+          id, title, brand, model, size, condition, wear_state, status, listing_type,
+          price_cents, open_to_trade, accepts_offers,
+          market_listing_images(public_url, clean_public_url, use_clean, display_order)
+        `)
+        .eq('tenant_slug', tenantSlug)
+        .in('status', ['active', 'sold', 'traded'])
+        .in('id', ids);
+      if (listings.error) throw listings.error;
+      const byId = new Map(listings.data.map(listing => [listing.id, listing]));
+      for (const id of ids) {
+        const listing = byId.get(id);
+        if (listing) watching.push({
+          ...listing,
+          primary_image_url: primaryListingImageUrl(listing.market_listing_images),
+        });
+      }
+      if (ids.length < pageSize) break;
+    }
+    return watching;
+  }
+
+  const [groups, watching, ordersResult, tradesResult] = await Promise.all([
+    fetchMyListings(supabase, userId, ctx.tenant.slug),
+    loadFavorites(),
     supabase
       .from('market_orders')
       .select(`
@@ -34,30 +66,6 @@ export async function GET() {
       .order('created_at', { ascending: false })
       .limit(50),
   ]);
-
-  const followedIds = (followsResult.data ?? [])
-    .map((follow) => follow.listing_id as string)
-    .filter(Boolean);
-  const { data: followedListings } = followedIds.length
-    ? await supabase
-        .from('market_listings')
-        .select(`
-          id, title, brand, model, size, condition, wear_state, status, listing_type,
-          price_cents, open_to_trade,
-          market_listing_images(public_url, clean_public_url, use_clean, display_order)
-        `)
-        .in('id', followedIds)
-    : { data: [] };
-  const followedById = new Map((followedListings ?? []).map((listing) => [listing.id as string, listing]));
-  const watching = followedIds
-    .map((listingId) => followedById.get(listingId))
-    .filter(Boolean)
-    .map((listing) => ({
-      ...listing,
-      primary_image_url: primaryListingImageUrl(
-        listing!.market_listing_images as Parameters<typeof primaryListingImageUrl>[0]
-      ),
-    }));
 
   const orders = (ordersResult.data ?? []).map((order) => {
     const listing = order.market_listings as {

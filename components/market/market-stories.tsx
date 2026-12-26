@@ -96,7 +96,8 @@ export function PostSheet({ close }: { close: () => void }) {
           [
             ['sell', 'Sell', 'Set a price and choose whether to take offers.', Tag],
             ['trade', 'Trade', 'Show your pair and say what you want in return.', ArrowRightLeft],
-            ['collection', 'Showcase', 'Share your collection. You can turn offers off.', Images],
+            ['offers', 'Accept offers', 'Get bids without setting a price.', Tag],
+            ['vault', 'Vault', 'Show your pair publicly with offers off.', Images],
           ] as const
         ).map(([id, name, copy, Icon]) => (
           <Link key={id} href={'/market/listing/new?type=' + id} onClick={close}>

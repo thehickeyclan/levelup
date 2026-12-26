@@ -19,7 +19,6 @@ export default function RootLayout() {
   const pathname = usePathname();
   const isMarketScreen =
     pathname.startsWith('/listing/') ||
-    pathname === '/my-market' ||
     pathname === '/add-shoe' ||
     pathname.startsWith('/manage-listing/') ||
     pathname.startsWith('/make-offer/') ||
@@ -141,7 +140,7 @@ export default function RootLayout() {
           <Stack.Screen name="coach-playbook" options={{ title: 'Coach Playbook' }} />
           <Stack.Screen name="coach-playbook-add" options={{ title: 'Share a coach tip' }} />
           <Stack.Screen name="listing/[id]" options={{ title: 'Listing' }} />
-          <Stack.Screen name="my-market" options={{ title: 'My Market' }} />
+          <Stack.Screen name="my-market" options={{ title: 'My Vault' }} />
           <Stack.Screen name="add-shoe" options={{ title: 'Add shoe' }} />
           <Stack.Screen name="shoe-scan" options={{ title: "What's it worth?" }} />
           <Stack.Screen name="manage-listing/[id]" options={{ title: 'Manage listing' }} />

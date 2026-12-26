@@ -1,3 +1,5 @@
+import { shoeName, dollars } from '@/apps/mobile/lib/market-stories';
+import { vaultLabel } from '@/apps/mobile/lib/vault';
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -11,7 +13,7 @@ export const dynamic = 'force-dynamic';
 
 type SharedListing = {
   id: string;
-  title: string | null;
+  accepts_offers: boolean | null;
   brand: string | null;
   model: string | null;
   size: number | null;
@@ -31,8 +33,10 @@ async function loadSharedListing(id: string): Promise<SharedListing | null> {
   const { data } = await admin
     .from('market_listings')
     .select(
-      'id, title, brand, model, size, listing_type, status, price_cents, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
+      'id, accepts_offers, brand, model, size, listing_type, status, price_cents, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
     )
+    .eq('tenant_slug', tenant.slug)
+    .in('status', ['active', 'sold', 'traded'])
     .eq('id', id)
     .maybeSingle();
   return (data as SharedListing) ?? null;
@@ -47,14 +51,6 @@ function coverUrl(listing: SharedListing): string | null {
   return (first.use_clean && first.clean_public_url) || first.public_url || first.clean_public_url;
 }
 
-function listingName(listing: SharedListing): string {
-  return (
-    listing.title?.trim() ||
-    [listing.brand, listing.model].filter(Boolean).join(' ').trim() ||
-    'Wrestling shoes'
-  );
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -63,10 +59,10 @@ export async function generateMetadata({
   const { id } = await params;
   const listing = await loadSharedListing(id);
   if (!listing) return { title: 'Guild Market' };
-  const name = listingName(listing);
+  const name = shoeName(listing);
   const price =
     listing.price_cents != null && listing.price_cents > 0
-      ? ` · $${Math.round(listing.price_cents / 100)}`
+      ? ` · ${dollars(listing.price_cents)}`
       : '';
   const image = coverUrl(listing);
   const description = `${name}${price} on Guild Market — wrestling shoes from the Guild community.`;
@@ -116,7 +112,7 @@ export default async function SharedListingPage({
   }
 
   const image = coverUrl(listing);
-  const name = listingName(listing);
+  const name = shoeName(listing);
 
   return (
     <main className="min-h-screen bg-background flex items-center justify-center p-6">
@@ -130,11 +126,7 @@ export default async function SharedListingPage({
         <h1 className="text-xl font-semibold">{name}</h1>
         <p className="text-sm text-muted-foreground">
           {listing.size ? `Size ${listing.size} · ` : ''}
-          {listing.price_cents != null && listing.price_cents > 0
-            ? `$${Math.round(listing.price_cents / 100)}`
-            : listing.listing_type === 'trade'
-              ? 'Open to trade'
-              : 'In a Guild collection'}
+          {listing.status === 'active' ? vaultLabel(listing) : listing.status}
         </p>
         <Link
           href={`/login?redirect=/market/listing/${listing.id}`}

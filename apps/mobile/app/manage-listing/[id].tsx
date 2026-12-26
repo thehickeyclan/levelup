@@ -1,3 +1,5 @@
+import { VaultChoices } from '@/components/vault-choices';
+import { vaultSettings, saleCents, type VaultMode } from '@/lib/vault';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -104,7 +106,7 @@ export default function ManageListingScreen() {
       setLoadedWearState(normalizedWearState(next.wear_state));
       setDescription(next.description ?? '');
       setPrice(next.price_cents != null ? String(next.price_cents / 100) : '');
-      setAcceptsOffers(next.accepts_offers !== false);
+      setAcceptsOffers(next.listing_type === 'vault' || next.accepts_offers !== false);
       setOpenToTrade(next.open_to_trade === true);
       setImages([...(next.market_listing_images ?? [])].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)));
     } catch (e) {
@@ -244,7 +246,7 @@ export default function ManageListingScreen() {
     const numericPrice = Number(price);
     if (!brand.trim() || !model.trim()) return setError('Enter the brand and model.');
     if (!Number.isFinite(numericSize) || numericSize <= 0) return setError('Enter a valid shoe size.');
-    if (listingType === 'sell' && (!Number.isFinite(numericPrice) || numericPrice <= 0)) return setError('Enter a valid sale price.');
+    if (listingType === 'sell' && !saleCents(price)) return setError('Enter a valid sale price.');
     setSaving(true);
     setError(null);
     try {
@@ -265,8 +267,8 @@ export default function ManageListingScreen() {
           description: description.trim() || null,
           listing_type: listingType,
           price_cents: listingType === 'sell' ? Math.round(numericPrice * 100) : null,
-          open_to_trade: listingType === 'trade' || openToTrade,
-          accepts_offers: listingType !== 'trade' ? acceptsOffers : true,
+          open_to_trade: listingType === 'sell' && openToTrade,
+          accepts_offers: listingType !== 'trade' && acceptsOffers,
           ...(nextStatus ? { status: nextStatus } : {}),
         }),
       });
@@ -284,7 +286,7 @@ export default function ManageListingScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.kicker}>MY MARKET</Text>
+      <Text style={styles.kicker}>MY VAULT</Text>
       <Text style={styles.heading}>Edit shoe</Text>
       <Text style={styles.title}>Update anything buyers see.</Text>
 
@@ -347,14 +349,14 @@ export default function ManageListingScreen() {
       />
 
       <Text style={styles.label}>LISTING MODE</Text>
-      <View style={styles.choices}>
-        {([['collection', 'Collection'], ['sell', 'For sale'], ['trade', 'Trade']] as [ListingType, string][]).map(([value, label]) => (
-          <Pressable key={value} style={[styles.choice, listingType === value && styles.choiceSelected]} onPress={() => setListingType(value)}>
-            <Text style={[styles.choiceText, listingType === value && styles.choiceTextSelected]}>{label}</Text>
-          </Pressable>
-        ))}
-      </View>
-
+          <VaultChoices mode={listingType === 'collection' ? (acceptsOffers ? 'offers' : 'vault') : listingType}
+            choose={(target: VaultMode) => {
+              const settings=vaultSettings(target, listingType==='sell' && acceptsOffers, openToTrade);
+              setListingType(settings.listing_type);
+              setAcceptsOffers(settings.accepts_offers);
+              setOpenToTrade(settings.open_to_trade);
+            }}/>
+          <Text style={styles.label}>Published pairs are public. Vault turns off all offers.</Text>
       {listingType === 'sell' ? (
         <>
           <Field label="Price" value={price} onChangeText={setPrice} placeholder="75" keyboardType="decimal-pad" prefix="$" />

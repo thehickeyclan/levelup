@@ -20,6 +20,7 @@ import { sellerCollectionFromLabel, resolveSellerDisplayName } from '@/lib/marke
 import { formatListingColorLabel } from '@/lib/market/color-family';
 import { formatColorwayAlsoKnownAs } from '@/lib/market/shoe-id/colorway-profiles';
 import { RarityBadge } from '@/components/market/rarity-badge';
+import { VaultShare } from '@/components/market/vault-share';
 import { ListingTypeQuickActions } from '@/components/market/listing-type-quick-actions';
 import { normalizeMarketRarity, rarityShortHint } from '@/lib/market/rarity';
 import { normalizeDisclosureTags, disclosureTagByCode } from '@/lib/market/disclosure-tags';
@@ -152,6 +153,7 @@ export default function ListingDetailClient() {
   const [conditionRead, setConditionRead] = useState<ListingConditionRead | null>(null);
   const [conditionAnalyzing, setConditionAnalyzing] = useState(false);
   const [colorwayAliases, setColorwayAliases] = useState<string[]>([]);
+  const [storyOpen, setStoryOpen] = useState(false);
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'shared'>('idle');
   const staleHistoryRepairRef = useRef<string | null>(null);
 
@@ -318,11 +320,11 @@ export default function ListingDetailClient() {
           className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
-          My Market
+          My Vault
         </Link>
         <p className="text-destructive">{loadError}</p>
         <Button asChild variant="outline">
-          <Link href="/market/my-listings">Back to My Market</Link>
+          <Link href="/market/my-listings">Back to My Vault</Link>
         </Button>
       </div>
     );
@@ -709,15 +711,20 @@ export default function ListingDetailClient() {
                   {displayTitle}
                 </h1>
                 <div className="flex flex-col items-end gap-1 shrink-0 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => void shareListing()}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 min-h-[40px] text-xs font-medium text-muted-foreground hover:border-accent/50 hover:text-accent transition-colors touch-manipulation"
-                    aria-label="Share this listing"
-                  >
-                    <Share2 className="h-4 w-4 shrink-0" />
-                    {shareStatus === 'copied' ? 'Copied' : shareStatus === 'shared' ? 'Shared' : 'Share'}
-                  </button>
+                  {isActive && (
+                    <button
+                      type="button"
+                      onClick={() => isSeller ? setStoryOpen(true) : void shareListing()}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 min-h-[44px] text-xs font-medium text-muted-foreground hover:border-accent/50 hover:text-accent transition-colors touch-manipulation"
+                      aria-label="Share this listing"
+                    >
+                      <Share2 className="h-4 w-4 shrink-0" />
+                      {shareStatus === 'copied' ? 'Copied' : shareStatus === 'shared' ? 'Shared' : 'Share'}
+                    </button>
+                  )}
+                  {storyOpen && isActive && isSeller && (
+                    <VaultShare key={id} id={id} close={() => setStoryOpen(false)} />
+                  )}
                   {!isSeller ? (
                     <button
                       type="button"

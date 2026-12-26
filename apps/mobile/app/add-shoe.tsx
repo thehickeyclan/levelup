@@ -574,7 +574,8 @@ export default function AddShoeScreen() {
         method: 'PATCH',
         body: JSON.stringify({ ...listingPayload('active'), status: 'active' }),
       });
-      Alert.alert('Shoe added', 'Your shoe is now in My Market.', [
+      Alert.alert('Pair published', 'Your pair is public. Tap Share to make a story.', [
+        { text: 'My Vault', onPress: () => router.replace('/my-market') },
         { text: 'View listing', onPress: () => router.replace(`/listing/${listingId}`) },
       ]);
     } catch (e) {
@@ -639,7 +640,7 @@ export default function AddShoeScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.kicker}>MY MARKET</Text>
+      <Text style={styles.kicker}>MY VAULT</Text>
       <Text style={styles.heading}>
         {step === 'photos' ? 'Add photos' : step === 'details' ? 'Confirm shoe' : 'Review & publish'}
       </Text>
@@ -914,7 +915,7 @@ export default function AddShoeScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {step === 'review' ? (
         <Pressable style={[styles.publish, saving && styles.disabled]} onPress={() => void publish()} disabled={saving}>
-          {saving ? <ActivityIndicator color={colors.black} /> : <Text style={styles.publishText}>Add to My Market</Text>}
+          {saving ? <ActivityIndicator color={colors.black} /> : <Text style={styles.publishText}>Publish pair</Text>}
         </Pressable>
       ) : (
         <Pressable

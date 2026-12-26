@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { VaultSharePanel } from '@/components/vault-share-panel';
+import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -10,7 +9,6 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -18,10 +16,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { File, Paths } from 'expo-file-system';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { apiFetch } from '@/lib/api';
-import { WEB_ORIGIN } from '@/lib/config';
 import { useMarketAttention } from '@/lib/use-market-attention';
 import { colors, typography } from '@/lib/theme';
 import { shoeName, sizeLabel, pairLabel, type StoryShoe } from '@/lib/market-stories';
@@ -30,8 +26,6 @@ import {
   vaultLabel,
   vaultPatch,
   verifyVaultSave,
-  pairPath,
-  storyPath,
   type VaultMode,
 } from '@/lib/vault';
 import { VaultChoices } from '@/components/vault-choices';
@@ -59,69 +53,6 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number][0];
 type Panel = { type: 'add' } | { type: 'share' | 'change'; pair: Pair };
-
-function SharePanel({ pair }: { pair: Pair }) {
-  const [file, setFile] = useState<File>();
-  const [failed, fail] = useState(false);
-  useEffect(() => {
-    let closed = false;
-    const target = new File(Paths.cache, 'guild-market-' + Date.now() + '.png');
-    const clear = () => {
-      if (target.exists) target.delete();
-    };
-    File.downloadFileAsync(WEB_ORIGIN + storyPath(pair.id), target)
-      .then((result) => {
-        if (closed) clear();
-        else setFile(result);
-      })
-      .catch(() => {
-        if (!closed) fail(true);
-      });
-    return () => {
-      closed = true;
-      clear();
-    };
-  }, [pair.id]);
-  async function share(image: boolean) {
-    try {
-      if (image && file && Platform.OS === 'ios') await Share.share({ url: file.uri });
-      else await Share.share({ message: WEB_ORIGIN + pairPath(pair.id) });
-    } catch {
-      Alert.alert('Could not share', 'Check your connection and try again.');
-    }
-  }
-  return (
-    <>
-      <Text style={s.title}>Share this pair</Text>
-      {failed ? (
-        <Text style={s.meta}>No story image available. You can still share the link.</Text>
-      ) : file ? (
-        <Image
-          style={s.preview}
-          resizeMode="contain"
-          source={{ uri: file.uri }}
-          onError={() => fail(true)}
-        />
-      ) : (
-        <ActivityIndicator color={gold} />
-      )}
-      <Text style={s.meta}>
-        Check for faces, addresses and phone numbers. Anyone with the link can see the public listing.
-      </Text>
-      {Platform.OS === 'ios' && file && !failed && (
-        <Pressable style={s.primary} onPress={() => share(true)}>
-          <Text style={s.dark}>Share or save story</Text>
-        </Pressable>
-      )}
-      <Pressable style={s.secondary} onPress={() => share(false)}>
-        <Text style={s.name}>Share listing link</Text>
-      </Pressable>
-      {Platform.OS === 'ios' && (
-        <Text style={s.meta}>Save the image for Instagram. Add the listing link with a story sticker.</Text>
-      )}
-    </>
-  );
-}
 
 function ChangePanel({ pair, done, close }: { pair: Pair; done: () => void; close: () => void }) {
   const router = useRouter();
@@ -380,7 +311,7 @@ export default function MyMarketScreen() {
                 <Ionicons name="close" size={24} color="white" />
               </Pressable>
             </View>
-            {panel?.type === 'share' && <SharePanel pair={panel.pair} />}
+            {panel?.type === 'share' && <VaultSharePanel id={panel.pair.id} />}
             {panel?.type === 'change' && (
               <ChangePanel
                 pair={panel.pair}
@@ -465,5 +396,4 @@ const s = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: colors.surfaceRaised,
   },
-  preview: { width: '100%', aspectRatio: 9 / 16, maxHeight: 400 },
 });

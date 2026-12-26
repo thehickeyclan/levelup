@@ -15,50 +15,10 @@ import type { MarketWearState } from '@/lib/market/wear-state';
 import { conditionForWearState, wearStateLabel } from '@/lib/market/wear-state';
 import { buildListingDescription } from '@/lib/market/listing-description';
 
-function aiErrorMessage(outcome: { reason: string; detail?: string }, parseFailed: boolean): string {
-  if (outcome.reason === 'missing_key') {
-    return 'ANTHROPIC_API_KEY is not set on this deployment. Add it in Vercel → redeploy.';
-  }
-  if (outcome.reason === 'api_error') {
-    return `Claude API error (${outcome.detail ?? 'unknown'}). Check billing and API key in Anthropic console.`;
-  }
-  if (parseFailed) {
-    return 'AI returned an unreadable response — try again.';
-  }
-  return 'AI analysis unavailable — try again.';
-}
-
 function promptForWearState(wearState: MarketWearState): string {
   if (wearState === 'bnib') return BNIB_CONDITION_PROMPT;
   if (wearState === 'new_no_box') return NEW_NO_BOX_CONDITION_PROMPT;
   return CONDITION_SYSTEM_PROMPT;
-}
-
-function fallbackConditionAnalysis(wearState: MarketWearState): ConditionAnalysis {
-  const declaredNew = wearState === 'bnib' || wearState === 'new_no_box';
-  const wrestleScore = declaredNew ? 9 : 6;
-  const cosmeticScore = declaredNew ? 9 : 6;
-  const summary = declaredNew
-    ? 'AI reviewed the photos but could not return structured details. Verify the shoes are unworn before publishing.'
-    : 'AI reviewed the photos but could not return structured details. Review the condition manually before publishing.';
-  const cosmeticSummary = declaredNew
-    ? 'Photos should clearly show unworn uppers, soles, and laces.'
-    : 'Use the photos and notes to confirm cosmetic wear before publishing.';
-
-  return {
-    wrestle_score: wrestleScore,
-    cosmetic_score: cosmeticScore,
-    grade: declaredNew ? 'new' : 'good',
-    summary,
-    cosmetic_summary: cosmeticSummary,
-    breakdown: {
-      sole: { score: wrestleScore, note: 'Review sole tread and grip from photos.' },
-      upper: { score: cosmeticScore, note: 'Review upper wear from photos.' },
-      midsole: { score: wrestleScore, note: 'Review structure and separation from photos.' },
-      laces: { score: cosmeticScore, note: 'Review laces and strap condition from photos.' },
-    },
-    listing_tip: 'AI could not read its own structured response. Confirm condition before publishing.',
-  };
 }
 
 export async function POST(req: NextRequest) {
@@ -139,23 +99,16 @@ export async function POST(req: NextRequest) {
       const parsed = JSON.parse(extractJsonFromClaude(claude.result.text));
       const base = ConditionAnalysisSchema.parse(parsed);
       analysis = { ...base, grade: conditionGradeForWearState(wearState, base) };
-    } catch (e) {
+    } catch {
       parseFailed = true;
-      console.error('condition parse error:', e, claude.result.text);
     }
   }
 
   if (!analysis) {
-    if (claude.ok && parseFailed) {
-      const fallback = fallbackConditionAnalysis(wearState);
-      analysis = { ...fallback, grade: conditionGradeForWearState(wearState, fallback) };
-    } else {
-      const errOutcome = claude.ok ? { reason: 'parse' } : claude;
-      return NextResponse.json(
-        { error: aiErrorMessage(errOutcome, parseFailed) },
-        { status: 503 }
-      );
-    }
+    return NextResponse.json(
+      { error: 'Could not grade this pair. Choose the condition yourself or add clearer photos.' },
+      { status: parseFailed ? 422 : 503 }
+    );
   }
 
   await admin.from('market_ai_analysis').upsert({
@@ -201,7 +154,6 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     analysis,
-    warning: parseFailed ? 'AI returned partial condition details. Review condition before publishing.' : undefined,
     wear_state: wearState,
     suggested_description: suggestedDescription,
     remaining: usage.remaining,

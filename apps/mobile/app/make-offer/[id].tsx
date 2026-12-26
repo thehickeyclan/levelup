@@ -23,6 +23,7 @@ type Listing = {
   model?: string | null;
   size?: number | null;
   price_cents?: number | null;
+  market_listing_images?:{public_url:string;display_order:number}[];
   primary_image_url?: string | null;
   listing_type?: string | null;
   open_to_trade?: boolean | null;
@@ -79,9 +80,9 @@ export default function MakeOfferScreen() {
         if (cancelled) return;
         const target = listingRes.listing;
         const mine = mineRes.listings ?? [];
-        setListing(target);
+        setListing({...target,primary_image_url:target.primary_image_url??target.market_listing_images?.slice().sort((a,b)=>a.display_order-b.display_order)[0]?.public_url});
         setOwnListings(mine);
-        setTradeListingId(mine[0]?.id ?? null);
+        setTradeListingId(null);
         if (!cashAllowed(target) && tradeAllowed(target)) setOfferType('trade');
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load offer screen');
@@ -99,15 +100,16 @@ export default function MakeOfferScreen() {
   const needsCash = offerType === 'cash' || offerType === 'cash_and_trade';
   const needsTrade = offerType === 'trade' || offerType === 'cash_and_trade';
   const amountCents = useMemo(() => {
-    const dollars = Number(amount.replace(/[^0-9.]/g, ''));
+    if(!/^\d+(?:\.\d{1,2})?$/.test(amount.trim()))return 0;
+    const dollars = Number(amount);
     if (!Number.isFinite(dollars) || dollars <= 0) return 0;
     return Math.round(dollars * 100);
   }, [amount]);
   const canSubmit =
     !submitting &&
     listing &&
-    (!needsCash || amountCents >= 100) &&
-    (!needsTrade || Boolean(tradeListingId));
+    (!needsCash || (canCash && amountCents >= 100)) &&
+    (!needsTrade || (canTrade && Boolean(tradeListingId)));
 
   async function submitOffer() {
     if (!listing || !canSubmit) return;
@@ -150,13 +152,20 @@ export default function MakeOfferScreen() {
     );
   }
 
+  const swapPair=ownListings.find(row=>row.id===tradeListingId);
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.kicker}>MARKET OFFER</Text>
       <Text style={styles.heading}>Make an offer</Text>
-      <Text style={styles.sub}>Send cash, a trade, or trade + cash. The seller gets an alert.</Text>
+      <Text style={styles.sub}>Check your offer before sending. Ask a parent before making a deal.</Text>
 
-      <View style={styles.listingCard}>
+      {needsTrade && swapPair ? <View style={{flexDirection:'row',gap:12}}>
+      {[swapPair,listing].map((item,index)=><View key={item.id} style={{flex:1}}>
+        <Text style={styles.label}>{index?'You get':'You give'}</Text>
+        {item.primary_image_url && <Image source={{uri:item.primary_image_url}} style={{width:'100%',aspectRatio:1}} resizeMode="contain"/>}
+        <Text style={styles.tradeTitle}>{titleFor(item)}</Text>
+        <Text style={styles.tradeMeta}>Size {item.size}</Text>
+      </View>)}</View> : (      <View style={styles.listingCard}>
         {listing.primary_image_url ? (
           <Image source={{ uri: listing.primary_image_url }} style={styles.listingImage} resizeMode="contain" />
         ) : (
@@ -172,6 +181,7 @@ export default function MakeOfferScreen() {
         </View>
       </View>
 
+)}
       <Text style={styles.section}>Offer type</Text>
       <View style={styles.typeGrid}>
         {canCash ? (
@@ -201,7 +211,7 @@ export default function MakeOfferScreen() {
 
       {needsTrade ? (
         <View style={styles.fieldBlock}>
-          <Text style={styles.label}>Your pair to trade</Text>
+          <Text style={styles.label}>Choose a pair from My Vault</Text>
           {ownListings.length > 0 ? (
             <View style={styles.tradeList}>
               {ownListings.map((item) => (

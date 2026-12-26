@@ -26,7 +26,7 @@ export async function GET(
     const admin = createAdminClient(tenant.slug);
     const { data: listing } = await admin
       .from('market_listings')
-      .select('id, status, brand, model, size, listing_type, price_cents, accepts_offers')
+      .select('id, status, brand, model, size, condition, wear_state, listing_type, price_cents, accepts_offers')
       .eq('tenant_slug', tenant.slug)
       .eq('id', id)
       .maybeSingle();

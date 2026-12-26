@@ -1,3 +1,4 @@
+import {safeShoeDraft} from '@/lib/shoe-copy';
 import { VaultChoices } from '@/components/vault-choices';
 import { vaultSettings, saleCents, type VaultMode } from '@/lib/vault';
 import { photoTip } from '@/lib/market-stories';
@@ -86,6 +87,7 @@ type AgentResponse = {
 };
 type ShoeIdResponse = {
   result?: {
+    size_us_men?:number|null; confidence?:number;
     brand?: string | null;
     model?: string | null;
     colorway?: string | null;
@@ -114,6 +116,7 @@ export default function AddShoeScreen() {
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
   const [colorway, setColorway] = useState('');
+  const [tagSize,setTagSize]=useState<number|null>(null);
   const [size, setSize] = useState('');
   const [condition, setCondition] = useState('good');
   // Who graded the pair: the AI photo read, or the seller overriding it.
@@ -193,6 +196,7 @@ export default function AddShoeScreen() {
     const nextAssets = assets.slice(0, slotsRemaining);
     const nextCount = Math.min(6, currentCount + nextAssets.length);
     if (draftListingId) {
+      setTagSize(null);setConditionSource(null);
       setAiMessage('Photos changed. Run AI refresh again if you want updated guidance before publishing.');
     }
     setPhotos((current) => {
@@ -292,7 +296,7 @@ export default function AddShoeScreen() {
       model: model.trim(),
       colorway: colorway.trim() || null,
       size: Number.isFinite(numericSize) && numericSize > 0 ? numericSize : 10,
-      condition,
+      condition:wearState==='used'?condition:wearState?'new':condition,
       wear_state: wearState ?? 'used',
       listing_type: listingType,
       price_cents:
@@ -426,7 +430,9 @@ export default function AddShoeScreen() {
       const guessBrand = idResult.result?.brand?.trim() || '';
       const guessModel = idResult.result?.model?.trim() || '';
       const guessColorway = idResult.result?.colorway?.trim() || '';
-      if (guessBrand || guessModel) {
+      const tag=idResult.result?.size_us_men;
+      setTagSize(tag && tag>=4 && tag<=16 && Number.isInteger(tag*2)?tag:null);
+      if ((idResult.result?.confidence??0)>=0.55 && (guessBrand || guessModel)) {
         if (guessBrand && !brand.trim()) setBrand(guessBrand);
         if (guessModel && !model.trim()) setModel(guessModel);
         if (guessColorway && !colorway.trim()) setColorway(guessColorway);
@@ -482,12 +488,12 @@ export default function AddShoeScreen() {
 
       const descriptionBeforeAi = description.trim();
       const grade = draft.condition?.analysis?.grade;
-      if (wear === 'used' && grade) {
+      if (wear === 'used' && grade && ['good','like_new','fair'].includes(grade) && conditionSource!=='seller') {
         setCondition(grade);
         setConditionSource('ai');
       }
-      if (!descriptionBeforeAi && draft.condition?.suggested_description) {
-        setDescription(draft.condition.suggested_description);
+      if (!descriptionTouched && !descriptionBeforeAi && !draft.description?.draft?.description && draft.condition?.suggested_description) {
+        setDescription(safeShoeDraft(draft.condition.suggested_description));
       }
 
       let priceNote = ' Value estimate unavailable right now.';
@@ -504,9 +510,9 @@ export default function AddShoeScreen() {
       }
       if (
         draft.description?.draft?.description &&
-        (!descriptionTouched || isGenericDescription(descriptionBeforeAi))
+        !descriptionTouched && safeShoeDraft(draft.description.draft.description)
       ) {
-        setDescription(draft.description.draft.description);
+        setDescription(safeShoeDraft(draft.description.draft.description));
         setDescriptionTouched(false);
       }
 
@@ -530,8 +536,8 @@ export default function AddShoeScreen() {
 
       setColorwayCheck(draft.colorway_check ?? null);
       setAiMessage(
-        `${draft.catalog?.found ? 'Catalog matched.' : 'No exact catalog match yet.'} AI drafted condition, value, and the buyer description from your photos and details.${priceNote}${disclosureNote}${
-          draft.condition?.warning ? ' Review condition before publishing.' : ''
+        `${draft.catalog?.found ? 'Catalog matched.' : 'No exact catalog match yet.'} Check your details before posting.${listingType==='sell'?priceNote:''}${disclosureNote}${
+          draft.condition?.warning || draft.condition?.error ? ' Review condition before publishing.' : ''
         }`
       );
       return true;
@@ -546,6 +552,8 @@ export default function AddShoeScreen() {
 
   async function publish() {
     if (saving) return;
+    if(!wearState){setError('Choose new or used.');return}
+    if(wearState==='used'&&!conditionSource){setError('Choose a condition before posting.');return}
     if (!brand.trim() || !model.trim() || !size.trim()) {
       setError('Enter the brand, model, and size.');
       return;
@@ -555,8 +563,7 @@ export default function AddShoeScreen() {
       return;
     }
     const numericSize = Number(size);
-    const numericPrice = Number(price);
-    if (!Number.isFinite(numericSize) || numericSize <= 0) {
+    if (!Number.isFinite(numericSize) || numericSize <= 0 || numericSize>20 || !Number.isInteger(numericSize*2)) {
       setError('Enter a valid shoe size.');
       return;
     }
@@ -575,6 +582,7 @@ export default function AddShoeScreen() {
         body: JSON.stringify({ ...listingPayload('active'), status: 'active' }),
       });
       Alert.alert('Pair published', 'Your pair is public. Tap Share to make a story.', [
+        {text:'Share to Stories',onPress:()=>router.replace(`/listing/${listingId}?published=1`)},
         { text: 'My Vault', onPress: () => router.replace('/my-market') },
         { text: 'View listing', onPress: () => router.replace(`/listing/${listingId}`) },
       ]);
@@ -609,6 +617,11 @@ export default function AddShoeScreen() {
   }
 
   function chooseWearState(value: WearState) {
+    if (wearState!==value) {
+      setConditionSource(null);
+      setCondition(value==='used'?'good':'new');
+      if(!descriptionTouched)setDescription('');
+    }
     setWearState(value);
     setError(null);
   }
@@ -619,13 +632,13 @@ export default function AddShoeScreen() {
     { key: 'review', label: 'Publish' },
   ];
   const stepIndex = steps.findIndex((item) => item.key === step);
-  const highestStepIndex = !photos.length ? 0 : brand.trim() && model.trim() && size.trim() && wearState ? 2 : 1;
+  const highestStepIndex = stepIndex;
   const stepCopy =
     step === 'photos'
       ? 'Start with clear photos. Camera works best.'
       : step === 'details'
-        ? 'Confirm the shoe and its condition — AI drafts the rest.'
-        : 'Review the AI draft, set your price, and publish.';
+        ? 'Check the model, size and condition.'
+        : 'Choose Sell, Trade, Accept offers or Vault.';
   const nextLabel =
     step === 'photos'
       ? 'Identify shoe'
@@ -725,7 +738,8 @@ export default function AddShoeScreen() {
           <Field label="BRAND" value={brand} onChangeText={setBrand} placeholder="Adidas, Nike, Rudis…" />
           <Field label="MODEL" value={model} onChangeText={setModel} placeholder="Combat Speed 4" />
           <Field label="COLORWAY (OPTIONAL)" value={colorway} onChangeText={setColorway} placeholder="Black / gold, white / royal…" />
-          <Field label="SIZE" value={size} onChangeText={setSize} placeholder="10.5" keyboardType="decimal-pad" />
+          {tagSize && <Pressable style={{paddingVertical:12}} onPress={()=>setSize(String(tagSize))}><Text style={{color:'#dfbb78'}}>Use size from tag · US {tagSize}M</Text></Pressable>}
+          <Field label="SIZE"  value={size} onChangeText={setSize} placeholder="10.5" keyboardType="decimal-pad" />
 
           <Text style={styles.label}>CONDITION</Text>
           <View style={styles.choices}>
@@ -741,7 +755,7 @@ export default function AddShoeScreen() {
           </View>
           {wearState === 'used' ? (
             <Text style={styles.toggleMeta}>
-              AI grades used pairs from your photos on the next step — you can override the grade there.
+              Check the photo grade before posting. Buyers can see the grade and summary.
             </Text>
           ) : null}
           <TextInput
@@ -796,7 +810,7 @@ export default function AddShoeScreen() {
               {colorway.trim() ? ` · ${colorway.trim()}` : ''}
             </Text>
             <Text style={styles.aiCopy}>
-              Size {size || '—'} · {wearState === 'bnib' ? 'New in box' : wearState === 'new_no_box' ? 'New' : `Used · ${condition}`} · {photos.length} photo{photos.length === 1 ? '' : 's'}
+              Size {size || '—'} · {wearState === 'bnib' ? 'New in box' : wearState === 'new_no_box' ? 'New' : 'Used'} · {photos.length} photo{photos.length === 1 ? '' : 's'}
             </Text>
             {disclosureTags.length ? (
               <View style={styles.disclosureBadgeRow}>
@@ -837,13 +851,13 @@ export default function AddShoeScreen() {
                 {([['like_new', 'Like new'], ['good', 'Good'], ['fair', 'Fair']] as [string, string][]).map(([value, label]) => (
                   <Pressable
                     key={value}
-                    style={[styles.choice, condition === value && styles.choiceSelected]}
+                    style={[styles.choice, conditionSource && condition === value && styles.choiceSelected]}
                     onPress={() => {
                       setCondition(value);
                       setConditionSource('seller');
                     }}
                   >
-                    <Text style={[styles.choiceText, condition === value && styles.choiceTextSelected]}>{label}</Text>
+                    <Text style={[styles.choiceText, conditionSource && condition === value && styles.choiceTextSelected]}>{label}</Text>
                   </Pressable>
                 ))}
               </View>

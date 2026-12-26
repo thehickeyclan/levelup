@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
     size?: number;
     condition?: string;
     listing_type?: string;
+    defer_price?: boolean;
     description?: string;
     seller_note?: string;
     disclosure_tags?: string[];
@@ -104,7 +105,7 @@ export async function POST(req: NextRequest) {
 
   // Stage 2: price and description in parallel — both want the grade from stage 1.
   const [price, agent] = await Promise.all([
-    stage<{ price?: { suggested_mid_cents?: number; suggested_low_cents?: number; suggested_high_cents?: number; confidence?: string; confidence_note?: string } }>(
+    body.defer_price || body.listing_type !== "sell" ? Promise.resolve({}) : stage<{ price?: { suggested_mid_cents?: number; suggested_low_cents?: number; suggested_high_cents?: number; confidence?: string; confidence_note?: string } }>(
       req,
       '/api/market/ai/price',
       {
@@ -131,10 +132,7 @@ export async function POST(req: NextRequest) {
           {
             role: 'user',
             content: [
-              'Write one buyer-facing wrestling shoe listing paragraph, 60–100 words.',
-              'A photo of the actual pair is attached — describe the colorway and visible character from the photo, and never contradict it.',
-              'Do not write filler like "see photos". Include model context, on-mat use, fit/lockdown, traction/sole, and colorway look.',
-              'If exact history is uncertain, stay factual and restrained instead of inventing collector claims.',
+              'Write one or two short sentences about this pair, up to 35 words. Name only visible details, color and visible wear. Never invent a production year, condition, use history, rarity, fit, performance or damage. Do not include contact information.',
               `Brand: ${brand}`,
               `Model: ${model}`,
               colorway ? `Colorway (seller-entered): ${colorway}` : 'Colorway: read it from the photo.',

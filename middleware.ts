@@ -47,7 +47,9 @@ export async function middleware(req: NextRequest) {
       login.pathname = '/login';
       const mode = req.nextUrl.searchParams.get('type');
       const target = req.nextUrl.pathname === '/market/listing/new' && mode && ['trade','sell','collection','vault','offers'].includes(mode)
-        ? req.nextUrl.pathname + '?type=' + mode : req.nextUrl.pathname;
+        ? req.nextUrl.pathname + '?type=' + mode
+        : /^\/market\/listing\/[a-zA-Z0-9-]+\/offer$/.test(req.nextUrl.pathname) && req.nextUrl.searchParams.get('trade')==='1'
+          ? req.nextUrl.pathname + '?trade=1' : req.nextUrl.pathname;
       login.search = `?redirect=${encodeURIComponent(target)}`;
       return NextResponse.redirect(login);
     }

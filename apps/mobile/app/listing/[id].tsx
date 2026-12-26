@@ -97,16 +97,19 @@ const RARITY_COPY: Record<string, { label: string; hint: string }> = {
 };
 
 export default function ListingDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id,published } = useLocalSearchParams<{ id: string;published?:string }>();
   const router = useRouter();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
+  type Stock = {size_us:number;quantity:number};
+  const [stock,setStock]=useState<Stock[]>([]);
+  const [sizeUs,setSizeUs]=useState<number|null>(null);
   const [listing, setListing] = useState<Listing | null>(null);
   const [seller, setSeller] = useState<Seller | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
   const [savingFollow, setSavingFollow] = useState(false);
-  const [storyOpen, setStoryOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(published==='1');
   const [isOwner, setIsOwner] = useState(false);
   const [question, setQuestion] = useState('');
   const [sendingQuestion, setSendingQuestion] = useState(false);
@@ -121,7 +124,7 @@ export default function ListingDetailScreen() {
     void (async () => {
       try {
         const res = await apiFetch<{
-          listing: Listing;
+          listing: Listing;sizes?:Stock[];
           seller?: Seller;
           following?: boolean;
           viewer?: { isSeller?: boolean };
@@ -131,6 +134,8 @@ export default function ListingDetailScreen() {
           reprice_hint?: { ratio: number; message: string } | null;
         }>(`/api/market/listings/${id}`);
         if (!cancelled) {
+          setStock(res.sizes??[]);
+          setSizeUs(null);
           setListing(res.listing);
           setValueReference(res.value_reference ?? null);
           setValueEvidence(res.value_evidence ?? null);
@@ -205,7 +210,7 @@ export default function ListingDetailScreen() {
   const canBuy = active && listingType === 'sell' && (listing.price_cents ?? 0) > 0;
   const canMakeOffer = active && !isOwner && (canTrade(pair) || takesOffers(pair));
   const offerLabel = canTrade(pair)
-    ? takesOffers(pair) ? 'Offer or trade' : 'Offer a trade'
+    ? takesOffers(pair) ? 'Offer or trade' : 'Propose trade'
     : 'Make an offer';
 
   async function toggleFollow() {
@@ -224,7 +229,7 @@ export default function ListingDetailScreen() {
   }
 
   async function askSeller() {
-    if (!session) return promptSignIn(router, 'message the seller');
+    if (!session) return promptSignIn(router, 'post a public question');
     const text = question.trim();
     if (!text || sendingQuestion) return;
     setSendingQuestion(true);
@@ -238,10 +243,10 @@ export default function ListingDetailScreen() {
       if (result.thread_id) {
         router.push(`/thread/${result.thread_id}`);
       } else {
-        Alert.alert('Message sent', 'Your question was sent to the seller.');
+        Alert.alert('Question posted', 'Your question is public.');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not message seller');
+      setError(e instanceof Error ? e.message : 'Could not post your question');
     } finally {
       setSendingQuestion(false);
     }
@@ -249,13 +254,13 @@ export default function ListingDetailScreen() {
 
   async function buyNow() {
     if (!session) return promptSignIn(router, 'buy this pair');
-    if (checkingOut) return;
+    if (checkingOut || (stock.length&&!sizeUs)) return;
     setCheckingOut(true);
     setError(null);
     try {
       const result = await apiFetch<{ checkoutUrl?: string; orderRef?: string }>('/api/market/checkout', {
         method: 'POST',
-        body: JSON.stringify({ listingId: id }),
+        body: JSON.stringify({ listingId: id,sizeUs:sizeUs??undefined }),
       });
       if (!result.checkoutUrl) throw new Error('Could not start secure checkout');
       await WebBrowser.openBrowserAsync(result.checkoutUrl);
@@ -336,9 +341,6 @@ export default function ListingDetailScreen() {
 
       <Text style={styles.brand}>{listing.brand?.toUpperCase() || 'GUILD MARKET'}</Text>
       <Text style={styles.title}>{listing.model || listing.title}</Text>
-      {listing.model && listing.title !== listing.model ? (
-        <Text style={styles.subtitle}>{listing.title}</Text>
-      ) : null}
       {listing.disclosure_tags?.length ? (
         <View style={styles.disclosureBadgeRow}>
           {listing.disclosure_tags.map((code) => (
@@ -351,13 +353,111 @@ export default function ListingDetailScreen() {
       <View style={styles.priceRow}>
         <Text style={styles.price}>
           {!active ? 'Unavailable' : canBuy ? dollars(listing.price_cents!)
-            : listingType === 'trade' ? 'Trade only' : isCollection ? 'Collection' : 'Make offer'}
+            : listingType === 'trade' ? 'Trade only' : isCollection && !takesOffers(pair) ? 'Collection only' : 'Open to offers'}
         </Text>
         {canBuy && listing.shipping_cents ? (
           <Text style={styles.shipping}>+ {dollars(listing.shipping_cents)} shipping</Text>
         ) : null}
       </View>
 
+      <View style={styles.badges}>
+        {!stock.length && listing.size ? <DetailBadge text={`Size ${listing.size}`} /> : null}
+        {listing.wear_state ? (
+          <DetailBadge
+            text={
+              listing.wear_state === 'bnib'
+                ? 'New in box'
+                : listing.wear_state === 'new_no_box'
+                  ? 'New'
+                  : listing.condition?.replace('_',' ') || 'Used'
+            }
+          />
+        ) : listing.condition ? <DetailBadge text={listing.condition} /> : null}
+        {listing.colorway ? <DetailBadge text={listing.colorway} /> : null}
+        {listing.rarity ? (
+          <DetailBadge text={RARITY_COPY[listing.rarity]?.label ?? listing.rarity} accent />
+        ) : null}
+        {listing.open_to_trade ? <DetailBadge text="Open to trade" accent /> : null}
+      </View>
+
+      {isOwner ? (
+        <View style={styles.actionGrid}>
+          <Pressable style={[styles.actionButton, styles.actionButtonPrimary]} onPress={() => router.push(`/manage-listing/${id}`)}>
+            <Text style={styles.buttonText}>Manage listing</Text>
+          </Pressable>
+          {listing.status === 'active' && (
+            <>
+              <Pressable style={[styles.actionButton, styles.actionButtonSecondary]} onPress={() => setStoryOpen(true)}>
+                <Text style={styles.actionButtonSecondaryText}>Share</Text>
+              </Pressable>
+              {storyOpen && (
+                <StoryModal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setStoryOpen(false)}>
+                  <ScrollView style={{ backgroundColor: '#0a0a0a' }} contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 52 }}>
+                    <Pressable style={{ alignSelf: 'flex-end', padding: 14 }} onPress={() => setStoryOpen(false)}>
+                      <Text style={{ color: '#dfbb78', fontWeight: '700' }}>Close</Text>
+                    </Pressable>
+                    <VaultSharePanel key={listing.id} id={listing.id} />
+                  </ScrollView>
+                </StoryModal>
+              )}
+            </>
+          )}
+        </View>
+      ) : (
+        <>
+          <View style={styles.actionPanel}>
+            <Text style={styles.shipping}>{safetyTip}</Text>
+            {canBuy && stock.length>0 && <View>
+             <Text style={styles.shipping}>{stock.some(row=>row.quantity>0)?'Choose size (US men)':'Sold out'}</Text>
+             <View style={styles.badges}>{stock.filter(row=>row.quantity>0).map(row=><Pressable key={row.size_us} onPress={()=>setSizeUs(row.size_us)} accessibilityState={{selected:sizeUs===row.size_us}} style={{padding:14,backgroundColor:sizeUs===row.size_us?'#dfbb78':'#242424',borderRadius:10}}><Text style={{color:sizeUs===row.size_us?'black':'white'}}>{row.size_us}</Text></Pressable>)}</View>
+            </View>}
+            <View style={styles.actionGridCompact}>
+              {canBuy ? (
+                <Pressable
+                  style={[styles.actionButton, styles.actionButtonPrimary]}
+                  onPress={() => void buyNow()}
+                  disabled={checkingOut || (stock.length>0&&!sizeUs)}
+                >
+                  {checkingOut ? (
+                    <ActivityIndicator color={colors.black} />
+                  ) : (
+                    <Text style={styles.buttonText}>{stock.length&&!sizeUs?'Choose size':'Buy now'}</Text>
+                  )}
+                </Pressable>
+              ) : null}
+              {canMakeOffer ? (
+                <Pressable
+                  style={[
+                    styles.actionButton,
+                    canBuy ? styles.actionButtonSecondary : styles.actionButtonPrimary,
+                  ]}
+                  onPress={() => (session ? router.push(`/make-offer/${id}`) : promptSignIn(router, 'make an offer'))}
+                >
+                  <Text
+                    style={[
+                      styles.buttonText,
+                      canBuy && styles.actionButtonSecondaryText,
+                    ]}
+                  >
+                    {offerLabel}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {isCollection && !canMakeOffer ? (
+              <Text style={styles.actionHint}>Vault only. This pair is on display and closed to offers.</Text>
+            ) : null}
+            <View style={styles.utilityGrid}>
+              <Pressable style={styles.utilityButton} onPress={() => reportContent('listing', listing?.id ?? '')}>
+                <Text style={styles.utilityButtonText}>Report</Text>
+              </Pressable>
+              {listing.status==='active' && <Pressable style={styles.utilityButton} onPress={() => void shareListing()}>
+                <Text style={styles.utilityButtonText}>Share</Text>
+              </Pressable>}
+            </View>
+          </View>
+        </>
+      )}
       {isOwner && repriceHint ? (
         <View style={styles.repriceCard}>
           <Text style={styles.repriceKicker}>PRICED ABOVE THE REFERENCE</Text>
@@ -400,26 +500,6 @@ export default function ListingDetailScreen() {
           <Text style={styles.referenceMeta}>{valueEvidence.source_label}</Text>
         </View>
       ) : null}
-
-      <View style={styles.badges}>
-        {listing.size ? <DetailBadge text={`Size ${listing.size}`} /> : null}
-        {listing.wear_state ? (
-          <DetailBadge
-            text={
-              listing.wear_state === 'bnib'
-                ? 'New in box'
-                : listing.wear_state === 'new_no_box'
-                  ? 'New'
-                  : listing.condition || 'Used'
-            }
-          />
-        ) : listing.condition ? <DetailBadge text={listing.condition} /> : null}
-        {listing.colorway ? <DetailBadge text={listing.colorway} /> : null}
-        {listing.rarity ? (
-          <DetailBadge text={RARITY_COPY[listing.rarity]?.label ?? listing.rarity} accent />
-        ) : null}
-        {listing.open_to_trade ? <DetailBadge text="Open to trade" accent /> : null}
-      </View>
 
       {seller ? (
         <Pressable
@@ -469,82 +549,11 @@ export default function ListingDetailScreen() {
           ) : null}
         </View>
       ) : null}
-      {isOwner ? (
-        <View style={styles.actionGrid}>
-          <Pressable style={[styles.actionButton, styles.actionButtonPrimary]} onPress={() => router.push(`/manage-listing/${id}`)}>
-            <Text style={styles.buttonText}>Manage listing</Text>
-          </Pressable>
-          {listing.status === 'active' && (
-            <>
-              <Pressable style={[styles.actionButton, styles.actionButtonSecondary]} onPress={() => setStoryOpen(true)}>
-                <Text style={styles.actionButtonSecondaryText}>Share</Text>
-              </Pressable>
-              {storyOpen && (
-                <StoryModal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setStoryOpen(false)}>
-                  <ScrollView style={{ backgroundColor: '#0a0a0a' }} contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 52 }}>
-                    <Pressable style={{ alignSelf: 'flex-end', padding: 14 }} onPress={() => setStoryOpen(false)}>
-                      <Text style={{ color: '#dfbb78', fontWeight: '700' }}>Close</Text>
-                    </Pressable>
-                    <VaultSharePanel key={listing.id} id={listing.id} />
-                  </ScrollView>
-                </StoryModal>
-              )}
-            </>
-          )}
-        </View>
-      ) : (
-        <>
-          <View style={styles.actionPanel}>
-            <Text style={styles.shipping}>{safetyTip}</Text>
-            <View style={styles.actionGridCompact}>
-              {canBuy ? (
-                <Pressable
-                  style={[styles.actionButton, styles.actionButtonPrimary]}
-                  onPress={() => void buyNow()}
-                  disabled={checkingOut}
-                >
-                  {checkingOut ? (
-                    <ActivityIndicator color={colors.black} />
-                  ) : (
-                    <Text style={styles.buttonText}>Buy now</Text>
-                  )}
-                </Pressable>
-              ) : null}
-              {canMakeOffer ? (
-                <Pressable
-                  style={[
-                    styles.actionButton,
-                    canBuy ? styles.actionButtonSecondary : styles.actionButtonPrimary,
-                  ]}
-                  onPress={() => (session ? router.push(`/make-offer/${id}`) : promptSignIn(router, 'make an offer'))}
-                >
-                  <Text
-                    style={[
-                      styles.buttonText,
-                      canBuy && styles.actionButtonSecondaryText,
-                    ]}
-                  >
-                    {offerLabel}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-            {isCollection && !canMakeOffer ? (
-              <Text style={styles.actionHint}>Vault only. This pair is on display and closed to offers.</Text>
-            ) : null}
-            <View style={styles.utilityGrid}>
-              <Pressable style={styles.utilityButton} onPress={() => reportContent('listing', listing?.id ?? '')}>
-                <Text style={styles.utilityButtonText}>Report</Text>
-              </Pressable>
-              <Pressable style={styles.utilityButton} onPress={() => void shareListing()}>
-                <Text style={styles.utilityButtonText}>Share</Text>
-              </Pressable>
-            </View>
-          </View>
+      {isOwner ? null : (<>
           <View style={styles.askCard}>
             <Text style={styles.sectionLabel}>ASK THE SELLER</Text>
             <Text style={styles.askHelp}>
-              Ask about fit, condition, shipping, trades, or the asking price.
+              Questions are public. Leave out contact details.
             </Text>
             <TextInput
               value={question}
@@ -562,7 +571,7 @@ export default function ListingDetailScreen() {
               {sendingQuestion ? (
                 <ActivityIndicator color={colors.black} />
               ) : (
-                <Text style={styles.buttonText}>Send seller message</Text>
+                <Text style={styles.buttonText}>Post public question</Text>
               )}
             </Pressable>
           </View>

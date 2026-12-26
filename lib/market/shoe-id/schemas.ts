@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const ShoeIdResultSchema = z.object({
   brand: z.string(),
   model: z.string(),
+  size_us_men: z.number().positive().nullish().catch(null),
   model_aliases: z.array(z.string()).default([]),
   era: z.string(),
   colorway: z.string(),

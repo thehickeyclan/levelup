@@ -143,10 +143,11 @@ export function ListingQaSection({
               className="min-h-[44px] rounded-full border-accent text-accent hover:bg-accent/10 hover:text-accent"
               onClick={() => setShowAskForm(true)}
             >
-              Ask a question
+              Ask a public question
             </Button>
           ) : (
             <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">Questions are public. Leave out contact details.</p>
               <Textarea
                 value={question}
                 onChange={(e) => setQuestion(e.target.value.slice(0, 500))}
@@ -162,7 +163,7 @@ export function ListingQaSection({
                   disabled={!question.trim() || asking}
                   onClick={() => void ask()}
                 >
-                  {asking ? 'Sending…' : 'Send question'}
+                  {asking ? 'Sending…' : 'Post public question'}
                 </Button>
                 <Button
                   type="button"
@@ -187,7 +188,7 @@ export function ListingQaSection({
           <Link href={`/login?redirect=/market/listing/${listingId}`} className="text-accent hover:underline">
             Sign in
           </Link>{' '}
-          to ask a question.
+          to post a public question.
         </p>
       ) : null}
 

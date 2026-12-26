@@ -25,12 +25,21 @@ type AiAnalysisRow = {
 
 export function extractListingConditionRead(
   listing: Record<string, unknown>,
-  wearState: MarketWearState
+  wearState: MarketWearState,
 ): ListingConditionRead | null {
   if (wearState !== 'used') return null;
 
   const raw = listing.market_ai_analysis as AiAnalysisRow | AiAnalysisRow[] | null | undefined;
   const row = Array.isArray(raw) ? raw[0] : raw;
+  // Older failed analyses persisted synthetic grades. Never present them as observations.
+  if (
+    row?.condition_summary?.startsWith(
+      'AI reviewed the photos but could not return structured details.',
+    ) ||
+    (row?.condition_summary === 'Condition reviewed from the listing photos.' &&
+      !Object.keys(row.condition_breakdown ?? {}).length)
+  )
+    return null;
   if (!row?.analyzed_at || row.condition_score == null || !row.condition_grade_suggested) {
     return null;
   }
@@ -51,7 +60,7 @@ export function gradeDisplay(grade: string): string {
 /** Buyers see score, grade, and summary only — not breakdown or seller coaching. */
 export function publicListingConditionRead(
   read: ListingConditionRead | null,
-  isSeller: boolean
+  isSeller: boolean,
 ): ListingConditionRead | null {
   if (!read) return null;
   if (isSeller) return read;

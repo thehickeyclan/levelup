@@ -1,4 +1,5 @@
 export const SHOE_ID_SYSTEM_PROMPT = (catalogContext: string) => `
+Return size_us_men only if a visible size tag clearly specifies US men's size. Otherwise return null. Never infer or convert a size.
 You are an expert wrestling shoe identifier with encyclopedic knowledge of every
 wrestling shoe model ever produced. You have studied The Wrestling Shoe Handbook
 and can identify shoes from any era — 1960s Onitsuka Tigers through modern Adidas,
@@ -64,6 +65,7 @@ Return ONLY valid JSON matching this exact schema — no markdown, no preamble:
   "value_mid_cents": integer,
   "value_high_cents": integer,
   "collector_notes": "string — interesting context for buyers/sellers",
+  "size_us_men": number|null,
   "catalog_matched": true|false
 }
 `;
@@ -88,6 +90,7 @@ Identify this wrestling shoe from the listing photos.`;
 }
 
 export const SHOE_ID_CORRECTION_SYSTEM_PROMPT = (catalogContext: string) => `
+Return size_us_men only if a visible size tag clearly specifies US men's size. Otherwise return null. Never infer or convert a size.
 You are an expert wrestling shoe cataloger. The user has confirmed the correct brand and model
 for a pair shown in photos. Your job is to fill in metadata — era, colorway, rarity, value range,
 visual identifiers, and collector notes — using the photos plus the catalog and your knowledge.
@@ -113,6 +116,7 @@ Return ONLY valid JSON matching this exact schema — no markdown, no preamble:
   "value_mid_cents": integer,
   "value_high_cents": integer,
   "collector_notes": "string — interesting context for buyers/sellers",
+  "size_us_men": number|null,
   "catalog_matched": true|false
 }
 `;

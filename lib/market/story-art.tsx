@@ -31,7 +31,12 @@ export async function storyArt(pair: StoryShoe, image: Buffer) {
       }}
     >
       <div
-        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          fontWeight: 700,
+        }}
       >
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <img
@@ -85,6 +90,17 @@ export async function storyArt(pair: StoryShoe, image: Buffer) {
         {name.length > 46 ? name.slice(0, 44) + '…' : name}
       </div>
       <div style={{ display: 'flex', fontSize: 32, color: '#ccc', marginTop: 'auto' }}>
+        {pair.wear_state === 'bnib'
+          ? 'New in box · '
+          : pair.wear_state === 'new_no_box'
+            ? 'New without box · '
+            : pair.condition === 'like_new'
+              ? 'Like new · '
+              : pair.condition === 'good'
+                ? 'Good · '
+                : pair.condition === 'fair'
+                  ? 'Fair · '
+                  : ''}
         wrestlingguild.com/market
       </div>
     </div>,

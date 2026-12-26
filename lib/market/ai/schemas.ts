@@ -3,38 +3,57 @@ import { gradeFromWrestleScore, calibrateGuildConditionScores } from '@/lib/mark
 import { normalizeDisclosureTags } from '@/lib/market/disclosure-tags';
 import type { MarketWearState } from '@/lib/market/wear-state';
 
-const ConditionBreakdownItemSchema = z.preprocess((value) => {
-  if (typeof value === 'string') {
-    return { score: 5, note: value };
-  }
-  if (value && typeof value === 'object') {
-    const item = value as Record<string, unknown>;
-    return {
-      score: item.score ?? item.rating ?? item.condition_score ?? 5,
-      note: item.note ?? item.summary ?? item.comment ?? '',
-    };
-  }
-  return undefined;
-}, z.object({
-  score: z.coerce.number().min(1).max(10).default(5),
-  note: z.coerce.string().default(''),
-}).optional());
+const ConditionBreakdownItemSchema = z.preprocess(
+  (value) => {
+    if (typeof value === 'string') {
+      return undefined;
+    }
+    if (value && typeof value === 'object') {
+      const item = value as Record<string, unknown>;
+      return {
+        score: item.score ?? item.rating ?? item.condition_score,
+        note: item.note ?? item.summary ?? item.comment ?? '',
+      };
+    }
+    return undefined;
+  },
+  z
+    .object({
+      score: z.coerce.number().min(1).max(10),
+      note: z.coerce.string().default(''),
+    })
+    .optional(),
+);
 
-export const ConditionBreakdownSchema = z.preprocess((value) => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-  return value;
-}, z.object({
-  sole: ConditionBreakdownItemSchema,
-  upper: ConditionBreakdownItemSchema,
-  midsole: ConditionBreakdownItemSchema,
-  laces: ConditionBreakdownItemSchema,
-}).default({}));
+export const ConditionBreakdownSchema = z.preprocess(
+  (value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+    return value;
+  },
+  z
+    .object({
+      sole: ConditionBreakdownItemSchema,
+      upper: ConditionBreakdownItemSchema,
+      midsole: ConditionBreakdownItemSchema,
+      laces: ConditionBreakdownItemSchema,
+    })
+    .default({}),
+);
 
 const ConditionAnalysisRawSchema = z.object({
-  wrestle_score: z.coerce.number().min(1).max(10).optional(),
-  cosmetic_score: z.coerce.number().min(1).max(10).optional(),
+  wrestle_score: z
+    .union([z.number(), z.string().regex(/^\d+(?:\.\d+)?$/)])
+    .pipe(z.coerce.number().min(1).max(10))
+    .optional(),
+  cosmetic_score: z
+    .union([z.number(), z.string().regex(/^\d+(?:\.\d+)?$/)])
+    .pipe(z.coerce.number().min(1).max(10))
+    .optional(),
   /** Legacy single score — treated as wrestle_score */
-  score: z.coerce.number().min(1).max(10).optional(),
+  score: z
+    .union([z.number(), z.string().regex(/^\d+(?:\.\d+)?$/)])
+    .pipe(z.coerce.number().min(1).max(10))
+    .optional(),
   grade: z.enum(['new', 'like_new', 'good', 'fair']).optional(),
   summary: z.coerce.string().default('Condition reviewed from the listing photos.'),
   cosmetic_summary: z.coerce.string().optional(),
@@ -55,8 +74,11 @@ export type ConditionAnalysis = {
   suggested_disclosures?: string[];
 };
 
-export const ConditionAnalysisSchema = ConditionAnalysisRawSchema.transform((raw): ConditionAnalysis => {
-  const rawWrestle = raw.wrestle_score ?? raw.score ?? 5;
+export const ConditionAnalysisSchema = ConditionAnalysisRawSchema.refine(
+  (raw) => raw.wrestle_score != null || raw.score != null,
+  'Missing condition score',
+).transform((raw): ConditionAnalysis => {
+  const rawWrestle = raw.wrestle_score ?? raw.score!;
   const rawCosmetic = raw.cosmetic_score ?? rawWrestle;
   const { wrestle_score, cosmetic_score } = calibrateGuildConditionScores(rawWrestle, rawCosmetic);
   return {
@@ -77,10 +99,10 @@ export const ConditionAnalysisSchema = ConditionAnalysisRawSchema.transform((raw
 /** Force listing grade for seller-declared new inventory. */
 export function conditionGradeForWearState(
   wearState: MarketWearState,
-  analysis: ConditionAnalysis
+  analysis: ConditionAnalysis,
 ): ConditionAnalysis['grade'] {
   if (wearState === 'bnib' || wearState === 'new_no_box') return 'new';
-  return analysis.grade;
+  return analysis.grade === 'new' ? 'like_new' : analysis.grade;
 }
 
 export const PriceCompSchema = z.object({

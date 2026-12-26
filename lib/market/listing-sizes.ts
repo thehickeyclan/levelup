@@ -225,7 +225,7 @@ export async function reserveListingSize(
     .from('market_listing_sizes')
     .update({ quantity: Number(data.quantity) - 1 })
     .eq('id', data.id)
-    .gt('quantity', 0)
+    .eq('quantity', data.quantity)
     .select('id')
     .maybeSingle();
 

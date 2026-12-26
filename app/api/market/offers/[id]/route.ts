@@ -1,3 +1,4 @@
+import { dollars } from '@/apps/mobile/lib/market-stories';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -23,8 +24,10 @@ export async function PATCH(
   const { data: offer, error: offerErr } = await admin
     .from('market_offers')
     .select(
-      'id, buyer_id, listing_id, status, offer_type, amount_cents, expires_at, market_listings!listing_id(seller_id, title, brand, model)'
+      'id, buyer_id, listing_id, status, offer_type, amount_cents, expires_at, market_listings!listing_id!inner(tenant_slug, seller_id, title, brand, model)'
     )
+    .eq('tenant_slug',tenant.slug)
+    .eq('market_listings.tenant_slug', tenant.slug)
     .eq('id', id)
     .maybeSingle();
 
@@ -75,20 +78,23 @@ export async function PATCH(
   const newStatus =
     body.action === 'accept' ? 'accepted' : body.action === 'withdraw' ? 'withdrawn' : 'declined';
 
-  const { error } = await admin
+  const { data:updated,error } = await admin
     .from('market_offers')
     .update({ status: newStatus })
     .eq('id', id)
-    .eq('status', 'pending');
+    .eq('status', 'pending').select('id').maybeSingle();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
+  if (!updated) return NextResponse.json({error:'Offer already handled'},{status:409});
   if (body.action === 'withdraw') {
+    const cash=dollars(Number(offer.amount_cents??0));
+    const description=offer.offer_type==='trade'?'trade':offer.offer_type==='cash_and_trade'?'trade + '+cash:cash;
     await createNotification(admin, {
       user_id: listing.seller_id,
       type: 'market_offer_withdrawn',
       title: 'Offer withdrawn',
-      body: `The $${((offer.amount_cents as number) / 100).toFixed(0)} offer on ${listingLabel} was withdrawn by the buyer.`,
+      body: `The buyer withdrew the ${description} offer on ${listingLabel}.`,
       data: { offer_id: id, listing_id: offer.listing_id },
     }).catch((e) => console.warn('offer withdraw notification:', e));
     return NextResponse.json({ ok: true, status: 'withdrawn' });

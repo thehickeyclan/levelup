@@ -1,468 +1,611 @@
 'use client';
-
-import { useState } from 'react';
 import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { formatDistanceToNow } from 'date-fns';
-import { MessageCircle, ChevronDown, ChevronUp } from 'lucide-react';
-import { MarketSubNav } from '@/components/market/market-sub-nav';
+import {
+  ArrowLeftRight,
+  ArrowUpRight,
+  Check,
+  Clock3,
+  Flag,
+  Inbox,
+  MessageCircle,
+  Send,
+  ShieldCheck,
+  ImageIcon,
+} from 'lucide-react';
 import { MessageThread } from '@/components/guild/message-thread';
-import { TradeOfferListingReviewCard } from '@/components/market/trade-offer-listing-review';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import type {
-  BuyerOfferRow,
-  SellerOfferGroup,
-  SellerOfferRow,
-} from '@/lib/market/seller-offers-data';
+import { MarketSubNav } from '@/components/market/market-sub-nav';
+import { Sheet } from '@/components/market/market-stories';
+import { pairPath, saleCents } from '@/apps/mobile/lib/vault';
+import {
+  canAccept,
+  counterDraft,
+  dollars,
+  inboxSections,
+  offerStatus,
+  remaining,
+  shoeName,
+  sizeLabel,
+  terms,
+  wearLabel,
+  type InboxTab,
+  type Offer,
+  type Pair,
+} from '@/lib/market/offer-inbox';
 
-type InboxTab = 'received' | 'sent';
-
-function offerTypeLabel(type: string): string {
-  if (type === 'cash_and_trade') return 'Cash + trade';
-  if (type === 'trade') return 'Trade';
-  return 'Cash';
+type Action = 'accept' | 'decline' | 'counter' | 'withdraw' | 'revise' | 'message' | 'report';
+type Panel = { offer: Offer; action: Action; draft?: string };
+const tabs = [
+  ['received', 'Received'],
+  ['sent', 'Sent'],
+  ['history', 'History'],
+] as const;
+function amount(o: Offer) {
+  if (o.type === 'trade') return 'Trade';
+  return (o.type === 'cash_and_trade' ? 'Trade + ' : '') + dollars(o.amount ?? 0);
 }
 
-function statusChip(status: string): { label: string; className: string } {
-  switch (status) {
-    case 'pending':
-      return { label: 'Pending', className: 'text-amber-400 border-amber-500/40' };
-    case 'accepted':
-      return { label: 'Accepted', className: 'text-emerald-400 border-emerald-500/40' };
-    case 'declined':
-      return { label: 'Declined', className: 'text-muted-foreground border-border' };
-    case 'expired':
-      return { label: 'Expired', className: 'text-muted-foreground border-border' };
-    case 'withdrawn':
-      return { label: 'Withdrawn', className: 'text-muted-foreground border-border' };
-    default:
-      return { label: status, className: 'text-muted-foreground border-border' };
-  }
-}
-
-function listingLabel(brand: string, model: string, title: string): string {
-  return [brand, model].filter(Boolean).join(' ') || title;
-}
-
-function OfferRowCard({
-  offer,
-  acting,
-  currentUserId,
-  onAccept,
-  onDecline,
-}: {
-  offer: SellerOfferRow;
-  acting: boolean;
-  currentUserId: string;
-  onAccept?: () => void;
-  onDecline?: () => void;
-}) {
-  const chip = statusChip(offer.status);
-  const typeLabel = offerTypeLabel(offer.offer_type);
-  const [threadOpen, setThreadOpen] = useState(false);
-
+function Shoe({ pair, label }: { pair: Pair | null; label?: string }) {
+  if (!pair || pair.status === 'unavailable')
+    return (
+      <div className="go-pair">
+        <span>{label}</span>
+        <p>Pair unavailable</p>
+      </div>
+    );
   return (
-    <div className="bg-card rounded-xl p-3 space-y-3 border border-border">
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-sm font-medium text-foreground">{offer.buyer_label}</p>
-          <p className="text-xs text-muted-foreground">Guild member</p>
-        </div>
-        <span className="text-[10px] border border-border text-muted-foreground rounded-full px-2 py-0.5">
-          {typeLabel}
-        </span>
+    <Link className="go-pair" href={pairPath(pair.id)}>
+      {label && <span>{label}</span>}
+      <div className="go-photo">
+        {pair.image ? <img src={pair.image} alt="" loading="lazy" /> : <ImageIcon size={22} />}
       </div>
-
-      {(offer.offer_type === 'cash' || offer.offer_type === 'cash_and_trade') && offer.amount_cents ? (
-        <p className="text-lg font-bold text-accent">${(offer.amount_cents / 100).toFixed(0)}</p>
-      ) : null}
-
-      {offer.trade_listing ? (
-        <TradeOfferListingReviewCard
-          listing={offer.trade_listing}
-          label="Offered in trade"
-          compact
-        />
-      ) : null}
-
-      {offer.message ? (
-        <p className="text-xs text-muted-foreground border-l-2 border-border pl-2">{offer.message}</p>
-      ) : null}
-
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">
-          {formatDistanceToNow(new Date(offer.created_at), { addSuffix: true })}
-        </span>
-        <span className={cn('text-[10px] border rounded-full px-2 py-0.5', chip.className)}>
-          {chip.label}
-        </span>
+      <div>
+        <strong>{shoeName(pair)}</strong>
+        <p>
+          {sizeLabel(pair)} · {wearLabel(pair)}
+        </p>
+        {!label && !!pair.price_cents && pair.status === 'active' && (
+          <p>Asking {dollars(pair.price_cents)}</p>
+        )}
       </div>
+    </Link>
+  );
+}
 
-      {offer.status === 'pending' && onAccept && onDecline ? (
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            className="flex-1 bg-accent text-accent-foreground font-semibold rounded-full"
-            disabled={acting}
-            onClick={onAccept}
-          >
-            Accept
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="flex-1 rounded-full border-border"
-            disabled={acting}
-            onClick={onDecline}
-          >
-            Decline
-          </Button>
-        </div>
-      ) : null}
-
-      {offer.thread_id ? (
-        <>
-          <button
-            type="button"
-            onClick={() => setThreadOpen((v) => !v)}
-            className="w-full text-[11px] text-muted-foreground flex items-center justify-center gap-1.5 py-2 border-t border-border"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            {threadOpen ? 'Hide messages' : 'Message buyer'}
-            {threadOpen ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
-            )}
-          </button>
-          {threadOpen ? (
-            <MessageThread
-              threadId={offer.thread_id}
-              currentUserId={currentUserId}
-              placeholder="Reply or negotiate…"
-              maxHeight="240px"
-              showSenderName
-            />
-          ) : null}
-        </>
-      ) : null}
+function PairView({ o }: { o: Offer }) {
+  if (o.type === 'cash') return <Shoe pair={o.pair} />;
+  const incoming = o.direction === 'received';
+  return (
+    <div className="go-swap">
+      <Shoe label="You give" pair={incoming ? o.pair : o.trade} />
+      <ArrowLeftRight size={22} aria-hidden />
+      <Shoe label="You get" pair={incoming ? o.trade : o.pair} />
     </div>
   );
 }
 
-function SentOfferCard({
-  offer,
-  currentUserId,
+function DealLinks({ o }: { o: Offer }) {
+  const checkout = o.direction === 'sent' && o.order?.status === 'pending_payment';
+  return (
+    <>
+      {o.order && (
+        <Link
+          className="go-main"
+          href={
+            checkout
+              ? pairPath(o.pair.id) + '/checkout?order=' + o.order.id
+              : '/market/orders/' + o.order.id
+          }
+        >
+          {checkout ? 'Complete purchase' : 'View order'} <ArrowUpRight size={16} />
+        </Link>
+      )}
+      {o.deal && (
+        <Link className="go-alt" href={'/market/trade/' + o.deal.id}>
+          View trade <ArrowUpRight size={16} />
+        </Link>
+      )}
+    </>
+  );
+}
+
+function Card({
+  o,
+  now,
+  history,
+  open,
 }: {
-  offer: BuyerOfferRow;
-  currentUserId: string;
+  o: Offer;
+  now: number;
+  history: boolean;
+  open: (panel: Panel) => void;
 }) {
-  const chip = statusChip(offer.status);
-  const typeLabel = offerTypeLabel(offer.offer_type);
-  const title = listingLabel(offer.listing_brand, offer.listing_model, offer.listing_title);
-  const [threadOpen, setThreadOpen] = useState(false);
-  const [withdrawing, setWithdrawing] = useState(false);
-  const [withdrawn, setWithdrawn] = useState(false);
-  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  const incoming = o.direction === 'received';
+  const status = offerStatus(o, now);
+  const pending = status === 'pending';
+  const act = (action: Action) => () => open({ offer: o, action });
+  const fee = terms(o);
+  return (
+    <article className={'go-card' + (history ? ' go-past' : '')}>
+      <div className="go-row">
+        <span>{incoming ? 'From ' + (o.buyer || 'a buyer') : 'You offered'}</span>
+        {pending ? (
+          <time dateTime={o.expires}>
+            <Clock3 size={14} />
+            {remaining(o.expires, now)}
+          </time>
+        ) : (
+          <span className="go-state">{status}</span>
+        )}
+      </div>
+      <PairView o={o} />
+      <div className="go-row go-summary">
+        <h2>{amount(o)}</h2>
+        {history ? (
+          <time dateTime={o.created}>
+            {new Date(o.created).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              timeZone: 'America/New_York',
+            })}
+          </time>
+        ) : pending && incoming && o.type === 'cash' ? (
+          <span>
+            You get <b>{dollars(fee.payoutCents)}</b>
+          </span>
+        ) : o.type === 'cash_and_trade' ? (
+          <span>{incoming ? 'You receive cash' : 'You add cash'}</span>
+        ) : null}
+      </div>
+      {o.message && <p className="go-note">{o.message}</p>}
+      {pending && incoming && (
+        <>
+          {!canAccept(o, now) && <p>This pair is unavailable. Refresh before accepting.</p>}
+          <div className="go-actions">
+            <button className="go-main" onClick={act('accept')} disabled={!canAccept(o, now)}>
+              Accept
+            </button>
+            {o.thread && (
+              <button className="go-alt" onClick={act('counter')}>
+                Counter
+              </button>
+            )}
+            <button className="go-alt" onClick={act('decline')}>
+              Decline
+            </button>
+          </div>
+        </>
+      )}
+      {pending && !incoming && (
+        <div className="go-actions">
+          {o.pair.status === 'active' && (
+            <button className="go-alt" onClick={act('revise')}>
+              Revise offer
+            </button>
+          )}
+          <button className="go-alt" onClick={act('withdraw')}>
+            Withdraw
+          </button>
+        </div>
+      )}
+      {status === 'accepted' && <DealLinks o={o} />}
+      {o.thread && (
+        <div className="go-row go-foot">
+          <button onClick={act('message')}>
+            <MessageCircle size={17} />
+            {history ? 'View messages' : incoming ? 'Message buyer' : 'Message seller'}
+          </button>
+          <button onClick={act('report')}>
+            <Flag size={15} />
+            Report
+          </button>
+        </div>
+      )}
+    </article>
+  );
+}
 
-  const status = withdrawn ? 'withdrawn' : offer.status;
-  const effectiveChip = withdrawn ? statusChip('withdrawn') : chip;
+function Confirmation({ offer: o }: { offer: Offer }) {
+  const { cash, feeCents, payoutCents, tradeFee, net } = terms(o);
+  return (
+    <>
+      <PairView o={o} />
+      <div className="go-breakdown">
+        {cash > 0 && (
+          <>
+            <div className="go-row">
+              Cash offer <strong>{dollars(cash)}</strong>
+            </div>
+            <div className="go-row">
+              Seller fee <span>−{dollars(feeCents)}</span>
+            </div>
+            <div className="go-row">
+              Seller payout <strong>{dollars(payoutCents)}</strong>
+            </div>
+            <div className="go-row">
+              Buyer pays for shipping <span>{dollars(o.pair.shipping_cents)}</span>
+            </div>
+          </>
+        )}
+        {!!tradeFee && (
+          <div className="go-row">
+            Your separate trade fee <strong>{dollars(tradeFee)}</strong>
+          </div>
+        )}
+        {cash > 0 && !!tradeFee && (
+          <div className="go-row">
+            After both fees{' '}
+            <strong>
+              {net < 0 ? '−' : ''}
+              {dollars(Math.abs(net))}
+            </strong>
+          </div>
+        )}
+      </div>
+      <p>Accepting notifies the buyer and closes all other pending offers on this pair.</p>
+      {cash > 0 && <p>Wait for payment confirmation in Orders before shipping.</p>}
+      {!!tradeFee && <p>Both sides must pay the trade fee. Follow the steps in Guild before shipping.</p>}
+    </>
+  );
+}
 
-  async function withdraw() {
-    if (withdrawing) return;
-    if (!window.confirm('Withdraw this offer? The seller is notified and it can no longer be accepted.')) return;
-    setWithdrawing(true);
-    setWithdrawError(null);
+const titles: Record<Action, string> = {
+  accept: 'Accept this offer?',
+  decline: 'Decline this offer?',
+  withdraw: 'Withdraw your offer?',
+  revise: 'Replace your offer?',
+  report: 'Report this offer',
+  message: 'Private messages',
+  counter: 'Make a counteroffer',
+};
+const confirmText = {
+  accept: 'Confirm acceptance',
+  decline: 'Decline offer',
+  withdraw: 'Withdraw offer',
+  revise: 'Withdraw and start over',
+  report: 'Send report',
+};
+function OfferPanel({
+  panel,
+  now,
+  close,
+  done,
+  open,
+  userId,
+}: {
+  panel: Panel;
+  now: number;
+  close: () => void;
+  done: (message: string, redirect?: string) => void;
+  open: (p: Panel) => void;
+  userId: string;
+}) {
+  const { offer: o, action } = panel;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [price, setPrice] = useState('');
+  const [reason, setReason] = useState('');
+  const [details, setDetails] = useState('');
+  const lock = useRef(false);
+  const expired = offerStatus(o, now) !== 'pending';
+  const draft = counterDraft(o, saleCents(price));
+  const stop = () => {
+    if (!lock.current) close();
+  };
+  async function submit() {
+    if (lock.current || action === 'message' || action === 'counter') return;
+    const report = action === 'report';
+    if (
+      !report &&
+      (offerStatus(o, Date.now()) !== 'pending' || (action === 'accept' && !canAccept(o, Date.now())))
+    )
+      return setError('This offer is no longer available.');
+    const withdraw = action === 'withdraw' || action === 'revise';
+    lock.current = true;
+    setBusy(true);
+    setError('');
     try {
-      const res = await fetch(`/api/market/offers/${offer.id}`, {
-        method: 'PATCH',
+      const url = report
+        ? '/api/guild/messages/reports'
+        : '/api/market/offers/' + o.id + (withdraw ? '' : '/respond');
+      const res = await fetch(url, {
+        method: withdraw ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'withdraw' }),
+        body: JSON.stringify(
+          report ? { threadId: o.thread, reason, details } : { action: withdraw ? 'withdraw' : action },
+        ),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) throw new Error(data.error || 'Could not withdraw offer');
-      setWithdrawn(true);
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !(data?.success || data?.ok))
+        throw new Error(
+          res.status === 409 || res.status === 400
+            ? 'This offer may have changed. Refresh to check it.'
+            : 'Could not confirm this action. Refresh before trying again.',
+        );
+      if (report) return done('Report sent privately to Guild staff.');
+      if (action === 'revise')
+        return done(
+          'Offer withdrawn.',
+          pairPath(o.pair.id) + '/offer' + (o.type === 'trade' ? '?trade=1' : ''),
+        );
+      done(
+        withdraw ? 'Offer withdrawn.' : action === 'accept' ? 'Offer accepted.' : 'Offer declined.',
+        data.redirectUrl,
+      );
     } catch (e) {
-      setWithdrawError(e instanceof Error ? e.message : 'Could not withdraw offer');
+      setError(e instanceof Error ? e.message : 'Please refresh and try again.');
     } finally {
-      setWithdrawing(false);
+      lock.current = false;
+      setBusy(false);
     }
   }
-  const checkoutHref =
-    offer.status === 'accepted' && offer.checkout_order_id
-      ? `/market/listing/${offer.listing_id}/checkout?order=${offer.checkout_order_id}`
-      : null;
-
   return (
-    <div className="bg-card rounded-xl p-3 space-y-3 border border-border">
-      <div className="flex items-start gap-3">
-        {offer.listing_image_url ? (
-          <Link
-            href={`/market/listing/${offer.listing_id}`}
-            className="w-14 h-14 rounded-md overflow-hidden bg-muted shrink-0"
-          >
-            <img src={offer.listing_image_url} alt="" className="w-full h-full object-cover" />
-          </Link>
-        ) : (
-          <div className="w-14 h-14 rounded-md bg-muted shrink-0" />
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <Link
-                href={`/market/listing/${offer.listing_id}`}
-                className="text-sm font-medium text-foreground hover:text-accent line-clamp-2"
-              >
-                {title}
-              </Link>
-              <p className="text-xs text-muted-foreground mt-0.5">Offer you sent</p>
-            </div>
-            <span className="text-[10px] border border-border text-muted-foreground rounded-full px-2 py-0.5 shrink-0">
-              {typeLabel}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {(offer.offer_type === 'cash' || offer.offer_type === 'cash_and_trade') && offer.amount_cents ? (
-        <p className="text-lg font-bold text-accent">${(offer.amount_cents / 100).toFixed(0)}</p>
-      ) : null}
-
-      {offer.trade_listing ? (
-        <TradeOfferListingReviewCard
-          listing={offer.trade_listing}
-          label="Your trade pair"
-          compact
-        />
-      ) : null}
-
-      {offer.message ? (
-        <p className="text-xs text-muted-foreground border-l-2 border-border pl-2">{offer.message}</p>
-      ) : null}
-
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">
-          {formatDistanceToNow(new Date(offer.created_at), { addSuffix: true })}
-          {status === 'pending' && offer.expires_at
-            ? ` · expires ${formatDistanceToNow(new Date(offer.expires_at), { addSuffix: true })}`
-            : ''}
-        </span>
-        <span className={cn('text-[10px] border rounded-full px-2 py-0.5', effectiveChip.className)}>
-          {effectiveChip.label}
-        </span>
-      </div>
-
-      {status === 'pending' ? (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="w-full rounded-full"
-          disabled={withdrawing}
-          onClick={() => void withdraw()}
-        >
-          {withdrawing ? 'Withdrawing…' : 'Withdraw offer'}
-        </Button>
-      ) : null}
-      {withdrawError ? <p className="text-xs text-destructive">{withdrawError}</p> : null}
-
-      {checkoutHref ? (
-        <Button asChild size="sm" className="w-full bg-accent text-accent-foreground font-semibold rounded-full">
-          <Link href={checkoutHref}>Complete purchase</Link>
-        </Button>
-      ) : null}
-
-      {offer.status === 'declined' ? (
-        <p className="text-xs text-muted-foreground">
-          Seller declined this offer.{' '}
-          <Link href={`/market/listing/${offer.listing_id}`} className="text-accent hover:underline">
-            View listing
-          </Link>
-        </p>
-      ) : null}
-
-      {offer.thread_id ? (
-        <>
-          <button
-            type="button"
-            onClick={() => setThreadOpen((v) => !v)}
-            className="w-full text-[11px] text-muted-foreground flex items-center justify-center gap-1.5 py-2 border-t border-border"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            {threadOpen ? 'Hide messages' : 'Message seller'}
-            {threadOpen ? (
-              <ChevronUp className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronDown className="h-3.5 w-3.5" />
+    <Sheet label={titles[action]} close={stop}>
+      <div className="gv-panel go-panel">
+        <p className="gm-kicker">{shoeName(o.pair)}</p>
+        <h2>{titles[action]}</h2>
+        {action !== 'report' && expired && (action !== 'message' || panel.draft) ? (
+          <p>This offer is no longer pending. Check History for details.</p>
+        ) : action === 'message' ? (
+          <>
+            <p>Keep payments and messages in Guild. Don’t share your number or address.</p>
+            {panel.draft && (
+              <p>
+                Review your counter and tap Send. The current offer stays open until the buyer replaces it
+                or it expires.
+              </p>
             )}
-          </button>
-          {threadOpen ? (
-            <MessageThread
-              threadId={offer.thread_id}
-              currentUserId={currentUserId}
-              placeholder="Follow up on your offer…"
-              maxHeight="240px"
-              showSenderName
-            />
-          ) : null}
-        </>
-      ) : null}
-    </div>
+            {o.thread && (
+              <MessageThread
+                threadId={o.thread}
+                currentUserId={userId}
+                initialDraft={panel.draft}
+                maxHeight="36dvh"
+                placeholder="Write a private message…"
+                onMessageSent={
+                  panel.draft ? () => done('Counter sent. The current offer is still open.') : undefined
+                }
+              />
+            )}
+          </>
+        ) : action === 'counter' ? (
+          <>
+            <PairView o={o} />
+            <p>Current offer · {amount(o)}</p>
+            {o.type !== 'trade' ? (
+              <label>
+                {o.type === 'cash' ? 'Your price ($)' : 'Cash to add ($)'}
+                <input
+                  className="gv-price"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                />
+              </label>
+            ) : (
+              <p>Ask for a different pair. You can edit your message before sending.</p>
+            )}
+            <p>A counter is a private suggestion. The buyer can use Revise offer to send new terms.</p>
+            <button
+              className="go-main"
+              disabled={!draft}
+              onClick={() => open({ action: 'message', offer: o, draft })}
+            >
+              Review message
+            </button>
+          </>
+        ) : (
+          <>
+            {action === 'accept' ? (
+              <Confirmation offer={o} />
+            ) : action === 'report' ? (
+              <>
+                <p>Send your concern privately to Guild staff.</p>
+                <select aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)}>
+                  <option value="">Choose a reason</option>
+                  <option value="unsafe_contact">Asked to go outside Guild</option>
+                  <option value="marketplace_dispute">Suspicious deal</option>
+                  <option value="harassment">Harassment</option>
+                  <option value="spam">Spam</option>
+                  <option value="other">Something else</option>
+                </select>
+                <textarea
+                  aria-label="Report details"
+                  placeholder="What happened? (optional)"
+                  maxLength={1000}
+                  value={details}
+                  onChange={(e) => setDetails(e.target.value)}
+                />
+              </>
+            ) : (
+              <>
+                <PairView o={o} />
+                <h3>{amount(o)}</h3>
+                <p>
+                  {action === 'revise'
+                    ? 'This withdraws your offer and notifies the seller. You’ll review and send a new offer separately. The original can’t be restored.'
+                    : action === 'withdraw'
+                      ? 'The seller will be notified and can no longer accept this offer.'
+                      : 'The buyer will be notified. This cannot be undone.'}
+                </p>
+              </>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <button
+              className="go-main"
+              onClick={submit}
+              disabled={
+                busy || (action === 'report' && !reason) || (action === 'accept' && !canAccept(o, now))
+              }
+            >
+              {busy ? 'Working…' : confirmText[action]}
+            </button>
+          </>
+        )}
+        <button className="go-alt" onClick={stop} disabled={busy}>
+          {action === 'message' || expired ? 'Close' : 'Cancel'}
+        </button>
+      </div>
+    </Sheet>
   );
 }
 
 export function OffersInboxClient({
-  groups: initialGroups,
-  sentOffers: initialSent,
-  filterListingId,
-  pendingOffers,
+  offers,
+  failed,
+  initialTime,
   currentUserId,
-  messageUnread = 0,
+  filtered,
   initialTab,
 }: {
-  groups: SellerOfferGroup[];
-  sentOffers: BuyerOfferRow[];
-  filterListingId: string | null;
-  pendingOffers: number;
+  offers: Offer[];
+  failed: boolean;
+  initialTime: number;
   currentUserId: string;
-  messageUnread?: number;
+  filtered: boolean;
   initialTab?: InboxTab;
 }) {
   const router = useRouter();
-  const [acting, setActing] = useState<string | null>(null);
-  const [tab, setTab] = useState<InboxTab>(initialTab ?? 'received');
-
-  const respond = async (offerId: string, action: 'accept' | 'decline') => {
-    setActing(offerId);
-    try {
-      const res = await fetch(`/api/market/offers/${offerId}/respond`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed');
-      if (action === 'accept' && data.redirectUrl) {
-        router.push(data.redirectUrl);
-        return;
+  const [now, setNow] = useState(initialTime);
+  const sections = inboxSections(offers, now);
+  const [tab, setTab] = useState<InboxTab>(
+    initialTab ?? (!filtered && !sections.received.length && sections.sent.length ? 'sent' : 'received'),
+  );
+  const [panel, setPanel] = useState<Panel>();
+  const [notice, setNotice] = useState('');
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 10000);
+    const refresh = () => {
+      if (!document.hidden) {
+        tick();
+        router.refresh();
       }
-      router.refresh();
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Failed');
-    } finally {
-      setActing(null);
-    }
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [router]);
+  function done(message: string, redirect?: string) {
+    setPanel(undefined);
+    setNotice(message);
+    if (redirect) router.push(redirect);
+    else router.refresh();
+  }
+  const list = sections[tab];
+  const current = panel && offers.find((o) => o.id === panel.offer.id);
+  const change = (next: InboxTab) => {
+    setTab(next);
+    setNotice('');
   };
-
-  const receivedOffers = initialGroups.flatMap((g) => g.offers);
-  const hasReceived = receivedOffers.length > 0;
-  const hasSent = initialSent.length > 0;
-
   return (
-    <div className="min-h-screen pb-24 bg-background">
-      <div className="max-w-lg mx-auto px-4 pt-6 space-y-4">
-        <h1 className="text-2xl font-bold text-foreground">Offers</h1>
-        <MarketSubNav pendingOffers={pendingOffers} messageUnread={messageUnread} />
-
-        <div className="flex rounded-full border border-border p-1 bg-muted/40">
-          <button
-            type="button"
-            onClick={() => setTab('received')}
-            className={cn(
-              'flex-1 rounded-full py-2 text-sm font-medium transition-colors',
-              tab === 'received'
-                ? 'bg-card text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            Received
-            {pendingOffers > 0 ? (
-              <span className="ml-1.5 text-[10px] font-bold text-accent">{pendingOffers}</span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('sent')}
-            className={cn(
-              'flex-1 rounded-full py-2 text-sm font-medium transition-colors',
-              tab === 'sent'
-                ? 'bg-card text-foreground shadow-sm'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            Sent
-            {hasSent ? (
-              <span className="ml-1.5 text-[10px] font-bold text-muted-foreground">
-                {initialSent.length}
-              </span>
-            ) : null}
-          </button>
-        </div>
-
-        {filterListingId && tab === 'received' ? (
-          <Link href="/market/offers" className="text-xs text-accent hover:underline">
-            Show all listings
+    <main className="gm-store go">
+      <div className="go-wrap">
+        <p className="gm-kicker">Guild Market</p>
+        <div className="go-row go-head">
+          <h1>Offers</h1>
+          <Link href="/market/my-listings">
+            My Vault <ArrowUpRight size={17} />
           </Link>
-        ) : null}
-
-        {tab === 'received' ? (
-          !hasReceived ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">
-              No offers on your listings yet.
-            </p>
-          ) : (
-            <div className="space-y-6 pb-4">
-              {initialGroups.map((group) => (
-                <section key={group.listing_id} className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    {group.listing_image_url ? (
-                      <div className="w-8 h-8 rounded-md overflow-hidden bg-muted">
-                        <img
-                          src={group.listing_image_url}
-                          alt=""
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    ) : null}
-                    <p className="text-sm font-medium text-foreground/80">{group.listing_title}</p>
-                  </div>
-                  <div className="space-y-2">
-                    {group.offers.map((offer) => (
-                      <OfferRowCard
-                        key={offer.id}
-                        offer={offer}
-                        acting={acting === offer.id}
-                        currentUserId={currentUserId}
-                        onAccept={
-                          offer.status === 'pending'
-                            ? () => respond(offer.id, 'accept')
-                            : undefined
-                        }
-                        onDecline={
-                          offer.status === 'pending'
-                            ? () => respond(offer.id, 'decline')
-                            : undefined
-                        }
-                      />
-                    ))}
-                  </div>
-                </section>
+        </div>
+        <MarketSubNav pendingOffers={sections.received.filter((o) => o.status === 'pending').length} />
+        {failed ? (
+          <section className="go-empty" role="alert">
+            <h2>Offers couldn’t load</h2>
+            <button className="go-main" onClick={() => router.refresh()}>
+              Try again
+            </button>
+          </section>
+        ) : (
+          <>
+            <div className="go-tabs" aria-label="Offer filters">
+              {tabs.map(([key, label]) => (
+                <button key={key} aria-pressed={tab === key} onClick={() => change(key)}>
+                  {label}
+                  {key !== 'history' && !!sections[key].length && <b>{sections[key].length}</b>}
+                </button>
               ))}
             </div>
-          )
-        ) : !hasSent ? (
-          <p className="text-sm text-muted-foreground py-8 text-center">
-            You haven&apos;t sent any offers yet.
-          </p>
-        ) : (
-          <div className="space-y-2 pb-4">
-            {initialSent.map((offer) => (
-              <SentOfferCard key={offer.id} offer={offer} currentUserId={currentUserId} />
-            ))}
-          </div>
+            {filtered && (
+              <div className="go-row go-filter">
+                <span>Received offers for one pair</span>
+                <Link href="/market/offers">Show all pairs</Link>
+              </div>
+            )}
+            {notice && (
+              <p role="status" className="go-notice">
+                <Check size={16} /> {notice}
+              </p>
+            )}
+            {list.length ? (
+              <div className="go-grid">
+                {list.map((o) => (
+                  <Card key={o.id} o={o} now={now} history={tab === 'history'} open={setPanel} />
+                ))}
+              </div>
+            ) : (
+              <section className="go-empty">
+                {tab === 'sent' ? (
+                  <Send size={28} />
+                ) : tab === 'history' ? (
+                  <Clock3 size={28} />
+                ) : (
+                  <Inbox size={30} />
+                )}
+                <h2>
+                  {tab === 'received'
+                    ? 'No offers waiting'
+                    : tab === 'sent'
+                      ? 'No active offers sent'
+                      : 'No past offers yet'}
+                </h2>
+                <p>
+                  {tab === 'received'
+                    ? 'Open a pair to offers in My Vault.'
+                    : tab === 'sent'
+                      ? 'Find a pair you like and tap Make an offer.'
+                      : 'Closed offers will appear here.'}
+                </p>
+                {tab === 'received' ? (
+                  <Link className="go-main" href="/market/my-listings">
+                    Open My Vault
+                  </Link>
+                ) : (
+                  <Link className="go-main" href="/market">
+                    Browse shoes
+                  </Link>
+                )}
+                {tab !== 'history' && !!sections.history.length && (
+                  <button className="go-alt" onClick={() => change('history')}>
+                    View past offers ({sections.history.length})
+                  </button>
+                )}
+              </section>
+            )}
+            <p className="go-safety">
+              <ShieldCheck size={18} />
+              Keep payments and messages in Guild. Ask a parent before making a deal.
+            </p>
+          </>
         )}
       </div>
-    </div>
+      {panel && current && (
+        <OfferPanel
+          key={current.id + panel.action}
+          panel={{ ...panel, offer: current }}
+          close={() => setPanel(undefined)}
+          open={setPanel}
+          done={done}
+          userId={currentUserId}
+          now={now}
+        />
+      )}
+    </main>
   );
 }

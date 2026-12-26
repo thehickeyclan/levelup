@@ -28,8 +28,10 @@ export async function POST(
     .from('market_offers')
     .select(`
       id, buyer_id, listing_id, status, offer_type, amount_cents, trade_listing_id, message, expires_at,
-      market_listings!listing_id(id, seller_id, title, brand, model, shipping_cents, condition, status)
+      market_listings!listing_id!inner(id, tenant_slug, locked_buyer_id, seller_id, title, brand, model, shipping_cents, condition, status)
     `)
+    .eq('tenant_slug', tenant.slug)
+    .eq('market_listings.tenant_slug',tenant.slug)
     .eq('id', offerId)
     .maybeSingle();
 
@@ -42,6 +44,7 @@ export async function POST(
   const listingRaw = offer.market_listings;
   const listing = (Array.isArray(listingRaw) ? listingRaw[0] : listingRaw) as {
     id: string;
+    locked_buyer_id: string | null;
     seller_id: string;
     title: string;
     brand: string;
@@ -70,7 +73,9 @@ export async function POST(
   const listingTitle = listing.title || [listing.brand, listing.model].filter(Boolean).join(' ') || 'listing';
 
   if (body.action === 'decline') {
-    await admin.from('market_offers').update({ status: 'declined' }).eq('id', offerId);
+    const {data:declined,error}=await admin.from('market_offers').update({ status: 'declined' })
+      .eq('id', offerId).eq('tenant_slug',tenant.slug).eq('status','pending').select('id').maybeSingle();
+    if (error || !declined) return NextResponse.json({error:'Offer changed. Refresh to check it.'},{status:409});
     await createNotification(admin, {
       user_id: offer.buyer_id as string,
       type: 'market_offer_response',
@@ -81,7 +86,18 @@ export async function POST(
     return NextResponse.json({ success: true, status: 'declined' });
   }
 
+  if (listing.status !== 'active' || listing.locked_buyer_id) {
+    return NextResponse.json({error:'This pair is no longer available.'},{status:409});
+  }
   const offerType = offer.offer_type as string;
+  // Check the proposed pair before creating an order for cash plus trade.
+  if (offerType === 'trade' || offerType === 'cash_and_trade') {
+    if (!offer.trade_listing_id) return NextResponse.json({error:'Trade pair missing.'},{status:409});
+    const {data:available}=await admin.from('market_listings').select('id')
+      .eq('tenant_slug',tenant.slug).eq('id',offer.trade_listing_id).eq('seller_id',offer.buyer_id)
+      .eq('status','active').is('locked_buyer_id',null).maybeSingle();
+    if (!available) return NextResponse.json({error:'The trade pair is no longer available.'},{status:409});
+  }
   let redirectUrl: string | null = null;
   let buyerRedirectUrl: string | null = null;
   let acceptedOrderId: string | null = null;
@@ -192,6 +208,7 @@ export async function POST(
     .from('market_offers')
     .update({ status: 'declined' })
     .eq('listing_id', offer.listing_id)
+    .eq('tenant_slug',tenant.slug)
     .eq('status', 'pending')
     .neq('id', offerId);
 

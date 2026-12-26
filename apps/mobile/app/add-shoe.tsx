@@ -1,3 +1,5 @@
+import { VaultChoices } from '@/components/vault-choices';
+import { vaultSettings, saleCents, type VaultMode } from '@/lib/vault';
 import { photoTip } from '@/lib/market-stories';
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
@@ -108,7 +110,7 @@ export default function AddShoeScreen() {
   const [listingType, setListingType] = useState<ListingType>('collection');
   // No default: value/condition AI waits until the seller says new vs used.
   const [wearState, setWearState] = useState<WearState | null>(null);
-  const [acceptsOffers, setAcceptsOffers] = useState(true);
+  const [acceptsOffers, setAcceptsOffers] = useState(false);
   const [brand, setBrand] = useState('');
   const [model, setModel] = useState('');
   const [colorway, setColorway] = useState('');
@@ -151,8 +153,10 @@ export default function AddShoeScreen() {
   }
 
   useEffect(() => {
-    if (mode === 'sell' || mode === 'trade' || mode === 'collection') {
-      setListingType(mode);
+    if (mode === 'sell' || mode === 'trade' || mode === 'offers' || mode === 'vault' || mode === 'collection') {
+      const next = vaultSettings(mode === 'collection' ? 'vault' : mode, true);
+      setListingType(next.listing_type);
+      setAcceptsOffers(next.accepts_offers);
     }
   }, [mode]);
 
@@ -297,7 +301,7 @@ export default function AddShoeScreen() {
           : null,
       open_to_trade: listingType === 'trade' || (listingType === 'sell' && openToTrade),
       condition_source: wearState === 'used' ? conditionSource ?? 'ai' : wearState ? 'seller' : null,
-      accepts_offers: listingType !== 'trade' ? acceptsOffers : true,
+      accepts_offers: listingType !== 'trade' && acceptsOffers,
       description: description.trim() || undefined,
       disclosure_tags: disclosureTags,
     };
@@ -556,7 +560,7 @@ export default function AddShoeScreen() {
       setError('Enter a valid shoe size.');
       return;
     }
-    if (listingType === 'sell' && (!Number.isFinite(numericPrice) || numericPrice <= 0)) {
+    if (listingType === 'sell' && !saleCents(price)) {
       setError('Enter a sale price.');
       return;
     }
@@ -570,7 +574,8 @@ export default function AddShoeScreen() {
         method: 'PATCH',
         body: JSON.stringify({ ...listingPayload('active'), status: 'active' }),
       });
-      Alert.alert('Shoe added', 'Your shoe is now in My Market.', [
+      Alert.alert('Pair published', 'Your pair is public. Tap Share to make a story.', [
+        { text: 'My Vault', onPress: () => router.replace('/my-market') },
         { text: 'View listing', onPress: () => router.replace(`/listing/${listingId}`) },
       ]);
     } catch (e) {
@@ -635,7 +640,7 @@ export default function AddShoeScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.kicker}>MY MARKET</Text>
+      <Text style={styles.kicker}>MY VAULT</Text>
       <Text style={styles.heading}>
         {step === 'photos' ? 'Add photos' : step === 'details' ? 'Confirm shoe' : 'Review & publish'}
       </Text>
@@ -852,24 +857,14 @@ export default function AddShoeScreen() {
             </>
           ) : null}
           <Text style={styles.label}>WHAT DO YOU WANT TO DO?</Text>
-          <View style={styles.choices}>
-            {([
-              ['collection', 'Collect'],
-              ['sell', 'Sell'],
-              ['trade', 'Trade'],
-            ] as [ListingType, string][]).map(([value, label]) => (
-              <Pressable key={value} style={[styles.choice, listingType === value && styles.choiceSelected]} onPress={() => setListingType(value)}>
-                <Text style={[styles.choiceText, listingType === value && styles.choiceTextSelected]}>{label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.modeHelp}>
-            {listingType === 'collection'
-              ? 'Collection keeps it in your shoe room. Members can follow it and you can list it later.'
-              : listingType === 'sell'
-                ? 'Sell makes the pair visible for purchase and offers.'
-                : 'Trade tells the Guild you are looking for swaps or trade + cash.'}
-          </Text>
+          <VaultChoices mode={listingType === 'collection' ? (acceptsOffers ? 'offers' : 'vault') : listingType}
+            choose={(target: VaultMode) => {
+              const settings=vaultSettings(target, listingType==='sell' && acceptsOffers, openToTrade);
+              setListingType(settings.listing_type);
+              setAcceptsOffers(settings.accepts_offers);
+              setOpenToTrade(settings.open_to_trade);
+            }}/>
+          <Text style={styles.label}>Published pairs are public. Vault turns off all offers.</Text>
           {listingType === 'sell' ? (
             <>
               <Field label="PRICE" value={price} onChangeText={setPrice} placeholder="75" keyboardType="decimal-pad" prefix="$" />
@@ -920,7 +915,7 @@ export default function AddShoeScreen() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {step === 'review' ? (
         <Pressable style={[styles.publish, saving && styles.disabled]} onPress={() => void publish()} disabled={saving}>
-          {saving ? <ActivityIndicator color={colors.black} /> : <Text style={styles.publishText}>Add to My Market</Text>}
+          {saving ? <ActivityIndicator color={colors.black} /> : <Text style={styles.publishText}>Publish pair</Text>}
         </Pressable>
       ) : (
         <Pressable

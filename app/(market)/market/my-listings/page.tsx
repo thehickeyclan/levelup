@@ -1,22 +1,8 @@
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
 import { fetchMyListings } from '@/lib/market/my-listings-data';
 import { MyListingsClient } from './my-listings-client';
-
-async function pendingOfferCount(tenantSlug: string, userId: string): Promise<number> {
-  const admin = createAdminClient(tenantSlug);
-  const { data: listings } = await admin.from('market_listings').select('id').eq('seller_id', userId);
-  const ids = (listings ?? []).map((l) => l.id as string);
-  if (!ids.length) return 0;
-  const { count } = await admin
-    .from('market_offers')
-    .select('id', { count: 'exact', head: true })
-    .in('listing_id', ids)
-    .eq('status', 'pending');
-  return count ?? 0;
-}
 
 export default async function MyListingsPage() {
   const headersList = await headers();
@@ -30,9 +16,8 @@ export default async function MyListingsPage() {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const [groups, pendingOffers, browsePairCount] = await Promise.all([
-    fetchMyListings(supabase, user.id),
-    pendingOfferCount(tenant.slug, user.id),
+  const [groups, browsePairCount] = await Promise.all([
+    fetchMyListings(supabase, user.id, tenant.slug),
     supabase
       .from('market_listings')
       .select('id', { count: 'exact', head: true })
@@ -44,7 +29,7 @@ export default async function MyListingsPage() {
   return (
     <MyListingsClient
       groups={groups}
-      pendingOffers={pendingOffers}
+      pendingOffers={groups.pairs.reduce((sum, pair) => sum + pair.pending_offer_count, 0)}
       browsePairCount={browsePairCount}
     />
   );

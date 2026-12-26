@@ -60,6 +60,9 @@ async function applyListingUpdate(
       payload = withoutPurchasePrivateListingFields(payload);
       continue;
     }
+    // Never report a display-only pair as saved if the column is unavailable.
+    if (isMissingColumnError(msg, 'accepts_offers') && payload.accepts_offers === false &&
+      (payload.listing_type === 'collection' || payload.listing_type === 'sell')) return result;
     if (isMissingColumnError(msg, 'accepts_offers') && 'accepts_offers' in payload) {
       payload = withoutColumn(payload, 'accepts_offers');
       continue;
@@ -79,6 +82,7 @@ async function applyListingUpdate(
 
 async function fetchListingForDetail(
   supabase: SupabaseClient,
+  tenantSlug: string,
   id: string
 ): Promise<Record<string, unknown> | null> {
   const attempts: { images: string | null; ai: boolean }[] = [
@@ -94,7 +98,7 @@ async function fetchListingForDetail(
     if (attempt.ai) embeds.push('market_ai_analysis(*)');
     const select = embeds.length ? `*, ${embeds.join(', ')}` : '*';
 
-    const result = await supabase.from('market_listings').select(select).eq('id', id).maybeSingle();
+    const result = await supabase.from('market_listings').select(select).eq('tenant_slug', tenantSlug).eq('id', id).maybeSingle();
     if (!result.error && result.data) {
       return result.data as unknown as Record<string, unknown>;
     }
@@ -118,7 +122,7 @@ export async function GET(
     const supabase = db;
     const { id } = await params;
 
-    const listing = await fetchListingForDetail(supabase, id);
+    const listing = await fetchListingForDetail(supabase, tenant.slug, id);
     if (!listing) {
       return NextResponse.json({ error: 'Listing not found' }, { status: 404 });
     }

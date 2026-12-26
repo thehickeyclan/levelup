@@ -85,7 +85,7 @@ export default function MarketScreen() {
   const [savedOnly, setSavedOnly] = useState(false);
   const [size, setSize] = useState('');
   const busy = useRef(new Set<string>());
-  function create(mode: 'sell' | 'trade' | 'collection') {
+  function create(mode: 'sell' | 'trade' | 'offers' | 'vault') {
     setPost(false);
     if (!session) return promptSignIn(router, 'post a pair');
     router.push({ pathname: '/add-shoe', params: { mode } });
@@ -215,7 +215,7 @@ export default function MarketScreen() {
             {session && (
               <View style={styles.row}>
                 <Pressable style={styles.icon} onPress={() => router.push('/my-market')}>
-                  <Text style={styles.short}>My shoes</Text>
+                  <Text style={styles.short}>My Vault</Text>
                 </Pressable>
                 <Pressable style={styles.icon} onPress={() => router.push('/market-activity')}>
                   <Text style={styles.short}>
@@ -409,7 +409,8 @@ export default function MarketScreen() {
             [
               ['sell', 'Sell', 'Set a price and choose whether to take offers.'],
               ['trade', 'Trade', 'Tell other wrestlers what you want in return.'],
-              ['collection', 'Showcase', 'Share your collection. You can turn offers off.'],
+              ['offers', 'Accept offers', 'Get bids without setting a price.'],
+              ['vault', 'Vault', 'Show your pair publicly with offers off.'],
             ] as const
           ).map(([id, title, copy]) => (
             <Pressable accessibilityRole="button" key={id} onPress={() => create(id)} style={styles.option}>

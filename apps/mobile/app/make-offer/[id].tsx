@@ -226,7 +226,7 @@ export default function MakeOfferScreen() {
           ) : (
             <View style={styles.emptyTrade}>
               <Text style={styles.emptyTradeTitle}>Add a pair first</Text>
-              <Text style={styles.emptyTradeText}>You need one active shoe in My Market to include it in a trade offer.</Text>
+              <Text style={styles.emptyTradeText}>You need one active shoe in My Vault to include it in a trade offer.</Text>
               <Pressable
                 style={styles.secondaryButton}
                 onPress={() => router.push({ pathname: '/add-shoe', params: { mode: 'trade' } })}

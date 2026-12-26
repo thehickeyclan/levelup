@@ -1,3 +1,5 @@
+import { VaultSharePanel } from '@/components/vault-share-panel';
+import { Modal as StoryModal } from 'react-native';
 import { safetyTip, dollars, canTrade, takesOffers } from '@/lib/market-stories';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -104,6 +106,7 @@ export default function ListingDetailScreen() {
   const [error, setError] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
   const [savingFollow, setSavingFollow] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [question, setQuestion] = useState('');
   const [sendingQuestion, setSendingQuestion] = useState(false);
@@ -471,9 +474,23 @@ export default function ListingDetailScreen() {
           <Pressable style={[styles.actionButton, styles.actionButtonPrimary]} onPress={() => router.push(`/manage-listing/${id}`)}>
             <Text style={styles.buttonText}>Manage listing</Text>
           </Pressable>
-          <Pressable style={[styles.actionButton, styles.actionButtonSecondary]} onPress={() => void shareListing()}>
-            <Text style={styles.actionButtonSecondaryText}>Share</Text>
-          </Pressable>
+          {listing.status === 'active' && (
+            <>
+              <Pressable style={[styles.actionButton, styles.actionButtonSecondary]} onPress={() => setStoryOpen(true)}>
+                <Text style={styles.actionButtonSecondaryText}>Share</Text>
+              </Pressable>
+              {storyOpen && (
+                <StoryModal animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setStoryOpen(false)}>
+                  <ScrollView style={{ backgroundColor: '#0a0a0a' }} contentContainerStyle={{ padding: 20, gap: 14, paddingBottom: 52 }}>
+                    <Pressable style={{ alignSelf: 'flex-end', padding: 14 }} onPress={() => setStoryOpen(false)}>
+                      <Text style={{ color: '#dfbb78', fontWeight: '700' }}>Close</Text>
+                    </Pressable>
+                    <VaultSharePanel key={listing.id} id={listing.id} />
+                  </ScrollView>
+                </StoryModal>
+              )}
+            </>
+          )}
         </View>
       ) : (
         <>
@@ -513,7 +530,7 @@ export default function ListingDetailScreen() {
               ) : null}
             </View>
             {isCollection && !canMakeOffer ? (
-              <Text style={styles.actionHint}>This pair is shown as a collection piece. Message the owner if you want to ask about it.</Text>
+              <Text style={styles.actionHint}>Vault only. This pair is on display and closed to offers.</Text>
             ) : null}
             <View style={styles.utilityGrid}>
               <Pressable style={styles.utilityButton} onPress={() => reportContent('listing', listing?.id ?? '')}>

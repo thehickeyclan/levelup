@@ -1,5 +1,8 @@
 'use client';
 
+import { VaultChoices } from '@/components/market/listing-type-quick-actions';
+import { saleCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -18,7 +21,6 @@ import {
   type MarketWearState,
 } from '@/lib/market/wear-state';
 import {
-  SELLER_LISTING_TYPE_OPTIONS,
   type MarketListingType,
 } from '@/lib/market/listing-type-options';
 import { ListingPhotoGrid } from '@/components/market/listing-photo-grid';
@@ -41,10 +43,7 @@ import {
   emptyCollectionPurchaseNotes,
   type CollectionPurchaseNotes,
 } from '@/components/market/collection-purchase-notes';
-import {
-  ListingTypeQuickActions,
-  type ListingTypePatch,
-} from '@/components/market/listing-type-quick-actions';
+
 import {
   fetchListingImagesForClient,
   normalizeListingImagesForClient,
@@ -217,15 +216,11 @@ export default function EditListingPage() {
           listing_type: rawType === 'vault' ? 'collection' : ((rawType as MarketListingType) || 'collection'),
           open_to_trade: Boolean(l.open_to_trade),
           accepts_offers:
-            rawType === 'vault' ||
-            rawType === 'collection' ||
-            rawType === 'sell'
-              ? l.accepts_offers !== false
-              : Boolean(l.accepts_offers),
+            rawType === 'vault' || ((rawType === 'collection' || rawType === 'sell') && l.accepts_offers !== false),
           price_cents:
-            l.price_cents != null ? String(Math.round(Number(l.price_cents) / 100)) : '',
+            l.price_cents != null ? String(Number(l.price_cents) / 100) : '',
           shipping_cents:
-            l.shipping_cents != null ? String(Math.round(Number(l.shipping_cents) / 100)) : '10',
+            l.shipping_cents != null ? String(Number(l.shipping_cents) / 100) : '10',
           description: String(l.description ?? ''),
           collector_notes: String(l.collector_notes ?? ''),
           rarity: normalizeMarketRarity(l.rarity as string | null) ?? '',
@@ -824,7 +819,11 @@ export default function EditListingPage() {
     }
   };
 
-  const save = async () => {
+  const save = async (publishArchived = false) => {
+    if (isPricedListing && !saleCents(form.price_cents)) {
+      setError('Enter a price like 75 or 74.99, or choose Accept offers.');
+      return;
+    }
     setError(null);
     let expectedPhotoCount = images.length;
     if (status === 'active' && expectedPhotoCount === 0) {
@@ -861,7 +860,7 @@ export default function EditListingPage() {
         body: JSON.stringify({
           ...savePayload(),
           description,
-          status: status === 'draft' ? 'active' : status,
+          status: status === 'draft' || publishArchived ? 'active' : status,
         }),
       });
       const data = await res.json();
@@ -898,20 +897,14 @@ export default function EditListingPage() {
     }
   };
 
-  const setListingType = (listingType: MarketListingType) => {
-    if (modeBlockedReason && listingType !== form.listing_type) return;
+  const selectedMode = form.listing_type === 'collection' ? (form.accepts_offers ? 'offers' : 'vault') : form.listing_type;
+  const setListingType = (mode: VaultMode) => {
+    const { listing_type: listingType } = vaultSettings(mode);
     setForm((f) => ({
       ...f,
-      listing_type: listingType,
-      open_to_trade: listingType === 'sell' ? f.open_to_trade : false,
-      accepts_offers:
-        listingType === 'collection' || listingType === 'sell'
-          ? f.listing_type === listingType
-            ? f.accepts_offers
-            : true
-          : false,
+      ...vaultSettings(mode, f.listing_type === 'sell' ? f.accepts_offers : false, f.open_to_trade),
       price_cents: listingType === 'sell' ? f.price_cents : '',
-      shipping_cents: listingType === 'collection' ? '0' : f.shipping_cents,
+      shipping_cents: listingType === 'collection' ? '0' : f.listing_type === 'collection' ? '10' : f.shipping_cents,
     }));
   };
 
@@ -926,7 +919,7 @@ export default function EditListingPage() {
   if (loadError) {
     return (
       <div className="px-4 py-8 max-w-lg mx-auto space-y-4">
-        <BackLink fallbackHref="/market/my-listings" label="My Market" />
+        <BackLink fallbackHref="/market/my-listings" label="My Vault" />
         <p className="text-destructive">{loadError}</p>
       </div>
     );
@@ -942,38 +935,6 @@ export default function EditListingPage() {
           Fix brand, model, photos, and description — your changes save to this listing.
         </p>
       </div>
-
-      <ListingTypeQuickActions
-        listingId={listingId}
-        currentType={form.listing_type}
-        currentPriceCents={
-          form.price_cents ? Math.round(Number(form.price_cents) * 100) : null
-        }
-        compact
-        modeBlockedReason={modeBlockedReason}
-        activeTradeId={activeTradeId}
-        onUpdated={(patch: ListingTypePatch) => {
-          setForm((f) => ({
-            ...f,
-            listing_type: patch.listing_type,
-            price_cents:
-              patch.price_cents != null ? String(Math.round(patch.price_cents / 100)) : '',
-            shipping_cents:
-              patch.shipping_cents != null
-                ? String(Math.round(patch.shipping_cents / 100))
-                : patch.listing_type === 'collection'
-                  ? '0'
-                  : f.shipping_cents,
-            open_to_trade: patch.listing_type === 'sell' ? f.open_to_trade : false,
-            accepts_offers:
-              patch.listing_type === 'collection' || patch.listing_type === 'sell'
-                ? true
-                : false,
-          }));
-          setModeBlockedReason(null);
-          setActiveTradeId(null);
-        }}
-      />
 
       <div className="grid gap-4">
         <div>
@@ -1288,31 +1249,7 @@ export default function EditListingPage() {
 
       <div className="space-y-3">
         <Label>Listing type</Label>
-        <div className="space-y-2">
-          {SELLER_LISTING_TYPE_OPTIONS.map((opt) => {
-            const isCurrent = form.listing_type === opt.value;
-            const disabled = Boolean(modeBlockedReason) && !isCurrent;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                disabled={disabled}
-                onClick={() => setListingType(opt.value)}
-                className={cn(
-                  'w-full text-left rounded-lg border px-3 py-3 transition-colors',
-                  isCurrent
-                    ? 'border-accent bg-accent/10'
-                    : disabled
-                      ? 'border-border/50 opacity-50 cursor-not-allowed'
-                      : 'border-border hover:border-accent/40'
-                )}
-              >
-                <p className="text-sm font-medium">{opt.label}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{opt.hint}</p>
-              </button>
-            );
-          })}
-        </div>
+        <VaultChoices value={selectedMode} select={setListingType} disabled={Boolean(modeBlockedReason)} />
         {modeBlockedReason ? (
           <p className="text-xs text-muted-foreground">
             {modeBlockedReason}
@@ -1326,42 +1263,9 @@ export default function EditListingPage() {
             ) : null}
           </p>
         ) : null}
-        {isCollection ? (
-          <p className="text-xs text-muted-foreground">
-            Collection pairs show on your profile — not for sale until you move them to Offers.
-          </p>
-        ) : null}
+        <p className="text-sm text-muted-foreground">Published pairs are public. Choose Vault to turn off all offers.</p>
       </div>
-
       <CollectionPurchaseNotesFields notes={purchaseNotes} onChange={setPurchaseNotes} />
-
-      {isCollection ? (
-        <div className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-3">
-          <div>
-            <p className="text-sm text-foreground">Accept offers</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Let buyers make unsolicited offers on pairs in your collection
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={form.accepts_offers}
-            onClick={() => setForm((f) => ({ ...f, accepts_offers: !f.accepts_offers }))}
-            className={cn(
-              'relative w-11 h-6 rounded-full transition-colors shrink-0',
-              form.accepts_offers ? 'bg-accent' : 'bg-muted'
-            )}
-          >
-            <span
-              className={cn(
-                'absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform',
-                form.accepts_offers ? 'translate-x-5' : 'translate-x-0.5'
-              )}
-            />
-          </button>
-        </div>
-      ) : null}
 
       {isPricedListing ? (
         <div className="space-y-3">
@@ -1385,7 +1289,7 @@ export default function EditListingPage() {
             <div>
               <p className="text-sm text-foreground">Accept offers</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                On by default — buyers can offer below your list price
+                Buyers can offer less than your asking price.
               </p>
             </div>
             <button
@@ -1495,7 +1399,11 @@ export default function EditListingPage() {
           className="w-full min-h-[44px] rounded-full"
           disabled={saving}
           onClick={() => {
-            const next = status === 'active' ? 'archived' : 'active';
+            if (status === 'archived') {
+              void save(true);
+              return;
+            }
+            const next = 'archived';
             void (async () => {
               try {
                 const res = await fetch(`/api/market/listings/${listingId}`, {

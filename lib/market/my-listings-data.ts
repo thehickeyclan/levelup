@@ -16,6 +16,7 @@ export type MyListingRow = {
   listing_type: string;
   price_cents: number | null;
   open_to_trade: boolean;
+  accepts_offers: boolean | null;
   primary_image_url: string | null;
   condition_label: string;
   pending_offer_count: number;
@@ -38,68 +39,64 @@ type ListingDb = {
   listing_type: string;
   price_cents: number | null;
   open_to_trade: boolean;
+  accepts_offers: boolean | null;
   locked_buyer_id: string | null;
   market_listing_images: { public_url: string; display_order: number }[] | null;
 };
 
 export async function fetchMyListings(
   supabase: SupabaseClient,
-  userId: string
+  userId: string,
+  tenantSlug: string,
 ): Promise<{
   pairs: MyListingRow[];
   soldTraded: MyListingRow[];
   drafts: MyListingRow[];
   archived: MyListingRow[];
 }> {
-  const { data: rows } = await supabase
-    .from('market_listings')
-    .select(`
-      id, title, brand, model, size, condition, wear_state, status, listing_type,
-      price_cents, open_to_trade, locked_buyer_id,
-      market_listing_images(public_url, clean_public_url, use_clean, display_order)
-    `)
-    .eq('seller_id', userId)
-    .in('status', ['active', 'draft', 'sold', 'traded', 'archived', 'pending_sale'])
-    .order('created_at', { ascending: false });
-
-  const listings = (rows ?? []) as ListingDb[];
-  const ids = listings.map((l) => l.id);
-
+  const listings: ListingDb[] = [];
   const offerCounts = new Map<string, number>();
   const pendingOrderListingIds = new Set<string>();
   const tradeByListing = new Map<string, string>();
-
-  if (ids.length) {
-    const { data: offers } = await supabase
-      .from('market_offers')
-      .select('listing_id')
-      .in('listing_id', ids)
-      .eq('status', 'pending');
-    for (const o of offers ?? []) {
-      const lid = o.listing_id as string;
-      offerCounts.set(lid, (offerCounts.get(lid) ?? 0) + 1);
-    }
-
-    const { data: pendingOrders } = await supabase
-      .from('market_orders')
-      .select('listing_id')
-      .in('listing_id', ids)
-      .in('status', ['pending_payment', 'paid', 'shipped']);
-    for (const o of pendingOrders ?? []) {
-      pendingOrderListingIds.add(o.listing_id as string);
-    }
-
-    const { data: activeTrades } = await supabase
-      .from('market_trades')
+  const pageSize = 100;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('market_listings')
+      .select(`
+        id, title, brand, model, size, condition, wear_state, status, listing_type,
+        price_cents, open_to_trade, accepts_offers, locked_buyer_id,
+        market_listing_images(public_url, clean_public_url, use_clean, display_order)
+      `)
+      .eq('tenant_slug', tenantSlug)
+      .eq('seller_id', userId)
+      .in('status', ['active','draft','sold','traded','archived','pending_sale'])
+      .order('created_at', { ascending: false }).order('id')
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    if (!data?.length) break;
+    listings.push(...data);
+    const ids = data.map(row => row.id);
+    const tradeQuery = (field: string) => supabase.from('market_trades')
       .select('id, initiator_listing_id, receiver_listing_id')
-      .in('status', [...ACTIVE_TRADE_STATUSES]);
-
-    for (const t of activeTrades ?? []) {
-      const iid = t.initiator_listing_id as string;
-      const rid = t.receiver_listing_id as string;
-      if (ids.includes(iid)) tradeByListing.set(iid, t.id as string);
-      if (ids.includes(rid)) tradeByListing.set(rid, t.id as string);
+      .in('status', [...ACTIVE_TRADE_STATUSES]).in(field, ids).limit(pageSize);
+    const [orders, outgoing, incoming] = await Promise.all([
+      supabase.from('market_orders').select('listing_id').in('listing_id', ids)
+        .in('status', ['pending_payment','paid','shipped']).limit(1000),
+      tradeQuery('initiator_listing_id'), tradeQuery('receiver_listing_id'),
+    ]);
+    if (orders.error || incoming.error || outgoing.error) throw orders.error || incoming.error || outgoing.error;
+    for (const order of orders.data) pendingOrderListingIds.add(order.listing_id);
+    for (const trade of [...incoming.data, ...outgoing.data]) {
+      tradeByListing.set(trade.initiator_listing_id, trade.id);
+      tradeByListing.set(trade.receiver_listing_id, trade.id);
     }
+    for (let from = 0; ; from += 500) {
+      const offers = await supabase.from('market_offers').select('listing_id')
+        .in('listing_id', ids).eq('status','pending').order('id').range(from, from + 499);
+      if (offers.error) throw offers.error;
+      for (const o of offers.data) offerCounts.set(o.listing_id, (offerCounts.get(o.listing_id) ?? 0) + 1);
+      if (offers.data.length < 500) break;
+    }
+    if (data.length < pageSize) break;
   }
 
   const mapped: MyListingRow[] = listings.map((l) => {
@@ -124,22 +121,22 @@ export async function fetchMyListings(
       listing_type: l.listing_type,
       price_cents: l.price_cents,
       open_to_trade: l.open_to_trade,
+      accepts_offers: l.accepts_offers,
       primary_image_url: primaryListingImageUrl(l.market_listing_images),
       condition_label: listingConditionDisplay(wear, l.condition),
       pending_offer_count: pending,
       can_delete:
-        (l.status === 'draft' || l.status === 'active' || l.listing_type === 'collection') &&
-        !hasPendingOrder &&
-        pending === 0,
-      can_archive: l.status === 'active' && !hasPendingOrder,
-      can_change_mode: mode.can_change_mode,
-      mode_blocked_reason: mode.blocked_reason,
+        (l.status === 'draft' || l.status === 'active' || l.status === 'archived') &&
+        !hasPendingOrder && mode.can_change_mode,
+      can_archive: l.status === 'active' && !hasPendingOrder && mode.can_change_mode,
+      can_change_mode: mode.can_change_mode && !hasPendingOrder,
+      mode_blocked_reason: mode.blocked_reason || (hasPendingOrder ? 'An order is in progress for this pair.' : null),
       active_trade_id: mode.active_trade_id,
     };
   });
 
   return {
-    pairs: mapped.filter((l) => l.status === 'active'),
+    pairs: mapped.filter((l) => l.status === 'active' || l.status === 'pending_sale'),
     soldTraded: mapped.filter((l) => l.status === 'sold' || l.status === 'traded'),
     drafts: mapped.filter((l) => l.status === 'draft'),
     archived: mapped.filter((l) => l.status === 'archived'),

@@ -189,6 +189,9 @@ export async function POST(req: NextRequest) {
     ) {
       insertRow = withoutPurchasePrivateListingFields(insertRow);
     } else if (isMissingColumnError(msg, 'accepts_offers') && 'accepts_offers' in insertRow) {
+      if (row.accepts_offers === false && (listingType === 'collection' || listingType === 'sell')) {
+        return NextResponse.json({error:'Could not turn off offers. Please try again.'},{status:503});
+      }
       insertRow = withoutColumn(insertRow, 'accepts_offers');
     } else if (isMissingColumnError(msg, 'collector_notes') && 'collector_notes' in insertRow) {
       insertRow = withoutColumn(insertRow, 'collector_notes');

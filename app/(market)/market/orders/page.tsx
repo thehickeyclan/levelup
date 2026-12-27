@@ -1,3 +1,4 @@
+import { marketSellerPayout } from '@/lib/market/fees';
 import { pendingOfferCount } from '@/lib/market/seller-offers-data';
 import { Suspense } from 'react';
 import { headers } from 'next/headers';
@@ -30,10 +31,11 @@ export default async function MarketOrdersPage({
     supabase
       .from('market_orders')
       .select(`
-        id, order_ref, status, amount_cents, shipping_cents, seller_payout_cents, created_at,
+        id, order_ref, status, amount_cents, shipping_cents, seller_payout_cents, seller_paid_at, platform_fee_cents, created_at,
         listing_id, buyer_id, seller_id, tracking_number,
         market_listings(title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order))
       `)
+      .eq('tenant_slug', tenant.slug)
       .or(`buyer_id.eq.${user.id},seller_id.eq.${user.id}`)
       .order('created_at', { ascending: false })
       .limit(50),
@@ -54,7 +56,7 @@ export default async function MarketOrdersPage({
       status: row.status as string,
       amount_cents: row.amount_cents as number,
       shipping_cents: (row.shipping_cents as number) ?? 0,
-      seller_payout_cents: (row.seller_payout_cents as number) ?? 0,
+      seller_payout_cents: isBuyer ? null : marketSellerPayout(row),
       created_at: row.created_at as string,
       listing_id: row.listing_id as string,
       listing_title:

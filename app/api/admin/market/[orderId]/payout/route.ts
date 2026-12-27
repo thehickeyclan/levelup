@@ -1,5 +1,5 @@
 import { getStripeInstance } from '@/lib/stripe/webhooks';
-import { calcMarketFees } from '@/lib/market/fees';
+import { marketSellerPayout } from '@/lib/market/fees';
 import { resolvePayoutRecipientId } from '@/lib/market/seller';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
@@ -31,6 +31,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
     method?: string;
     reference?: string;
     note?: string;
+    amountCents?: number;
+    verifyOnly?: boolean;
   };
 
   const method = (body.method || 'other').trim().toLowerCase();
@@ -39,22 +41,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
   const seller_payout_reference = body.reference?.trim() || null;
   const seller_payout_note = body.note?.trim() || null;
 
-  if (!seller_payout_reference)
+  if (body.verifyOnly !== true && !seller_payout_reference)
     return NextResponse.json({ error: 'Record a payment reference.' }, { status: 400 });
   const { data: order } = await admin
     .from('market_orders')
     .select(
-      'stripe_payment_intent_id,amount_cents,shipping_cents,seller_payout_cents,seller_id,payout_recipient_id,delivered_at'
+      'stripe_payment_intent_id,amount_cents,shipping_cents,platform_fee_cents,seller_payout_cents,seller_id,payout_recipient_id,delivered_at'
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', orderId)
     .eq('status', 'completed')
     .is('seller_paid_at', null)
     .maybeSingle();
+  const due = order && marketSellerPayout(order);
   if (
     !order?.stripe_payment_intent_id ||
     !order.delivered_at ||
-    calcMarketFees(order.amount_cents).payoutCents !== order.seller_payout_cents ||
+    due == null || body.amountCents !== due ||
     order.payout_recipient_id !== (await resolvePayoutRecipientId(admin, order.seller_id))
   )
     return NextResponse.json({ error: 'Verify delivery, seller and payout first.' }, { status: 409 });
@@ -97,10 +100,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
     if (reports.error || reports.data?.length)
       return NextResponse.json({ error: 'Resolve the dispute first.' }, { status: 409 });
   }
+  if (body.verifyOnly === true) return NextResponse.json({ amountCents: due });
   const { data: recorded, error } = await admin
     .from('market_orders')
     .update({
       seller_paid_at: now,
+      seller_payout_cents: due,
       seller_payout_method,
       seller_payout_reference,
       seller_payout_note,
@@ -109,6 +114,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
     .eq('tenant_slug', tenant.slug)
     .eq('status', 'completed')
     .is('seller_paid_at', null)
+    .eq('stripe_payment_intent_id', order.stripe_payment_intent_id)
+    .eq('amount_cents', order.amount_cents)
+    .eq('shipping_cents', order.shipping_cents)
+    .eq('platform_fee_cents', order.platform_fee_cents)
+    .eq('seller_payout_cents', order.seller_payout_cents)
+    .eq('payout_recipient_id', order.payout_recipient_id)
+    .eq('seller_id', order.seller_id)
+    .eq('delivered_at', order.delivered_at)
     .select('id')
     .maybeSingle();
   if (!recorded)

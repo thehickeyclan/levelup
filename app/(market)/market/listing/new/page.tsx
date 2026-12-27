@@ -910,8 +910,10 @@ export default function NewListingPage() {
                   )}
                   {amount != null && (
                     <p className="gp-note">
-                      You get {dollars(calcMarketFees(amount).payoutCents)} after the Guild fee, before
-                      shipping.
+                      You get {dollars(calcMarketFees(amount).payoutCents)} after the Guild fee
+                      {shippingValid && Number(form.shipping_cents) > 0
+                        ? ` plus ${dollars(Math.round(Number(form.shipping_cents) * 100))} for postage.`
+                        : '.'} You buy the label.
                     </p>
                   )}
                   {!shippingValid && (

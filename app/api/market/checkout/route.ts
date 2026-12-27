@@ -1,4 +1,4 @@
-import { calcMarketFees } from '@/lib/market/fees';
+import { marketSellerPayout } from '@/lib/market/fees';
 import { resolvePayoutRecipientId } from '@/lib/market/seller';
 import { offerSize } from '@/lib/market/checkout-state';
 import { inventory } from '@/lib/market/reservation';
@@ -65,14 +65,12 @@ export async function POST(req: NextRequest) {
       .eq('accepted_order_id', order.id)
       .maybeSingle();
     if (offerErr || (offer && offer.status !== 'accepted')) return fail('Offer unavailable. Refresh Orders.');
-    const fees = calcMarketFees(order.amount_cents);
     const sizeRows = await inventory(admin, listingId);
     if (
       order.seller_id === buyer ||
       order.amount_cents <= 0 ||
       order.shipping_cents !== (listing.shipping_cents ?? 0) ||
-      order.platform_fee_cents !== fees.feeCents ||
-      order.seller_payout_cents !== fees.payoutCents ||
+      marketSellerPayout(order) === null ||
       order.payout_recipient_id !== (await resolvePayoutRecipientId(admin, listing.seller_id)) ||
       (sizeRows.length ? !sizeRows.some((r) => r.size === Number(order!.size_us)) : order.size_us != null)
     )

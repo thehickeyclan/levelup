@@ -304,6 +304,9 @@ export default function MarketOrderDetailPage() {
       order.payout_status !== 'na' ? (
         <div className="rounded-lg border border-border p-4 space-y-1">
           <p className="text-sm font-medium">Your payout: ${(order.payout_cents / 100).toFixed(2)}</p>
+          {order.payout_status !== 'paid' && order.shipping_cents > 0 && (
+            <p className="text-sm">Includes ${(order.shipping_cents / 100).toFixed(2)} for postage. You buy the label.</p>
+          )}
           <p className="text-sm text-muted-foreground">{payoutStatusLine(order)}</p>
         </div>
       ) : null}

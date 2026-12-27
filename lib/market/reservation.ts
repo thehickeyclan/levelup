@@ -81,7 +81,7 @@ export async function reserveOrder(
     )
       return null;
     const amount = offer?.amount ?? Number(pair.price_cents);
-    if (!Number.isSafeInteger(amount) || amount < 100 || pair.shipping_cents < 0) return null;
+    if (!Number.isSafeInteger(amount) || amount < 100 || !Number.isSafeInteger(pair.shipping_cents ?? 0) || pair.shipping_cents < 0) return null;
     const sizes = await inventory(db, id);
     if (sizes.length) {
       const available = sizes.filter((s) => s.qty > 0);
@@ -113,7 +113,7 @@ export async function reserveOrder(
         amount_cents: amount,
         shipping_cents: pair.shipping_cents ?? 0,
         platform_fee_cents: feeCents,
-        seller_payout_cents: payoutCents,
+        seller_payout_cents: payoutCents + (pair.shipping_cents ?? 0),
         created_at: stamp,
         status: 'pending_payment',
         seller_condition: pair.condition,

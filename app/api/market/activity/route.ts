@@ -248,7 +248,7 @@ export async function GET() {
     const listing = visiblePair(o.market_listings as ListingEmbed | ListingEmbed[]);
     const status = o.status as string;
     const isBuyer = (o.buyer_id as string) === userId;
-    const amount = dollars(Number(o.amount_cents) + (isBuyer ? Number(o.shipping_cents ?? 0) : 0));
+    const amount = dollars(Number(o.amount_cents) + Number(o.shipping_cents ?? 0));
     const line =
       status === 'pending_payment'
         ? isBuyer

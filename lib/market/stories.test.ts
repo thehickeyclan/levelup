@@ -7,6 +7,7 @@ import {
   shoeName,
   sizeLabel,
   pairLabel,
+  offerLabel,
   storyReels,
   start,
   step,
@@ -78,7 +79,15 @@ describe('Shoe stories', () => {
     expect(shoeName({ ...shoe, model: 'Nike Freek' })).toBe('Nike Freek');
     expect(sizeLabel(shoe)).toBe('9.5M / 11W');
     expect(pairLabel(shoe)).toBe('$65.99');
-    expect(pairLabel(trade)).toBe('Trade');
+  });
+  it('describes availability without suggesting a second action in the preview', () => {
+    const offers = { ...shoe, price_cents: null };
+    expect(pairLabel(offers)).toBe('Open to offers');
+    expect(offerLabel(offers)).toBe('Open to offers');
+    expect(offerLabel(shoe)).toBe('For sale');
+    expect(offerLabel({ ...shoe, open_to_trade: true })).toBe('Sale or trade');
+    expect(pairLabel(trade)).toBe('For trade');
+    expect(pairLabel({ ...trade, listing_type: 'collection' })).toBe('Showcase');
   });
   it('matches existing checkout and offer rules including trade-only and showcase opt-outs', () => {
     for (const row of [

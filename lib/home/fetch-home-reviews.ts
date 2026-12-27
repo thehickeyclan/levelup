@@ -1,4 +1,6 @@
-import { createAdminClient } from '@/lib/supabase/admin';
+import { fetchHomeShoes } from './home-shoes';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createAdminClientIfAvailable } from '@/lib/supabase/admin';
 
 export type HomeReview = {
   id: string;
@@ -16,9 +18,7 @@ export type HomeReviewStats = {
   coachCount: number;
 };
 
-export async function fetchHomeReviews(tenantSlug: string, limit = 10): Promise<HomeReview[]> {
-  const admin = createAdminClient(tenantSlug);
-
+async function fetchHomeReviews(admin: SupabaseClient, limit: number): Promise<HomeReview[]> {
   const { data: reviews, error } = await admin
     .from('reviews_anonymous')
     .select('id, athlete_id, rating, comment, created_at')
@@ -65,12 +65,22 @@ export async function fetchHomeReviews(tenantSlug: string, limit = 10): Promise<
   });
 }
 
-export async function fetchHomeReviewStats(tenantSlug: string): Promise<HomeReviewStats> {
-  const admin = createAdminClient(tenantSlug);
-
+async function fetchHomeReviewStats(admin: SupabaseClient): Promise<HomeReviewStats> {
   const [sessionsRes, coachesRes] = await Promise.all([
     admin.from('sessions').select('id', { count: 'exact', head: true }).eq('status', 'completed'),
     admin.from('athletes').select('id', { count: 'exact', head: true }).eq('active', true),
   ]);
   return { sessionCount: sessionsRes.count ?? 0, coachCount: coachesRes.count ?? 0 };
+}
+
+export async function fetchLandingContent(tenantSlug: string, home: boolean) {
+  const admin = createAdminClientIfAvailable(tenantSlug);
+  const emptyStats = { sessionCount: 0, coachCount: 0 };
+  if (!admin) return { reviews: [], stats: emptyStats, shoes: [] };
+  const [reviews, stats, shoes] = await Promise.all([
+    fetchHomeReviews(admin, 5).catch(() => []),
+    fetchHomeReviewStats(admin).catch(() => emptyStats),
+    home ? fetchHomeShoes(admin, tenantSlug) : [],
+  ]);
+  return { reviews, stats, shoes };
 }

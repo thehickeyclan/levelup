@@ -347,6 +347,13 @@
 .gm-meter .gm-lit {
   background: #f1c574;
 }
+/* Repeated taps should advance photos without selecting the image underneath. */
+.gm-photo,
+.gm-angles {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
 .gm-photo {
   position: relative;
   flex: 1;
@@ -356,13 +363,24 @@
   overflow: hidden;
 }
 .gm-photo img {
+  pointer-events: none;
   width: 100%;
   height: 100%;
   object-fit: contain;
   position: absolute;
   inset: 0;
 }
+/* The tap zones span the photo. Keep focus on the visible arrows. */
+.gm-story .gm-photo button:focus {
+  outline: none;
+}
+.gm-photo button:focus-visible svg {
+  background: #111;
+  outline: 3px solid #f6ce80;
+  outline-offset: 2px;
+}
 .gm-photo button {
+  background: transparent;
   position: absolute;
   inset: 0 auto 0 0;
   display: flex;

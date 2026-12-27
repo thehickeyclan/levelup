@@ -5,7 +5,7 @@ import { ArrowRight, CalendarDays, Link2, Smartphone, Users } from 'lucide-react
 import { guildAppUrl } from '@/components/home/guild-app';
 import { ParentReviewsCarousel } from '@/components/home/parent-reviews-carousel';
 import { MarketSection } from '@/components/home/market-section';
-import { fetchHomeReviews, fetchHomeReviewStats } from '@/lib/home/fetch-home-reviews';
+import { fetchLandingContent } from '@/lib/home/fetch-home-reviews';
 import { EarningsPreview } from './earnings-preview';
 
 const steps = [
@@ -37,9 +37,8 @@ const questions = [
 ] as const;
 
 export async function CoachesLanding({ tenant, home = false }: { tenant: string; home?: boolean }) {
-  const [reviews, stats, qr] = await Promise.all([
-    fetchHomeReviews(tenant, 5),
-    fetchHomeReviewStats(tenant),
+  const [{ reviews, stats, shoes }, qr] = await Promise.all([
+    fetchLandingContent(tenant, home),
     QRCode.toDataURL(guildAppUrl, { width: 300, margin: 4, errorCorrectionLevel: 'M' }),
   ]);
   return (
@@ -192,22 +191,27 @@ export async function CoachesLanding({ tenant, home = false }: { tenant: string;
           </Link>
         </div>
       </section>
+      {home && <MarketSection shoes={shoes} />}
       <ParentReviewsCarousel reviews={reviews} stats={stats} />
-      <MarketSection />
+      {!home && <MarketSection />}
       <section className="mx-auto max-w-3xl px-5 py-10 md:py-16">
-        <h2 className="mb-5 font-serif text-3xl font-bold">Coach questions</h2>
-        {questions.map(([question, answer]) => (
-          <details key={question} className="group border-b border-white/15">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-5 font-semibold">
-              {question}
-              <span aria-hidden className="text-xl text-accent-light group-open:rotate-45">
-                +
-              </span>
-            </summary>
-            <p className="pb-5 leading-relaxed text-zinc-300">{answer}</p>
-          </details>
-        ))}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6">
+        {!home && (
+          <>
+            <h2 className="mb-5 font-serif text-3xl font-bold">Coach questions</h2>
+            {questions.map(([question, answer]) => (
+              <details key={question} className="group border-b border-white/15">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-5 font-semibold">
+                  {question}
+                  <span aria-hidden className="text-xl text-accent-light group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+                <p className="pb-5 leading-relaxed text-zinc-300">{answer}</p>
+              </details>
+            ))}
+          </>
+        )}
+        <div className={`flex flex-wrap items-center justify-center gap-x-6 ${home ? '' : 'mt-8'}`}>
           <a
             href={guildAppUrl}
             className="inline-flex min-h-12 items-center rounded-lg bg-[#dbb570] px-6 font-bold text-black"

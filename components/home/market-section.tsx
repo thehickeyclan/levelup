@@ -10,8 +10,8 @@ export function MarketSection() {
           <h2 className="font-serif text-xl md:text-2xl text-white">
             Buy, sell, and trade wrestling shoes.
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Snap photos, AI lists the shoe. Browse without an account.
+          <p className="text-sm text-zinc-300">
+            Browse without an account. Add photos to start a listing.
           </p>
         </div>
         <Link

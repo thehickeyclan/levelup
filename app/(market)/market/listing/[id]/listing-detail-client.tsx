@@ -1,5 +1,6 @@
 'use client';
 
+import { saleSteps, sellerSteps, sellerFees, tradeFees } from '@/apps/mobile/lib/market-terms';
 import { ReportPair } from '@/components/market/market-stories';
 import { safetyTip, dollars } from '@/apps/mobile/lib/market-stories';
 
@@ -628,6 +629,15 @@ export default function ListingDetailClient() {
                 )}
               </div>
             )}
+            <details className="text-sm leading-relaxed">
+              <summary className="cursor-pointer py-3 font-semibold text-accent">Payments, shipping and fees</summary>
+              <div className="space-y-3 pb-3">
+                <p>{saleSteps}</p>
+                <p>{sellerSteps}</p>
+                <p>{sellerFees}</p>
+                <p>{tradeFees}</p>
+              </div>
+            </details>
             {isSeller && canEdit && isActive ? (
               <div className="rounded-xl border border-border bg-card p-3">
                 <ListingTypeQuickActions

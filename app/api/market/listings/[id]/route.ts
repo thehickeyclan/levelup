@@ -1,3 +1,4 @@
+import {listingAmountError} from '@/lib/market/fees';
 import { correctCombatCopy } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient, createAdminClientIfAvailable } from '@/lib/supabase/admin';
@@ -435,6 +436,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const nextType = normalizeListingTypeForWrite((updates.listing_type ?? prevType) as string);
   const prevPrice = existing.price_cents as number | null | undefined;
   const nextPrice = (updates.price_cents !== undefined ? updates.price_cents : prevPrice) as number | null;
+
+  const amountError = listingAmountError((updates.status ?? existing.status) === 'active' && nextType === 'sell' ? nextPrice : null, updates.shipping_cents);
+  if (amountError) return NextResponse.json({ error: amountError }, { status: 400 });
 
   if (updates.accepts_offers !== undefined || nextType !== prevType || updates.price_cents !== undefined) {
     // Type change without an explicit flag → use sell/collection defaults (on).

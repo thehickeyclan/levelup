@@ -1,5 +1,5 @@
 import { VaultChoices } from '@/components/vault-choices';
-import { vaultSettings, saleCents, type VaultMode } from '@/lib/vault';
+import { vaultSettings, saleCents, postageCents, type VaultMode } from '@/lib/vault';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -38,6 +38,7 @@ type Listing = {
   description?: string | null;
   listing_type: string;
   status: string;
+  shipping_cents?: number | null;
   price_cents?: number | null;
   accepts_offers?: boolean | null;
   open_to_trade?: boolean | null;
@@ -74,6 +75,7 @@ export default function ManageListingScreen() {
   const [wearState, setWearState] = useState<WearState>('used');
   const [condition, setCondition] = useState('good');
   const [description, setDescription] = useState('');
+  const [shipping, setShipping] = useState('');
   const [price, setPrice] = useState('');
   const [acceptsOffers, setAcceptsOffers] = useState(true);
   const [openToTrade, setOpenToTrade] = useState(false);
@@ -105,6 +107,7 @@ export default function ManageListingScreen() {
       setLoadedCondition(next.condition ?? 'good');
       setLoadedWearState(normalizedWearState(next.wear_state));
       setDescription(next.description ?? '');
+      setShipping(next.shipping_cents != null ? String(next.shipping_cents / 100) : '');
       setPrice(next.price_cents != null ? String(next.price_cents / 100) : '');
       setAcceptsOffers(next.listing_type === 'vault' || next.accepts_offers !== false);
       setOpenToTrade(next.open_to_trade === true);
@@ -246,7 +249,8 @@ export default function ManageListingScreen() {
     const numericPrice = Number(price);
     if (!brand.trim() || !model.trim()) return setError('Enter the brand and model.');
     if (!Number.isFinite(numericSize) || numericSize <= 0) return setError('Enter a valid shoe size.');
-    if (listingType === 'sell' && !saleCents(price)) return setError('Enter a valid sale price.');
+    if (listingType === 'sell' && !saleCents(price)) return setError('Enter a price of at least $1.');
+    if (listingType === 'sell' && postageCents(shipping) == null) return setError('Enter shipping in dollars or 0 for free shipping.');
     setSaving(true);
     setError(null);
     try {
@@ -266,6 +270,7 @@ export default function ManageListingScreen() {
             : {}),
           description: description.trim() || null,
           listing_type: listingType,
+          ...(listingType === 'sell' ? { shipping_cents: postageCents(shipping) } : {}),
           price_cents: listingType === 'sell' ? Math.round(numericPrice * 100) : null,
           open_to_trade: listingType === 'sell' && openToTrade,
           accepts_offers: listingType !== 'trade' && acceptsOffers,
@@ -360,6 +365,7 @@ export default function ManageListingScreen() {
       {listingType === 'sell' ? (
         <>
           <Field label="Price" value={price} onChangeText={setPrice} placeholder="75" keyboardType="decimal-pad" prefix="$" />
+          <Field label="Shipping" value={shipping} onChangeText={setShipping} placeholder="0" keyboardType="decimal-pad" prefix="$" />
           <Toggle title="Accept offers" meta="Let members bid below ask." on={acceptsOffers} onPress={() => setAcceptsOffers((value) => !value)} />
           <Toggle title="Also open to trade" meta="Show this pair to members browsing trades." on={openToTrade} onPress={() => setOpenToTrade((value) => !value)} />
         </>

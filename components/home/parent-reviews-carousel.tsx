@@ -77,13 +77,6 @@ export function ParentReviewsCarousel({ reviews, stats }: Props) {
   if (stats.coachCount > 0) {
     statParts.push(`${stats.coachCount} coaches`);
   }
-  if (stats.stateCount > 0) {
-    statParts.push(`${stats.stateCount} ${stats.stateCount === 1 ? 'state' : 'states'}`);
-  }
-  if (stats.avgRating > 0) {
-    statParts.push(`${stats.avgRating} avg rating`);
-  }
-
   return (
     <section className="border-t border-accent/20 bg-black px-6 py-12">
       <div className="mx-auto max-w-3xl">
@@ -91,11 +84,11 @@ export function ParentReviewsCarousel({ reviews, stats }: Props) {
           What parents say
         </h2>
         <p className="mx-auto mt-2 max-w-xl text-center text-sm text-white/60">
-          Real feedback from families across North Carolina.
+          Feedback from families after training.
         </p>
 
         {statParts.length > 0 && (
-          <p className="mt-4 text-center text-xs font-medium uppercase tracking-wider text-white/45">
+          <p className="mt-4 text-center text-xs font-medium uppercase tracking-wider text-white/70">
             {statParts.join(' · ')}
           </p>
         )}

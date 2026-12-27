@@ -1,3 +1,4 @@
+import { dealGuide } from '@/lib/market-terms';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -42,12 +43,12 @@ import {
 
 type Listing = StoryShoe & { title: string };
 const filters = [
-  ['all', 'All'],
+  ['all', 'Shop'],
   ['sell', 'Buy now'],
   ['trade', 'Trade'],
   ['offer', 'Offers'],
   ['grails', 'Rare'],
-  ['collection', 'Collection'],
+  ['collection', 'Showcase'],
 ] as const;
 type MarketFilter = (typeof filters)[number][0];
 
@@ -153,7 +154,7 @@ export default function MarketScreen() {
   );
   const filtered = useMemo(() => {
     const matches = {
-      all: () => true,
+      all: (p: Listing) => savedOnly || canBuy(p) || canTrade(p) || takesOffers(p),
       sell: canBuy,
       trade: canTrade,
       offer: takesOffers,
@@ -212,7 +213,7 @@ export default function MarketScreen() {
                   Alert.alert(
                     'Before you deal',
                     safetyTip +
-                      ' Check the order in your account before shipping. Report suspicious listings with the flag button.',
+                      '\n\n' + dealGuide,
                   )
                 }
               >

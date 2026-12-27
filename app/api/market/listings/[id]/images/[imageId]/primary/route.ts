@@ -16,6 +16,7 @@ export async function POST(
   const { data: listing } = await supabase
     .from('market_listings')
     .select('seller_id')
+    .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
     .single();
 

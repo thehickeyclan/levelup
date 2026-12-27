@@ -1,11 +1,13 @@
 'use client';
 
+import * as Dialog from '@radix-ui/react-dialog';
+import { shoeSteps as stages, shoeNext, listingSummary, samePhotoOrder } from '@/apps/mobile/lib/shoe-wizard';
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
 import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Camera, Images, ArrowLeft, ArrowRight } from 'lucide-react';
+import { Camera, Images, ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { SELLER_AI_DISCLAIMER } from '@/lib/market/ai/prompts';
 import { buildListingDescription } from '@/lib/market/listing-description';
 
@@ -21,6 +23,7 @@ import { MARKET_BRANDS } from '@/lib/market/brands';
 import { MarketBrandSelect } from '@/components/market/market-brand-select';
 import { normalizeMarketRarity, type MarketRarity } from '@/lib/market/rarity';
 import {
+  listingImageDisplayUrl,
   fetchListingImagesForClient,
   normalizeListingImagesForClient,
   type MarketListingImageRow,
@@ -52,7 +55,7 @@ import { safeShoeDraft } from '@/apps/mobile/lib/shoe-copy';
 
 const MAX_PHOTOS = 6;
 type ListingImage = MarketListingImageRow & { id: string };
-const stages = ['Add photos', 'Confirm your pair', 'Post your pair'];
+
 const wearOptions = { used: 'Used', bnib: 'New in box', new_no_box: 'New, no box' };
 const flaws = ['Toe drag', 'Worn soles', 'Tears', 'Sole separation'];
 function gradeDisplay(value: string) {
@@ -75,6 +78,15 @@ export default function NewListingPage() {
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
 
   const [step, setStep] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const [multi, setMulti] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const submitting = useRef(false);
+  useEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0;
+    title.current?.focus({ preventScroll: true });
+  }, [step, leaving]);
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState(false);
   const [notice, setNotice] = useState('');
@@ -93,9 +105,7 @@ export default function NewListingPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const photoUploadLock = useRef(false);
-  const [purchaseNotes, setPurchaseNotes] = useState<CollectionPurchaseNotes>(
-    emptyCollectionPurchaseNotes(),
-  );
+  const [purchaseNotes, setPurchaseNotes] = useState<CollectionPurchaseNotes>(emptyCollectionPurchaseNotes());
   const [isAdmin, setIsAdmin] = useState(false);
   const [brandOptions, setBrandOptions] = useState<string[]>([...MARKET_BRANDS]);
   const [sizeInventory, setSizeInventory] = useState<SizeInventoryRow[]>([emptySizeInventoryRow('')]);
@@ -214,7 +224,7 @@ export default function NewListingPage() {
   const go = (to: number) => {
     setError(null);
     setStep(to);
-    window.scrollTo(0, 0);
+    setLeaving(false);
   };
   const ensureDraft = () => ensureListingDraft();
   function resetPhotoSuggestions() {
@@ -311,20 +321,13 @@ export default function NewListingPage() {
       }
 
       if (uploadErrors.length) {
-        setUploadError(
-          `${uploadErrors.length} photo(s) failed — ${uploadErrors[0]}. Others were saved.`,
-        );
+        setUploadError(`${uploadErrors.length} photo(s) failed — ${uploadErrors[0]}. Others were saved.`);
       }
 
       resetPhotoSuggestions();
-      if (!uploadErrors.length && rawFiles.length <= MAX_PHOTOS - images.length) {
-        setUploadProgress('Identifying your pair…');
-        await identify(mergedImages);
-      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Upload failed';
       setUploadError(msg);
-      setError(msg);
       if (listingIdRef.current) {
         try {
           await refreshImagesFromServer(listingIdRef.current);
@@ -411,7 +414,17 @@ export default function NewListingPage() {
     if (!res.ok) throw Error('Could not save this pair. Try again.');
   }
   async function next() {
-    if (busy || uploading) return;
+    if (busy || uploading || posted) return;
+    if (step === 2) {
+      if (isUsed && !form.condition) return setError('Pick a condition to continue.');
+      return go(3);
+    }
+    if (step === 3) {
+      if (isPricedListing && !amount)
+        return setError('Enter a price of at least $1 or choose Accept offers.');
+      if (!shippingValid) return setError('Enter shipping or 0 for free shipping.');
+      return go(4);
+    }
     setBusy(true);
     try {
       if (!step) {
@@ -484,7 +497,7 @@ export default function NewListingPage() {
   }
   // A change to a sale's condition or size invalidates the private estimate.
   const priceKey =
-    step === 2 && isPricedListing && (!isUsed || form.condition)
+    step === 3 && isPricedListing && (!isUsed || form.condition)
       ? JSON.stringify({ listingId, ...draftPayload(), description: undefined, price_cents: undefined })
       : '';
   useEffect(() => {
@@ -523,8 +536,7 @@ export default function NewListingPage() {
       !sizeInventory.every((row) =>
         data.sizes.some(
           (saved: { size_us: number; quantity: number }) =>
-            Number(saved.size_us) === Number(row.size_us) &&
-            Number(saved.quantity) === Number(row.quantity),
+            Number(saved.size_us) === Number(row.size_us) && Number(saved.quantity) === Number(row.quantity),
         ),
       )
     )
@@ -535,7 +547,22 @@ export default function NewListingPage() {
     }
   };
 
+  function publicDescription() {
+    const copy = edited.current
+      ? form.description.trim()
+      : form.description.trim() ||
+        buildListingDescription({
+          brand: form.brand,
+          model: form.model,
+          colorway: form.colorway,
+          size: primarySize,
+          wearState: form.wear_state,
+          condition: form.condition,
+        });
+    return [copy, ...(isUsed && wearNotes.length ? ['Wear — ' + wearNotes.join(', ') + '.'] : [])].join('\n');
+  }
   const publish = async () => {
+    if (step !== 4 || submitting.current) return;
     if (isPricedListing && postageCents(form.shipping_cents) == null) {
       setError('Enter shipping in dollars or 0 for free shipping.');
       return;
@@ -550,6 +577,7 @@ export default function NewListingPage() {
       return;
     }
     if (posted || busy || !identityReady || (isUsed && !form.condition)) return;
+    submitting.current = true;
     setBusy(true);
     try {
       const id = await ensureDraft();
@@ -557,41 +585,25 @@ export default function NewListingPage() {
         const savedImages = await normalizeListingImagesForClient(id);
         setImages(savedImages);
         if (savedImages.length === 0) {
-          setError('Photos did not save — add photos again before publishing.');
+          submitting.current = false;
+          go(0);
+          setUploadError('Photos did not save. Add photos again before posting.');
           return;
         }
-        if (
-          savedImages.length !== images.length ||
-          images.some((i) => !savedImages.some((j) => j.id === i.id))
-        ) {
-          setError(
-            `Only ${savedImages.length} of ${images.length} photos saved. Add missing photos before publishing.`,
-          );
+        if (!samePhotoOrder(images, savedImages)) {
+          submitting.current = false;
+          go(0);
+          setUploadError('Your photos changed. Check the cover and photos before posting.');
           return;
         }
       }
 
-      const copy = edited.current
-        ? form.description.trim()
-        : form.description.trim() ||
-          buildListingDescription({
-            brand: form.brand,
-            model: form.model,
-            colorway: form.colorway,
-            size: primarySize,
-            wearState: form.wear_state,
-            condition: form.condition,
-          });
-      const description = [
-        copy,
-        ...(isUsed && wearNotes.length ? ['Wear — ' + wearNotes.join(', ') + '.'] : []),
-      ].join('\n');
+      const description = publicDescription();
       if (isBnibInventory) {
         await saveDetails(id);
         await saveSizeInventory(id);
       }
-      const priceNum =
-        form.listing_type === 'sell' ? Math.round(Number(form.price_cents || 0) * 100) : null;
+      const priceNum = form.listing_type === 'sell' ? Math.round(Number(form.price_cents || 0) * 100) : null;
       const shipNum =
         form.listing_type === 'collection' ? 0 : Math.round(Number(form.shipping_cents || 0) * 100);
 
@@ -628,6 +640,7 @@ export default function NewListingPage() {
       setPosted(true);
       router.replace(`/market/listing/${id}?published=1`);
     } catch (err) {
+      submitting.current = false;
       setError(err instanceof Error ? err.message : 'Publish failed');
     } finally {
       setBusy(false);
@@ -636,348 +649,467 @@ export default function NewListingPage() {
 
   const locked = busy || uploading || posted;
   const amount = saleCents(form.price_cents);
-  const shippingValid =
-    !isPricedListing || postageCents(form.shipping_cents) != null;
+  const shippingValid = !isPricedListing || postageCents(form.shipping_cents) != null;
   const toggle = (values: string[], key: string) =>
     values.includes(key) ? values.filter((v) => v !== key) : [...values, key];
   const changeIdentity = (patch: Partial<typeof form>) => {
     identityEdited.current = true;
     setForm((f) => ({ ...f, ...patch, rarity: '', model_year: '' }));
   };
-  const back = () => (step ? go(step - 1) : router.push('/market'));
+  const exit = () => {
+    if (locked) return;
+    if (listingId) setLeaving(true);
+    else router.push('/market');
+  };
+  const back = () => (step ? go(step - 1) : exit());
+  const preview = listingSummary(
+    selectedMode,
+    form.price_cents,
+    form.shipping_cents,
+    form.accepts_offers,
+    form.open_to_trade,
+  );
+  const sizeLabel = isBnibInventory
+    ? sizeInventory
+        .map(
+          (row) =>
+            formatMarketShoeSizeDual(row.size_us) + (Number(row.quantity) > 1 ? ' × ' + row.quantity : ''),
+        )
+        .join(', ')
+    : formatMarketShoeSizeDual(primarySize);
   return (
-    <div className="gm-store gp-root">
-      <div className="gp-editor">
-        <header className="gp-top">
-          <button disabled={locked} onClick={back}>
-            <ArrowLeft size={18} />
-            {step ? 'Back' : 'Market'}
-          </button>
-          <span className="gm-kicker">Step {step + 1} of 3</span>
-        </header>
-        <div className="flex gap-1 mb-5">
-          {stages.map((s, i) => (
-            <span
-              key={s}
-              className={'flex-1 h-1 rounded-full ' + (step >= i ? 'bg-accent' : 'bg-muted')}
-            />
-          ))}
-        </div>
-        <h1>{stages[step]}</h1>
-        <fieldset disabled={locked} className="min-w-0 grid gap-4 mt-5">
-          {step === 0 && (
-            <>
-              <input
-                hidden
-                type="file"
-                accept="image/*"
-                capture="environment"
-                ref={camera}
-                onChange={onPhoto}
-              />
-              <input
-                hidden
-                type="file"
-                multiple
-                accept="image/*"
-                ref={fileInputRef}
-                onChange={onPhoto}
-              />
-              {images.length > 0 && listingId && (
-                <ListingPhotoGrid
-                  listingId={listingId}
-                  images={images}
-                  onImagesChange={onImagesChange}
-                  onUpdateImage={updateImage}
-                  onRemove={(imageId) => removePhoto(imageId)}
-                />
-              )}
-              {images.length < MAX_PHOTOS && (
-                <div className="gp-upload">
-                  <button onClick={() => camera.current?.click()}>
-                    <Camera />
-                    Take photo
-                  </button>
-                  <button onClick={() => fileInputRef.current?.click()}>
-                    <Images />
-                    Choose photos
-                  </button>
-                </div>
-              )}
-              {uploadProgress && (
-                <p role="status" className="text-accent">
-                  {uploadProgress}
-                </p>
-              )}
-              {uploadError && <p role="alert">{uploadError}</p>}
-              <div className="gp-guide">
-                <strong>Show the actual pair</strong>
-                <p>Start with a side view. Add the soles, the size tag and a close-up of any damage.</p>
-                <p>Up to six photos. Keep faces, addresses and phone numbers out of the frame.</p>
-              </div>
-            </>
-          )}
-          {step > 0 && (
-            <div className="gp-summary">
-              <img alt="" src={images[0]?.public_url} />
-              <div>
-                <strong>{step === 1 ? 'Your photos' : form.brand + ' ' + form.model}</strong>
-                <p>
-                  {step === 1
-                    ? images.length + ' of 6'
-                    : formatMarketShoeSizeDual(primarySize) + ' · ' + wearOptions[form.wear_state]}
-                </p>
-              </div>
-              <button onClick={() => go(0)}>Edit photos</button>
-            </div>
-          )}
-          {step > 0 && notice && <p className="text-sm text-accent">{notice}</p>}
-          {step === 1 && (
-            <>
-              <div className="gp-fields">
-                <div>
-                  Brand
-                  <MarketBrandSelect
-                    value={form.brand}
-                    brands={brandOptions}
-                    isAdmin={isAdmin}
-                    onBrandAdded={(_, brands) => setBrandOptions(brands)}
-                    onChange={(brand) => changeIdentity({ brand })}
-                  />
-                </div>
-                <label>
-                  Model
-                  <input
-                    value={form.model}
-                    placeholder="Shoe name"
-                    onChange={(e) => changeIdentity({ model: e.target.value })}
-                  />
-                </label>
-              </div>
-              <label>
-                Color
-                <input
-                  value={form.colorway}
-                  placeholder="Optional"
-                  onChange={(e) => changeIdentity({ colorway: e.target.value })}
-                />
-              </label>
-              <div className="gp-options">
-                {(Object.keys(wearOptions) as MarketWearState[]).map((w) => (
-                  <button
-                    key={w}
-                    aria-pressed={form.wear_state === w}
-                    onClick={() => {
-                      if (w !== form.wear_state) {
-                        setForm({ ...form, wear_state: w, condition: w === 'used' ? '' : 'new' });
-                        setWearNotes([]);
-                        setTags([]);
-                        drafted.current = '';
-                      }
-                    }}
-                  >
-                    {wearOptions[w]}
-                  </button>
-                ))}
-              </div>
-              {hint && (
-                <button
-                  className="text-left text-sm text-accent min-h-11"
-                  onClick={() => {
-                    if (isBnibInventory)
-                      setSizeInventory((prev) =>
-                        prev.map((row, i) => (i === 0 ? { ...row, size_us: String(hint) } : row)),
-                      );
-                    else setForm({ ...form, size: String(hint) });
-                  }}
-                >
-                  Use size from tag · {formatMarketShoeSizeDual(hint)}
-                </button>
-              )}
-              {isBnibInventory ? (
-                <BnibSizeInventoryEditor rows={sizeInventory} onChange={setSizeInventory} />
-              ) : (
-                <label>
-                  Confirm size (US)
-                  <ShoeSizeSelect value={form.size} onChange={(size) => setForm({ ...form, size })} />
-                </label>
-              )}
-              {isUsed && (
-                <div>
-                  Any wear?
-                  <div className="gp-options">
-                    {flaws.map((w) => (
-                      <button
-                        key={w}
-                        aria-pressed={wearNotes.includes(w)}
-                        onClick={() => setWearNotes(toggle(wearNotes, w))}
-                      >
-                        {w}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <p className="gp-note">{SELLER_AI_DISCLAIMER}</p>
-            </>
-          )}
-          {step === 2 && (
-            <>
-              {isUsed && (
-                <div>
-                  Choose condition{' '}
-                  {grade && (
-                    <span className="text-accent text-xs">
-                      {' '}
-                      · Photo suggestion — {gradeDisplay(grade)}
-                    </span>
-                  )}
-                  <div className="gp-options">
-                    {USED_CONDITIONS.map((c) => (
-                      <button
-                        aria-pressed={form.condition === c}
-                        key={c}
-                        onClick={() => setForm({ ...form, condition: c })}
-                      >
-                        {gradeDisplay(c)}
-                      </button>
-                    ))}
-                  </div>
-                  {wearNotes.length > 0 && <p className="gp-note">Wear — {wearNotes.join(', ')}</p>}
-                </div>
-              )}
-              <details open={suggestedTags.length > 0 || tags.length > 0}>
-                <summary>Repairs, custom work &amp; other details</summary>
-                {DISCLOSURE_TAGS.map((t) => (
-                  <label key={t.code} className="gp-check">
-                    <input
-                      type="checkbox"
-                      checked={tags.includes(t.code)}
-                      onChange={() => setTags(toggle(tags, t.code))}
-                    />
-                    {t.label}
-                    {suggestedTags.includes(t.code) ? ' · Suggested' : ''}
-                  </label>
-                ))}
-                <label>
-                  Collector notes
-                  <input
-                    value={form.collector_notes}
-                    onChange={(e) => setForm({ ...form, collector_notes: e.target.value })}
-                  />
-                </label>
-              </details>
-              <label>
-                Description
-                <textarea
-                  rows={3}
-                  value={form.description}
-                  placeholder="What should a buyer know?"
-                  onChange={(e) => {
-                    edited.current = true;
-                    setForm({ ...form, description: e.target.value });
-                  }}
-                />
-              </label>
-              <div>
-                What do you want to do?
-                <VaultChoices value={selectedMode} select={setListingType} />
-              </div>
-              {isPricedListing && (
-                <div>
-                  <div className="gp-fields">
-                    <label>
-                      Price ($)
-                      <input
-                        inputMode="decimal"
-                        placeholder="Your price"
-                        value={form.price_cents}
-                        onChange={(e) => setForm({ ...form, price_cents: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Shipping ($)
-                      <input
-                        inputMode="decimal"
-                        value={form.shipping_cents}
-                        onChange={(e) => setForm({ ...form, shipping_cents: e.target.value })}
-                      />
-                    </label>
-                  </div>
-                  {suggestion != null && suggestion > 0 && (
-                    <button
-                      className="min-h-11 text-accent"
-                      onClick={() => setForm({ ...form, price_cents: String(suggestion / 100) })}
-                    >
-                      Use suggested price · {dollars(suggestion)}
-                    </button>
-                  )}
-                  {amount != null && (
-                    <p className="gp-note">
-                      You get {dollars(calcMarketFees(amount).payoutCents)} after the Guild fee
-                      {shippingValid && Number(form.shipping_cents) > 0
-                        ? ` plus ${dollars(Math.round(Number(form.shipping_cents) * 100))} for postage.`
-                        : '.'} You buy the label.
-                    </p>
-                  )}
-                  {!shippingValid && (
-                    <p role="alert">Enter shipping in dollars or 0 for free shipping.</p>
-                  )}
-                  <label className="gp-check">
-                    <input
-                      type="checkbox"
-                      checked={form.accepts_offers}
-                      onChange={(e) => setForm({ ...form, accepts_offers: e.target.checked })}
-                    />
-                    Accept offers
-                  </label>
-                  <label className="gp-check">
-                    <input
-                      type="checkbox"
-                      checked={form.open_to_trade}
-                      onChange={(e) => setForm({ ...form, open_to_trade: e.target.checked })}
-                    />
-                    Open to trades
-                  </label>
-                </div>
-              )}
-              {isCollection && (
-                <details>
-                  <summary>Private purchase notes</summary>
-                  <CollectionPurchaseNotesFields notes={purchaseNotes} onChange={setPurchaseNotes} />
-                </details>
-              )}
-              <p className="gp-note">
-                This pair will be public, even in your Vault. Keep messages and payments in Guild. Ask a
-                parent before making a deal.
-              </p>
-            </>
-          )}
-        </fieldset>
-        {error && <p role="alert">{error}</p>}
-        <button
-          className="gv-primary w-full mt-5"
-          disabled={
-            locked ||
-            !images.length ||
-            (step > 0 && !identityReady) ||
-            (step === 2 &&
-              ((isUsed && !form.condition) || !shippingValid || (isPricedListing && !amount)))
-          }
-          onClick={() => void (step === 2 ? publish() : next())}
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) exit();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="gw-shade" />
+        <Dialog.Content
+          className="theme-market gm-store gp-root gp-editor gw-modal"
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            title.current?.focus();
+          }}
+          onInteractOutside={(e) => e.preventDefault()}
         >
-          {busy
-            ? step === 2
-              ? 'Posting…'
-              : 'Preparing your draft…'
-            : step === 0
-              ? 'Continue'
-              : step === 1
-                ? 'Confirm pair'
-                : 'Post pair'}{' '}
-          <ArrowRight size={17} />
-        </button>
-      </div>
-    </div>
+          <header className="gp-top">
+            <button disabled={locked} onClick={leaving ? () => setLeaving(false) : back}>
+              <ArrowLeft size={18} />
+              {step || leaving ? 'Back' : 'Market'}
+            </button>
+            <span className="gm-kicker">
+              Step {step + 1} of {stages.length}
+            </span>
+            <button disabled={locked} aria-label="Close" onClick={exit}>
+              <X size={20} />
+            </button>
+          </header>
+          <div className="flex gap-1 mb-4" aria-hidden>
+            {stages.map((s, i) => (
+              <span key={s} className={'flex-1 h-1 rounded-full ' + (step >= i ? 'bg-accent' : 'bg-muted')} />
+            ))}
+          </div>
+          <div className="gw-scroll" ref={panel}>
+            <Dialog.Title asChild>
+              <h1 ref={title} tabIndex={-1}>
+                {leaving ? 'Leave this listing?' : stages[step]}
+              </h1>
+            </Dialog.Title>
+            {leaving ? (
+              <p className="gp-note">Your pair won’t be posted. Unsaved changes will be lost.</p>
+            ) : (
+              <fieldset disabled={locked} className="min-w-0 grid gap-4 mt-4">
+                {step === 0 && (
+                  <>
+                    <input
+                      hidden
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      ref={camera}
+                      onChange={onPhoto}
+                    />
+                    <input
+                      hidden
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      ref={fileInputRef}
+                      onChange={onPhoto}
+                    />
+                    {images.length > 0 && listingId && (
+                      <ListingPhotoGrid
+                        listingId={listingId}
+                        images={images}
+                        onImagesChange={onImagesChange}
+                        onUpdateImage={updateImage}
+                        onRemove={(imageId) => removePhoto(imageId)}
+                      />
+                    )}
+                    {images.length < MAX_PHOTOS && (
+                      <div className="gp-upload">
+                        <button onClick={() => camera.current?.click()}>
+                          <Camera />
+                          Take photo
+                        </button>
+                        <button onClick={() => fileInputRef.current?.click()}>
+                          <Images />
+                          Choose photos
+                        </button>
+                      </div>
+                    )}
+                    {uploadProgress && (
+                      <p role="status" className="text-accent">
+                        {uploadProgress}
+                      </p>
+                    )}
+                    {uploadError && <p role="alert">{uploadError}</p>}
+                    <div className="gp-guide">
+                      <strong>Show the actual pair</strong>
+                      <p>Start with a side view. Add the soles, the size tag and a close-up of any damage.</p>
+                      <p>Up to six photos. Keep faces, addresses and phone numbers out of the frame.</p>
+                    </div>
+                  </>
+                )}
+                {step > 0 && step < 4 && (
+                  <div className="gp-summary">
+                    <img alt="" src={images[0] ? listingImageDisplayUrl(images[0]) : undefined} />
+                    <div>
+                      <strong>{step === 1 ? 'Your photos' : form.brand + ' ' + form.model}</strong>
+                      <p>
+                        {step === 1
+                          ? images.length + ' of 6'
+                          : formatMarketShoeSizeDual(primarySize) + ' · ' + wearOptions[form.wear_state]}
+                      </p>
+                    </div>
+                    <button onClick={() => go(0)}>Edit photos</button>
+                  </div>
+                )}
+                {(step === 1 || step === 2) && notice && <p className="text-sm text-accent">{notice}</p>}
+                {step === 1 && (
+                  <>
+                    <div className="gp-fields">
+                      <div>
+                        Brand
+                        <MarketBrandSelect
+                          value={form.brand}
+                          brands={brandOptions}
+                          isAdmin={isAdmin}
+                          onBrandAdded={(_, brands) => setBrandOptions(brands)}
+                          onChange={(brand) => changeIdentity({ brand })}
+                        />
+                      </div>
+                      <label>
+                        Model
+                        <input
+                          value={form.model}
+                          placeholder="Shoe name"
+                          onChange={(e) => changeIdentity({ model: e.target.value })}
+                        />
+                      </label>
+                    </div>
+                    <label>
+                      Color
+                      <input
+                        value={form.colorway}
+                        placeholder="Optional"
+                        onChange={(e) => changeIdentity({ colorway: e.target.value })}
+                      />
+                    </label>
+                    <div className="gp-options">
+                      {(Object.keys(wearOptions) as MarketWearState[]).map((w) => (
+                        <button
+                          key={w}
+                          aria-pressed={form.wear_state === w}
+                          onClick={() => {
+                            if (w !== form.wear_state) {
+                              if (w !== 'used' && !isBnibInventory && !multi)
+                                setSizeInventory([emptySizeInventoryRow(form.size)]);
+                              setForm({
+                                ...form,
+                                wear_state: w,
+                                size: isBnibInventory ? sizeInventory[0]?.size_us || '' : form.size,
+                                condition: w === 'used' ? '' : 'new',
+                              });
+                              setWearNotes([]);
+                              setTags([]);
+                              drafted.current = '';
+                            }
+                          }}
+                        >
+                          {wearOptions[w]}
+                        </button>
+                      ))}
+                    </div>
+                    {hint && (
+                      <button
+                        className="text-left text-sm text-accent min-h-11"
+                        onClick={() => {
+                          if (isBnibInventory)
+                            setSizeInventory((prev) =>
+                              prev.map((row, i) => (i === 0 ? { ...row, size_us: String(hint) } : row)),
+                            );
+                          else setForm({ ...form, size: String(hint) });
+                        }}
+                      >
+                        Use size from tag · {formatMarketShoeSizeDual(hint)}
+                      </button>
+                    )}
+                    {isBnibInventory && multi ? (
+                      <BnibSizeInventoryEditor rows={sizeInventory} onChange={setSizeInventory} />
+                    ) : (
+                      <label>
+                        Confirm size (US)
+                        <ShoeSizeSelect
+                          value={isBnibInventory ? (sizeInventory[0]?.size_us ?? '') : form.size}
+                          onChange={(size) =>
+                            isBnibInventory
+                              ? setSizeInventory([emptySizeInventoryRow(size)])
+                              : setForm({ ...form, size })
+                          }
+                        />
+                      </label>
+                    )}
+                    {isBnibInventory && !multi && (
+                      <button className="text-left min-h-11 text-accent" onClick={() => setMulti(true)}>
+                        + More sizes or pairs
+                      </button>
+                    )}
+                    <p className="gp-note">{SELLER_AI_DISCLAIMER}</p>
+                  </>
+                )}
+                {step === 2 && (
+                  <>
+                    {isUsed && (
+                      <div>
+                        Choose condition{' '}
+                        {grade && (
+                          <span className="text-accent text-xs">
+                            {' '}
+                            · Photo suggestion — {gradeDisplay(grade)}
+                          </span>
+                        )}
+                        <div className="gp-options">
+                          {USED_CONDITIONS.map((c) => (
+                            <button
+                              aria-pressed={form.condition === c}
+                              key={c}
+                              onClick={() => setForm({ ...form, condition: c })}
+                            >
+                              {gradeDisplay(c)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {isUsed && (
+                      <div>
+                        Any damage?
+                        <div className="gp-options">
+                          {flaws.map((w) => (
+                            <button
+                              key={w}
+                              aria-pressed={wearNotes.includes(w)}
+                              onClick={() => setWearNotes(toggle(wearNotes, w))}
+                            >
+                              {w}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    <details open={suggestedTags.length > 0 || tags.length > 0}>
+                      <summary>Repairs, custom work &amp; other details</summary>
+                      {DISCLOSURE_TAGS.map((t) => (
+                        <label key={t.code} className="gp-check">
+                          <input
+                            type="checkbox"
+                            checked={tags.includes(t.code)}
+                            onChange={() => setTags(toggle(tags, t.code))}
+                          />
+                          {t.label}
+                          {suggestedTags.includes(t.code) ? ' · Suggested' : ''}
+                        </label>
+                      ))}
+                      <label>
+                        Collector notes
+                        <input
+                          value={form.collector_notes}
+                          onChange={(e) => setForm({ ...form, collector_notes: e.target.value })}
+                        />
+                      </label>
+                    </details>
+                    <label>
+                      Description
+                      <textarea
+                        rows={3}
+                        value={form.description}
+                        placeholder="What should a buyer know?"
+                        onChange={(e) => {
+                          edited.current = true;
+                          setForm({ ...form, description: e.target.value });
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
+                {step === 3 && (
+                  <>
+                    <div>
+                      <VaultChoices value={selectedMode} select={setListingType} />
+                    </div>
+                    {isPricedListing && (
+                      <div>
+                        <div className="gp-fields">
+                          <label>
+                            Price ($)
+                            <input
+                              inputMode="decimal"
+                              placeholder="Your price"
+                              value={form.price_cents}
+                              onChange={(e) => setForm({ ...form, price_cents: e.target.value })}
+                            />
+                          </label>
+                          <label>
+                            Shipping ($)
+                            <input
+                              inputMode="decimal"
+                              value={form.shipping_cents}
+                              onChange={(e) => setForm({ ...form, shipping_cents: e.target.value })}
+                            />
+                          </label>
+                        </div>
+                        {suggestion != null && suggestion > 0 && (
+                          <button
+                            className="min-h-11 text-accent"
+                            onClick={() => setForm({ ...form, price_cents: String(suggestion / 100) })}
+                          >
+                            Use suggested price · {dollars(suggestion)}
+                          </button>
+                        )}
+                        {amount != null && (
+                          <p className="gp-note">
+                            You get {dollars(calcMarketFees(amount).payoutCents)} after the Guild fee
+                            {shippingValid && Number(form.shipping_cents) > 0
+                              ? ` plus ${dollars(Math.round(Number(form.shipping_cents) * 100))} for postage.`
+                              : '.'}{' '}
+                            You buy the label.
+                          </p>
+                        )}
+                        {!shippingValid && (
+                          <p role="alert">Enter shipping in dollars or 0 for free shipping.</p>
+                        )}
+                        <label className="gp-check">
+                          <input
+                            type="checkbox"
+                            checked={form.accepts_offers}
+                            onChange={(e) => setForm({ ...form, accepts_offers: e.target.checked })}
+                          />
+                          Accept offers
+                        </label>
+                        <label className="gp-check">
+                          <input
+                            type="checkbox"
+                            checked={form.open_to_trade}
+                            onChange={(e) => setForm({ ...form, open_to_trade: e.target.checked })}
+                          />
+                          Open to trades
+                        </label>
+                      </div>
+                    )}
+                    {isCollection && (
+                      <details>
+                        <summary>Private purchase notes</summary>
+                        <CollectionPurchaseNotesFields notes={purchaseNotes} onChange={setPurchaseNotes} />
+                      </details>
+                    )}
+                  </>
+                )}
+                {step === 4 && (
+                  <>
+                    <div className="gw-gallery" aria-label="Listing photos">
+                      {images.map((img, i) => (
+                        <img
+                          key={img.id}
+                          src={listingImageDisplayUrl(img)}
+                          alt={i ? 'Photo ' + (i + 1) : 'Cover photo'}
+                        />
+                      ))}
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-bold">
+                        {form.brand} {form.model}
+                      </h2>
+                      <p className="gp-note">
+                        {[
+                          form.colorway,
+                          sizeLabel,
+                          isUsed ? gradeDisplay(form.condition) : wearOptions[form.wear_state],
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                      <p className="mt-2 text-accent">{preview}</p>
+                    </div>
+                    {!!tags.length && (
+                      <p>
+                        {DISCLOSURE_TAGS.filter((t) => tags.includes(t.code))
+                          .map((t) => t.label)
+                          .join(' · ')}
+                      </p>
+                    )}
+                    <p className="whitespace-pre-line font-normal">{publicDescription()}</p>
+                    {form.collector_notes && <p>{form.collector_notes}</p>}
+                    <div className="gp-options">
+                      {['Photos', 'Pair', 'Condition', 'Options'].map((label, i) => (
+                        <button key={label} onClick={() => go(i)} aria-label={'Edit ' + label}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="gp-note">
+                      Anyone can see this pair. Leave out personal details. Under 18? Ask a parent before
+                      making a deal.
+                    </p>
+                  </>
+                )}
+              </fieldset>
+            )}
+          </div>
+          <footer>
+            {error && !leaving && <p role="alert">{error}</p>}
+            {leaving ? (
+              <>
+                <button className="gv-primary w-full" onClick={() => setLeaving(false)}>
+                  Keep editing
+                </button>
+                <button className="min-h-11 w-full" onClick={() => router.push('/market')}>
+                  Leave without posting
+                </button>
+              </>
+            ) : (
+              <button
+                key={step}
+                className="gv-primary w-full"
+                disabled={locked || !images.length}
+                onClick={() => void (step === 4 ? publish() : next())}
+              >
+                {posted
+                  ? 'Posted'
+                  : uploading
+                    ? 'Uploading…'
+                    : busy
+                      ? ['Checking photos…', 'Preparing details…', '', '', 'Posting…'][step]
+                      : shoeNext[step]}{' '}
+                <ArrowRight size={17} />
+              </button>
+            )}
+          </footer>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

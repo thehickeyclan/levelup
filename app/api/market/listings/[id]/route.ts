@@ -35,16 +35,23 @@ import { findCatalogEntry } from '@/lib/market/shoe-id/catalog';
 import { matchColorwayProfile, parseColorwayProfiles } from '@/lib/market/shoe-id/colorway-profiles';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-async function applyListingUpdate(supabase: SupabaseClient, id: string, updates: Record<string, unknown>) {
+async function applyListingUpdate(
+  supabase: SupabaseClient, id: string, updates: Record<string, unknown>, tenant: string,
+  previous: { seller_id: string; status: string; listing_type: string }
+) {
   let payload = { ...updates };
+  const write = () => supabase.from('market_listings')
+    .update(payload)
+    .eq('tenant_slug', tenant)
+    .eq('id', id)
+    .eq('seller_id', previous.seller_id)
+    .eq('status', previous.status)
+    .eq('listing_type', previous.listing_type)
+    .is('locked_buyer_id', null)
+    .select()
+    .single();
   for (let attempt = 0; attempt < 3; attempt++) {
-    const result = await supabase
-      .from('market_listings')
-      .update(payload)
-      .eq('id', id)
-      .is('locked_buyer_id', null)
-      .select()
-      .single();
+    const result = await write();
     if (!result.error) return result;
     const msg = result.error.message;
     if (isMissingColumnError(msg, 'color_family') && 'color_family' in payload) {
@@ -80,13 +87,7 @@ async function applyListingUpdate(supabase: SupabaseClient, id: string, updates:
     }
     return result;
   }
-  return await supabase
-    .from('market_listings')
-    .update(payload)
-    .eq('id', id)
-    .is('locked_buyer_id', null)
-    .select()
-    .single();
+  return await write();
 }
 
 async function fetchListingForDetail(
@@ -351,7 +352,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .select(
       'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity, accepts_offers'
     )
-    .eq('id', id)
+    .eq('tenant_slug', tenant.slug).eq('id', id)
     .single();
 
   if (existingResult.error && isMissingColumnError(existingResult.error.message, 'accepts_offers')) {
@@ -360,7 +361,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .select(
         'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity'
       )
-      .eq('id', id)
+      .eq('tenant_slug', tenant.slug).eq('id', id)
       .single();
   }
 
@@ -475,7 +476,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
   }
 
-  const { data, error } = await applyListingUpdate(supabase, id, updates);
+  const { data, error } = await applyListingUpdate(supabase, id, updates, tenant.slug, existing);
+  if (error?.code === 'PGRST116') {
+    return NextResponse.json({ error: 'Listing changed. Check My Vault before trying again.' }, { status: 409 });
+  }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -495,7 +499,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     model: data.model as string,
   };
 
-  const followEvents = detectListingFollowEvents(
+  // Draft edits must never send a drop or a listing change alert.
+  const followEvents = prevStatus === 'draft' || nextStatus === 'draft' ? [] : detectListingFollowEvents(
     { listing_type: prevType, status: prevStatus, price_cents: prevPrice },
     { listing_type: nextType, status: nextStatus, price_cents: nextPrice }
   );
@@ -503,7 +508,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     void notifyListingFollowers(tenant.slug, listingMeta, event);
   }
 
-  if (prevType === 'collection' && updates.listing_type === 'sell' && data) {
+  if (prevStatus === 'active' && nextStatus === 'active' && prevType === 'collection' && updates.listing_type === 'sell' && data) {
     void notifySellerDropFollowers(tenant.slug, existing.seller_id as string, {
       id: data.id as string,
       title: data.title as string,

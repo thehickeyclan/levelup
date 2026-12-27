@@ -771,3 +771,25 @@
   .theme-market form :is(button[type=submit],select) { min-height: 44px; }
   .market-step img { width: 28%; height: auto; aspect-ratio: 1; }
 }
+
+/* One sheet throughout listing, with the next action above the home indicator. */
+.gw-shade { position:fixed;inset:0;background:rgba(0,0,0,.78);z-index:49 }
+.gp-editor.gw-modal {
+  position:fixed;z-index:50;inset:auto 0 0;margin-inline:auto;
+  display:flex;flex-direction:column;min-height:0;height:auto;
+  max-height:calc(100dvh - max(16px,env(safe-area-inset-top)));
+  padding:2px 18px 0;border:1px solid #353535;border-bottom:0;border-radius:24px 24px 0 0;
+  color:#fff;background:#0c0c0d;box-shadow:0 24px 80px #000a;
+}
+.gw-modal > :not(.gw-scroll){flex-shrink:0}
+.gw-scroll {overflow-y:auto;overscroll-behavior:contain;padding:0 3px 16px;margin:0 -3px}
+.gw-modal h1:focus { outline:0 }
+.gw-modal footer {padding:12px 0 max(14px,env(safe-area-inset-bottom));border-top:1px solid #303030}
+.gw-modal footer .gv-primary {min-height:50px;font-size:16px}
+.gw-modal footer [role=alert] {padding-bottom:10px;font-size:14px}
+.gw-gallery {display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory}
+.gw-gallery img {flex:0 0 auto;width:86%;height:min(29dvh,260px);object-fit:contain;border-radius:14px;background:#181818;scroll-snap-align:start}
+.gw-gallery img:only-child {width:100%}
+@media(min-width:640px) {
+  .gp-editor.gw-modal {inset:50% auto auto 50%;transform:translate(-50%,-50%);width:510px;max-height:90dvh;border-radius:22px;border-bottom:1px solid #353535;padding-inline:24px}
+}

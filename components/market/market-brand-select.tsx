@@ -65,6 +65,7 @@ export function MarketBrandSelect({
   return (
     <div className="space-y-1">
       <select
+        aria-label="Brand"
         className={className}
         value={value}
         onChange={(e) => onChange(e.target.value)}

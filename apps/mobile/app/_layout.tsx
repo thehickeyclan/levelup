@@ -148,7 +148,7 @@ export default function RootLayout() {
           <Stack.Screen name="coach-playbook-add" options={{ title: 'Share a coach tip' }} />
           <Stack.Screen name="listing/[id]" options={{ title: 'Listing' }} />
           <Stack.Screen name="my-market" options={{ title: 'My Vault' }} />
-          <Stack.Screen name="add-shoe" options={{ title: 'Add shoe' }} />
+          <Stack.Screen name="add-shoe" options={{ presentation: 'modal', gestureEnabled: false, headerShown: false }} />
           <Stack.Screen name="shoe-scan" options={{ title: "What's it worth?" }} />
           <Stack.Screen name="manage-listing/[id]" options={{ title: 'Manage listing' }} />
           <Stack.Screen name="make-offer/[id]" options={{ title: 'Make offer' }} />

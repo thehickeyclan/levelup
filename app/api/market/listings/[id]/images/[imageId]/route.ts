@@ -14,6 +14,7 @@ export async function DELETE(
   const { data: listing } = await supabase
     .from('market_listings')
     .select('seller_id, status')
+    .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
     .single();
 
@@ -49,8 +50,13 @@ export async function DELETE(
   const paths = [image.storage_path, image.clean_storage_path].filter(
     (p): p is string => typeof p === 'string' && p.length > 0
   );
+  const prefix = tenant.slug + '/' + user!.id + '/' + listingId + '/';
+  if (paths.some(path => !path.startsWith(prefix) || !/^[a-z0-9_-]+\.(?:png|jpg|jpeg|webp|heic|heif)$/i.test(path.slice(prefix.length)))) {
+    return NextResponse.json({ error: 'Check the photo with Guild support.' }, { status: 409 });
+  }
   if (paths.length) {
-    await admin.storage.from('market-listing-photos').remove(paths);
+    const removed = await admin.storage.from('market-listing-photos').remove(paths);
+    if (removed.error) return NextResponse.json({ error: 'Could not remove the photo. Try again.' }, { status: 502 });
   }
 
   const { error } = await supabase.from('market_listing_images').delete().eq('id', imageId);

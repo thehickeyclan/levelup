@@ -39,11 +39,15 @@ export function vaultSettings(mode: VaultMode, offers = false, trades = false) {
     open_to_trade: mode === 'sell' && trades,
   } as const;
 }
-export function saleCents(value: string) {
+export function postageCents(value: string) {
   const trimmed = value.trim();
   if (!/^\d+(?:\.\d{1,2})?$/.test(trimmed)) return null;
   const cents = Math.round(Number(trimmed) * 100);
-  return cents > 0 && Number.isSafeInteger(cents) && cents <= 2147483647 ? cents : null;
+  return cents >= 0 && Number.isSafeInteger(cents) && cents <= 2147483647 ? cents : null;
+}
+export function saleCents(value: string) {
+  const amount = postageCents(value);
+  return amount != null && amount >= 100 ? amount : null;
 }
 export function vaultPatch(
   mode: VaultMode,
@@ -53,7 +57,7 @@ export function vaultPatch(
   current: VaultPair,
 ) {
   const cents = mode === 'sell' ? saleCents(price) : null;
-  if (mode === 'sell' && !cents) throw new Error('Enter a price like 75 or 74.99.');
+  if (mode === 'sell' && !cents) throw new Error('Enter a price of at least $1.');
   return {
     ...vaultSettings(mode, offers, trades),
     price_cents: cents,

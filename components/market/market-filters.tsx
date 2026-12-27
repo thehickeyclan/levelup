@@ -18,12 +18,12 @@ import {
 import { cn } from '@/lib/utils';
 
 const TYPE_OPTIONS = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'Shop' },
   { id: 'buy', label: 'Buy now' },
   { id: 'trade', label: 'Trade' },
   { id: 'offer', label: 'Offers' },
   { id: 'rare', label: 'Rare' },
-  { id: 'collectors', label: 'Collection' },
+  { id: 'collectors', label: 'Showcase' },
 ] as const;
 
 const BRAND_OPTIONS = (browseBrands?: string[]) => {

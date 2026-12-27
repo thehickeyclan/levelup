@@ -1,6 +1,7 @@
+import { calcMarketFees } from '@/lib/market-fees';
 import {safeShoeDraft} from '@/lib/shoe-copy';
 import { VaultChoices } from '@/components/vault-choices';
-import { vaultSettings, saleCents, type VaultMode } from '@/lib/vault';
+import { vaultSettings, saleCents, postageCents, type VaultMode } from '@/lib/vault';
 import { photoTip } from '@/lib/market-stories';
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
@@ -25,29 +26,6 @@ type ListingType = 'collection' | 'sell' | 'trade';
 type WearState = 'bnib' | 'new_no_box' | 'used';
 type AddShoeStep = 'photos' | 'details' | 'review';
 type PickedPhoto = { uri: string; fileName?: string | null; mimeType?: string | null; base64?: string | null };
-
-const MARKET_EBAY_STYLE_SELLER_FEE_RATE = 0.1325;
-const MARKET_EBAY_DISCOUNT_TARGET = 0.2;
-const MARKET_MAX_SELLER_FEE_RATE = MARKET_EBAY_STYLE_SELLER_FEE_RATE * (1 - MARKET_EBAY_DISCOUNT_TARGET);
-
-function getMarketFeeRate(priceCents: number) {
-  const rate =
-    priceCents < 10000
-      ? 0.1
-      : priceCents < 20000
-        ? 0.08
-        : priceCents < 40000
-          ? 0.07
-          : 0.06;
-
-  return Math.min(rate, MARKET_MAX_SELLER_FEE_RATE);
-}
-
-function calcMarketFees(priceCents: number) {
-  const rate = getMarketFeeRate(priceCents);
-  const feeCents = Math.round(priceCents * rate);
-  return { feeCents, payoutCents: priceCents - feeCents, rate };
-}
 
 type ListingImageResponse = {
   image?: {
@@ -122,6 +100,8 @@ export default function AddShoeScreen() {
   // Who graded the pair: the AI photo read, or the seller overriding it.
   const [conditionSource, setConditionSource] = useState<'ai' | 'seller' | null>(null);
   const [openToTrade, setOpenToTrade] = useState(false);
+  const [shipping, setShipping] = useState('');
+  const shippingCents = postageCents(shipping);
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
   const [descriptionTouched, setDescriptionTouched] = useState(false);
@@ -299,6 +279,7 @@ export default function AddShoeScreen() {
       condition:wearState==='used'?condition:wearState?'new':condition,
       wear_state: wearState ?? 'used',
       listing_type: listingType,
+      ...(listingType === 'sell' ? {shipping_cents: shippingCents ?? 0} : listingType === 'collection' ? {shipping_cents: 0} : {}),
       price_cents:
         listingType === 'sell' && Number.isFinite(numericPrice) && numericPrice > 0
           ? Math.round(numericPrice * 100)
@@ -567,8 +548,12 @@ export default function AddShoeScreen() {
       setError('Enter a valid shoe size.');
       return;
     }
+    if (listingType === 'sell' && shippingCents == null) {
+      setError('Enter shipping in dollars or 0 for free shipping.');
+      return;
+    }
     if (listingType === 'sell' && !saleCents(price)) {
-      setError('Enter a sale price.');
+      setError('Enter a price of at least $1.');
       return;
     }
 
@@ -882,7 +867,8 @@ export default function AddShoeScreen() {
           {listingType === 'sell' ? (
             <>
               <Field label="PRICE" value={price} onChangeText={setPrice} placeholder="75" keyboardType="decimal-pad" prefix="$" />
-              <SellerFeePreview preview={sellerFeePreview} priceCents={priceCents} />
+              <Field label="SHIPPING" value={shipping} onChangeText={setShipping} placeholder="0" keyboardType="decimal-pad" prefix="$" />
+              <SellerFeePreview preview={sellerFeePreview} shipping={shippingCents} />
               <Pressable style={styles.toggleRow} onPress={() => setAcceptsOffers((value) => !value)}>
                 <View style={[styles.toggleDot, acceptsOffers && styles.toggleDotOn]} />
                 <View style={{ flex: 1 }}>
@@ -948,28 +934,19 @@ export default function AddShoeScreen() {
   );
 }
 
-function SellerFeePreview({
-  preview,
-  priceCents,
-}: {
+function SellerFeePreview({preview, shipping}: {
   preview: ReturnType<typeof calcMarketFees> | null;
-  priceCents: number;
+  shipping: number | null;
 }) {
-  if (!preview) return null;
-
-  const ebayBenchmarkFeeCents = Math.round(priceCents * MARKET_EBAY_STYLE_SELLER_FEE_RATE);
-  const sellerKeepsMoreCents = Math.max(0, ebayBenchmarkFeeCents - preview.feeCents);
-
+  if (!preview || shipping == null) return null;
   return (
     <View style={styles.feeBox}>
       <View style={styles.feeRow}>
-        <Text style={styles.feeTitle}>Seller receives</Text>
-        <Text style={styles.feeAmount}>${(preview.payoutCents / 100).toFixed(2)}</Text>
+        <Text style={styles.feeTitle}>Your payout</Text>
+        <Text style={styles.feeAmount}>${((preview.payoutCents + shipping) / 100).toFixed(2)}</Text>
       </View>
       <Text style={styles.feeCopy}>
-        Guild fee {(preview.rate * 100).toFixed(0)}% · at least {Math.round(MARKET_EBAY_DISCOUNT_TARGET * 100)}%
-        cheaper than an eBay-style {(MARKET_EBAY_STYLE_SELLER_FEE_RATE * 100).toFixed(1)}% marketplace fee. You
-        keep about ${(sellerKeepsMoreCents / 100).toFixed(2)} more vs. that benchmark.
+        Guild fee ${(preview.feeCents / 100).toFixed(2)} · Includes ${(shipping / 100).toFixed(2)} for postage. You buy the label.
       </Text>
     </View>
   );

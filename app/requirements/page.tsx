@@ -13,13 +13,13 @@ export default function RequirementsPage() {
     <div className="container mx-auto px-4 py-16 max-w-2xl">
       <Card>
         <CardHeader>
-          <CardTitle className="font-serif text-2xl">Requirements for NCAA Wrestlers & Coaches</CardTitle>
+          <CardTitle className="font-serif text-2xl">Coach requirements</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <ul className="space-y-2 text-muted-foreground">
             <li className="flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-accent flex-shrink-0" />
-              Current NCAA athlete or qualified club coach
+              Current or former college wrestler, club coach or high school coach
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-accent flex-shrink-0" />
@@ -31,7 +31,7 @@ export default function RequirementsPage() {
             </li>
           </ul>
           <p>
-            <Link href="/coaches" className="text-accent hover:underline">
+            <Link href="/signup/coach" className="text-accent hover:underline">
               Apply to Join The Guild →
             </Link>
           </p>

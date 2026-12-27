@@ -247,6 +247,7 @@ export function MarketBrowseClient({
 
     const result = sourceListings.filter((l) => {
       if ((savedOnly && !heartedIds?.has(l.id)) || !matchesText(l, query)) return false;
+      if (type === 'all' && !savedOnly && !buyNow(l) && !canTrade(l) && !takesOffers(l)) return false;
       if (type === 'buy' && !buyNow(l)) return false;
       if (type === 'offer' && !takesOffers(l)) return false;
       if (type === 'rare' && !isRare(l)) return false;
@@ -316,7 +317,7 @@ export function MarketBrowseClient({
               </button>
             )}
             <button className="gm-post" onClick={() => setSheet('post')}>
-              <Plus size={17} /> Sell
+              <Plus size={17} /> <span className="hidden min-[400px]:inline">List a pair</span><span className="min-[400px]:hidden">Sell</span>
             </button>
           </div>
         </div>

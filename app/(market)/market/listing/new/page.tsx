@@ -1,7 +1,7 @@
 'use client';
 
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
-import { saleCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
+import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -536,8 +536,12 @@ export default function NewListingPage() {
   };
 
   const publish = async () => {
+    if (isPricedListing && postageCents(form.shipping_cents) == null) {
+      setError('Enter shipping in dollars or 0 for free shipping.');
+      return;
+    }
     if (isPricedListing && !saleCents(form.price_cents)) {
-      setError('Enter a price like 75 or 74.99, or choose Accept offers.');
+      setError('Enter a price of at least $1 or choose Accept offers.');
       return;
     }
     setError(null);
@@ -633,7 +637,7 @@ export default function NewListingPage() {
   const locked = busy || uploading || posted;
   const amount = saleCents(form.price_cents);
   const shippingValid =
-    !isPricedListing || form.shipping_cents === '0' || !!saleCents(form.shipping_cents);
+    !isPricedListing || postageCents(form.shipping_cents) != null;
   const toggle = (values: string[], key: string) =>
     values.includes(key) ? values.filter((v) => v !== key) : [...values, key];
   const changeIdentity = (patch: Partial<typeof form>) => {

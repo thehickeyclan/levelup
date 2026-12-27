@@ -9,7 +9,6 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { GuildLogo } from '@/components/guild-logo';
 import { CoachSessionCloseoutReminder } from '@/components/coach-session-closeout-reminder';
 import { useAuth } from '@/lib/auth';
 import {
@@ -60,11 +59,11 @@ export function CoachHomeScreen() {
       const [list, unclosed, availability] = await Promise.all([
         fetchCoachUpcomingSessions(coachId),
         fetchCoachUnclosedSessions(coachId),
-        apiFetch<{ windows?: unknown[] }>('/api/coach/availability/weekly').catch(() => ({ windows: [] })),
+        apiFetch<{ windows?: unknown[] }>('/api/coach/availability/weekly').catch(() => null),
       ]);
       setSessions(list);
       setUnclosedSessions(unclosed);
-      setWeeklyWindowCount(availability.windows?.length ?? 0);
+      setWeeklyWindowCount(availability?.windows?.length ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load schedule');
     } finally {
@@ -121,12 +120,8 @@ export function CoachHomeScreen() {
       }
       ListHeaderComponent={
         <View style={styles.header}>
-          <GuildLogo size={120} />
-          <Text style={styles.brand}>THE GUILD</Text>
-          <Text style={styles.title}>Grow your training business.</Text>
-          <Text style={styles.body}>
-            Publish availability, fill private and small-group sessions, and manage every athlete in one place.
-          </Text>
+          <Text style={styles.brand}>THE GUILD   /   COACH</Text>
+          <Text style={styles.title}>My schedule</Text>
           {role === 'admin' ? (
             <Pressable style={styles.adminCoach} onPress={() => router.push('/select-coach')}>
               <Text style={styles.adminCoachLabel}>PREVIEWING COACH</Text>
@@ -165,10 +160,15 @@ export function CoachHomeScreen() {
               <Text style={styles.calendarWarningTitle}>Parents can’t book you yet</Text>
               <Text style={styles.calendarWarningText}>Choose your usual weekly hours once. We’ll repeat them automatically.</Text>
             </Pressable>
-          ) : (
+          ) : weeklyWindowCount == null ? null : (
             <Text style={styles.calendarHealthy}>Calendar active · {weeklyWindowCount} weekly window{weeklyWindowCount === 1 ? '' : 's'}</Text>
           )}
 
+          {role === 'coach' && weeklyWindowCount != null && weeklyWindowCount > 0 && (
+            <Pressable accessibilityRole="button" style={styles.secondaryCta} onPress={() => router.push('/coach-share')}>
+              <Text style={styles.secondaryCtaText}>Share booking link or QR code</Text>
+            </Pressable>
+          )}
           <View style={styles.metrics}>
             <View style={styles.metric}>
               <Text style={styles.metricValue}>{sessions.length}</Text>
@@ -176,7 +176,7 @@ export function CoachHomeScreen() {
             </View>
             <View style={styles.metric}>
               <Text style={styles.metricValue}>{coachSummary.booked}</Text>
-              <Text style={styles.metricLabel}>Athletes</Text>
+              <Text style={styles.metricLabel}>Bookings</Text>
             </View>
             <View style={styles.metric}>
               <Text style={styles.metricValue}>{coachSummary.openSpots}</Text>
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     ...typography.brand,
     fontSize: 13,
     color: colors.accent,
-    textAlign: 'center',
+    textAlign: 'left',
     marginTop: 12,
     marginBottom: 12,
   },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcMarketFees, marketSellerPayout } from './fees';
+import { calcMarketFees, marketSellerPayout, listingAmountError } from './fees';
 
 describe('Seller buys postage', () => {
   const order = { amount_cents: 11500, shipping_cents: 800, platform_fee_cents: 920, seller_payout_cents: 10580 };
@@ -19,5 +19,16 @@ describe('Seller buys postage', () => {
   it.each([{ shipping_cents: -1 }, { shipping_cents: 1.2 }, { shipping_cents: null },
     { seller_payout_cents: 12180 }, { platform_fee_cents: 10 }, { amount_cents: 0 }])('blocks inconsistent amounts %o', change => {
     expect(marketSellerPayout({ ...order, ...change })).toBeNull();
+  });
+});
+
+describe('Listing validation at publish time', () => {
+  it('supports unpriced offers and zero postage without accepting malformed amounts', () => {
+    expect(listingAmountError(null, 0)).toBeNull();
+    expect(listingAmountError(100, 0)).toBeNull();
+    expect(listingAmountError(99, 500)).toBeTruthy();
+    expect(listingAmountError(100, -1)).toBeTruthy();
+    expect(listingAmountError(100, 1.5)).toBeTruthy();
+    expect(listingAmountError(100, '100')).toBeTruthy();
   });
 });

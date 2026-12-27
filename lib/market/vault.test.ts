@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { vaultMode, vaultPatch, verifyVaultSave, saleCents, vaultLabel } from '../../apps/mobile/lib/vault';
+import { vaultMode, vaultPatch, verifyVaultSave, saleCents, postageCents, vaultLabel } from '../../apps/mobile/lib/vault';
 import {
   listingAllowsCashOffer,
   listingAllowsTradeOffer,
@@ -47,7 +47,13 @@ describe('My Vault', () => {
     expect(vaultMode({ ...old, listing_type: 'sell' })).toBe('offers');
     expect(vaultMode({ ...old, accepts_offers: null })).toBe('offers');
   });
-  it.each(['0', '-10', '1.234', '', '5e3', 'Infinity', '9999999999999'])(
+  it('allows free or fractional postage but rejects item prices below the checkout minimum', () => {
+    expect(postageCents('0.00')).toBe(0);
+    expect(postageCents('0.99')).toBe(99);
+    expect(postageCents('')).toBeNull();
+    expect(saleCents('1.00')).toBe(100);
+  });
+  it.each(['0', '0.99', '-10', '1.234', '', '5e3', 'Infinity', '9999999999999'])(
     'rejects %s as a price',
     (value) => {
       expect(saleCents(value)).toBeNull();

@@ -1,5 +1,6 @@
 'use client';
 
+import { saleSteps, sellerSteps, sellerFees, tradeFees } from '@/apps/mobile/lib/market-terms';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
@@ -133,6 +134,12 @@ export function MarketHelp({ close }: { close: () => void }) {
         <p>
           Check the order or trade in your account before shipping. A screenshot of a payment is easy to fake.
         </p>
+        <strong>Payments and shipping</strong>
+        <p>{saleSteps}</p>
+        <p>{sellerSteps}</p>
+        <strong>Fees</strong>
+        <p>{sellerFees}</p>
+        <p>{tradeFees}</p>
         <strong>Something feels off?</strong>
         <p>
           Stop the deal, tell a trusted adult and report the pair. Never send gift cards, verification codes

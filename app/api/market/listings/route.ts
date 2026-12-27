@@ -1,3 +1,4 @@
+import {listingAmountError} from '@/lib/market/fees';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -128,6 +129,9 @@ export async function POST(req: NextRequest) {
   const listingType = normalizeListingTypeForWrite((body.listing_type || 'sell') as string);
   const priceCents =
     listingType === 'collection' || listingType === 'trade' ? null : body.price_cents ?? null;
+
+  const amountError = listingAmountError(isDraft ? null : priceCents, body.shipping_cents);
+  if (amountError) return NextResponse.json({ error: amountError }, { status: 400 });
 
   const row = {
     tenant_slug: tenant.slug,

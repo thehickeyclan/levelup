@@ -1,7 +1,7 @@
 'use client';
 
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
-import { saleCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
+import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -820,8 +820,12 @@ export default function EditListingPage() {
   };
 
   const save = async (publishArchived = false) => {
+    if (isPricedListing && postageCents(form.shipping_cents) == null) {
+      setError('Enter shipping in dollars or 0 for free shipping.');
+      return;
+    }
     if (isPricedListing && !saleCents(form.price_cents)) {
-      setError('Enter a price like 75 or 74.99, or choose Accept offers.');
+      setError('Enter a price of at least $1 or choose Accept offers.');
       return;
     }
     setError(null);

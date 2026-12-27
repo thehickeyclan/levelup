@@ -202,7 +202,7 @@ export default function HowItWorksPage() {
             Want to coach on The Guild?
           </h2>
           <p className="mt-2 text-sm text-white/70">
-            Set your rates, post open sessions, and get paid when parents book.
+            Set your rates, post your first session and share your booking link.
           </p>
           <Button
             size="lg"
@@ -210,7 +210,7 @@ export default function HowItWorksPage() {
             asChild
             className="mt-6 min-h-[48px] border-2 border-accent/60 text-accent hover:bg-accent/10"
           >
-            <Link href="/coaches">Apply to Coach</Link>
+            <Link href="/signup/coach">Create your coach account</Link>
           </Button>
         </div>
       </section>

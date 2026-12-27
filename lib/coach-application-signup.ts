@@ -1,3 +1,11 @@
+import { COACH_AGREEMENT_VERSION } from '../apps/mobile/lib/coach-start';
+
+// Older clients did not identify the agreement. Never infer acceptance for them.
+export function coachAgreementAcceptance(body: { agreesToTerms?: unknown; agreementVersion?: unknown }) {
+  if (body.agreesToTerms !== true || body.agreementVersion !== COACH_AGREEMENT_VERSION) return null;
+  return { version: COACH_AGREEMENT_VERSION, acceptedAt: new Date().toISOString() };
+}
+
 /**
  * Coach application signup — payloads inserted into `public.users` and `public.athletes`.
  * Keep insert keys in sync with Supabase migrations; tests assert keys match these lists.
@@ -51,6 +59,7 @@ export type CoachApplicationAthleteInsertInput = {
   hasBackgroundCheck: boolean;
   backgroundCheckDate: string | null;
   tshirtSize: string | null;
+  acceptance: ReturnType<typeof coachAgreementAcceptance>;
 };
 
 /** YYYY-MM-DD or null for Postgres DATE columns (matches public.athletes column names from migrations). */
@@ -110,6 +119,6 @@ export function buildCoachApplicationAthleteInsert(input: CoachApplicationAthlet
     background_check: input.hasBackgroundCheck || false,
     background_check_expiration: toPgDateOrNull(input.backgroundCheckDate ?? null),
     tshirt_size: input.tshirtSize || null,
-    agreement_signed_at: new Date().toISOString(),
+    agreement_signed_at: input.acceptance?.acceptedAt ?? null,
   };
 }

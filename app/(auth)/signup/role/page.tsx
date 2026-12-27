@@ -1,5 +1,6 @@
 'use client';
 
+import { coachSignupOffer } from '@/apps/mobile/lib/coach-start';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Users, GraduationCap, Medal } from 'lucide-react';
@@ -71,7 +72,7 @@ export default function RoleSelectionPage() {
 
         {/* Coach Card */}
         <button
-          onClick={() => router.push('/coaches')}
+          onClick={() => router.push('/signup/coach')}
           className="text-left"
         >
           <Card className="h-full cursor-pointer transition-all hover:border-accent hover:shadow-lg group">
@@ -81,14 +82,14 @@ export default function RoleSelectionPage() {
               </div>
               <CardTitle className="text-xl font-serif">I&apos;m a Coach</CardTitle>
               <CardDescription>
-                Share my expertise and earn money
+                {coachSignupOffer}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <ul className="text-sm text-muted-foreground space-y-1">
                 <li>- Set your own schedule and rates</li>
                 <li>- Offer private and group sessions</li>
-                <li>- Get paid weekly via Venmo/Zelle</li>
+                <li>- Share your booking link</li>
               </ul>
             </CardContent>
           </Card>

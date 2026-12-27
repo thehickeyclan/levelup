@@ -1,3 +1,4 @@
+import { COACH_AGREEMENT_VERSION, coachSignupOffer, coachBookingFee } from '@/lib/coach-start';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -41,6 +42,7 @@ export default function SignupScreen() {
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [coachType, setCoachType] = useState<'ncaa_athlete' | 'former_college_athlete' | 'club_hs_coach'>('ncaa_athlete');
   const [school, setSchool] = useState('');
+  const [optional,setOptional]=useState(false);
   const [bio, setBio] = useState('');
   const [hasSafeSport, setHasSafeSport] = useState(false);
   const [hasUsaWrestling, setHasUsaWrestling] = useState(false);
@@ -82,6 +84,8 @@ export default function SignupScreen() {
             email: email.trim().toLowerCase(),
             phone: phone.trim(),
             dateOfBirth: dateOfBirth.trim(),
+            agreesToTerms: true,
+            agreementVersion: COACH_AGREEMENT_VERSION,
             coachType,
             school: school.trim(),
             bio: bio.trim(),
@@ -119,11 +123,7 @@ export default function SignupScreen() {
       } else if (role === 'youth_wrestler') {
         router.replace('/(tabs)');
       } else {
-        Alert.alert(
-          'Coach account created',
-          'Welcome to the Guild. Finish your profile, rates, locations, payout, and normal weekly hours while we verify your coaching account.',
-          [{ text: 'Let’s go', onPress: () => router.replace('/(tabs)') }]
-        );
+        router.replace('/coach-start');
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create the account — try again.');
@@ -144,8 +144,13 @@ export default function SignupScreen() {
             <GuildLogo size={84} variant="mark" />
           </Pressable>
           <Text style={styles.kicker}>JOIN THE GUILD</Text>
-          <Text style={styles.heading}>{isCoach ? 'Create your coaching business' : 'Create your account'}</Text>
-          {isCoach ? <Text style={styles.coachIntro}>Manage availability, bookings, athletes, messages, earnings, and one shareable schedule.</Text> : null}
+          <Text style={styles.heading}>{isCoach ? 'Create your coach account' : 'Create your account'}</Text>
+          {isCoach && (
+            <>
+              <Text style={styles.coachOffer}>{coachSignupOffer}</Text>
+              <Text style={styles.coachIntro}>{coachBookingFee}</Text>
+            </>
+          )}
         </View>
 
         <Text style={styles.label}>I AM A…</Text>
@@ -208,12 +213,16 @@ export default function SignupScreen() {
               </Pressable>
             </View>
             <Input label="SCHOOL / COLLEGE / CLUB" value={school} onChangeText={setSchool} placeholder="NC State" />
-            <Input label="SHORT INTRO (OPTIONAL)" value={bio} onChangeText={setBio} placeholder="What do you coach best? You can finish this later." multiline />
+            <Pressable accessibilityRole="button" accessibilityState={{expanded:optional}} onPress={()=>setOptional(!optional)} style={{minHeight:48,justifyContent:'center'}}>
+              <Text style={styles.termsLink}>Bio and credentials (optional) {optional?'−':'+'}</Text>
+            </Pressable>
+            {optional && <>
+            <Input label="SHORT INTRO (OPTIONAL)"  value={bio} onChangeText={setBio} placeholder="What do you coach best? You can finish this later." multiline />
             <Text style={styles.label}>CREDENTIALS YOU HAVE TODAY (OPTIONAL)</Text>
             <Attestation label="SafeSport trained" value={hasSafeSport} onPress={() => setHasSafeSport((value) => !value)} />
             <Attestation label="USA Wrestling coaching credential" value={hasUsaWrestling} onPress={() => setHasUsaWrestling((value) => !value)} />
             <Attestation label="Current background check" value={hasBackgroundCheck} onPress={() => setHasBackgroundCheck((value) => !value)} />
-            <Text style={styles.credentialNote}>Self-reported until verified. None are required to create your account.</Text>
+            <Text style={styles.credentialNote}>List only current credentials.</Text></>}
           </>
         ) : null}
 
@@ -230,6 +239,7 @@ export default function SignupScreen() {
 
         <Text style={styles.termsText}>
           By creating an account you agree to the Guild{' '}
+          {isCoach && <><Text style={styles.termsLink} onPress={()=>void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/coach-agreement')}>coach software agreement</Text>, </>}
           <Text style={styles.termsLink} onPress={() => void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/terms')}>Terms</Text>
           {' '}and{' '}
           <Text style={styles.termsLink} onPress={() => void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/privacy')}>Privacy Policy</Text>.
@@ -241,7 +251,7 @@ export default function SignupScreen() {
           {submitting ? (
             <ActivityIndicator color={colors.black} />
           ) : (
-            <Text style={styles.buttonText}>{isCoach ? 'Create coach account' : 'Create account'}</Text>
+            <Text style={styles.buttonText}>{isCoach ? 'Agree and create account' : 'Create account'}</Text>
           )}
         </Pressable>
 
@@ -295,6 +305,7 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', marginTop: 24, marginBottom: 20 },
   kicker: { ...typography.brand, fontSize: 11, color: colors.accent, marginTop: 12 },
   heading: { ...typography.display, fontSize: 28, color: colors.text, marginTop: 6 },
+  coachOffer: { ...typography.bodyBold, fontSize: 16, color: colors.accent, textAlign: 'center', marginTop: 8 },
   coachIntro: { ...typography.body, color: colors.textMuted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 8, maxWidth: 340 },
   label: { ...typography.bodyBold, color: colors.textSecondary, fontSize: 10, letterSpacing: 1, marginTop: 14, marginBottom: 6 },
   roleRow: { flexDirection: 'row', gap: 8 },

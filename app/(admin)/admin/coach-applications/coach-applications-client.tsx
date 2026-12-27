@@ -39,7 +39,7 @@ interface CoachApplication {
   coach_type: string;
   bio: string;
   weight_class: string | null;
-  status: string;
+  status: string | null;
   active: boolean;
   safesport_certified: boolean;
   safesport_expiry: string | null;
@@ -78,10 +78,13 @@ export function CoachApplicationsClient({ applications }: Props) {
   const [showRejectDialog, setShowRejectDialog] = useState(false);
 
   const pendingApps = applications.filter(a => a.status === 'pending');
-  const activeApps = applications.filter(a => a.status === 'active');
-  const rejectedApps = applications.filter(a => a.status === 'rejected');
+  const isListed = (app: CoachApplication) =>
+    (app.status === 'active' || app.status === null) && app.active === true;
+  const activeApps = applications.filter(isListed);
+  const rejectedApps = applications.filter(a => a.status !== 'pending' && !isListed(a));
 
   const handleApprove = async (app: CoachApplication) => {
+    if (!window.confirm('Add this coach to the public directory? This notifies the coach and may alert nearby families.')) return;
     setLoading(true);
     try {
       const response = await fetch('/api/admin/coach-applications/approve', {
@@ -92,7 +95,7 @@ export function CoachApplicationsClient({ applications }: Props) {
 
       if (!response.ok) {
         const data = await response.json();
-        alert(data.error || 'Failed to approve');
+        alert(data.error || 'Could not add the directory listing');
         return;
       }
 
@@ -108,7 +111,7 @@ export function CoachApplicationsClient({ applications }: Props) {
 
   const handleReject = async (app: CoachApplication) => {
     if (!rejectReason.trim()) {
-      alert('Please provide a reason for rejection');
+      alert('Give a reason for the restriction');
       return;
     }
 
@@ -165,10 +168,10 @@ export function CoachApplicationsClient({ applications }: Props) {
           <Badge
             variant={
               app.status === 'pending' ? 'outline' :
-              app.status === 'active' ? 'default' : 'destructive'
+              isListed(app) ? 'default' : 'destructive'
             }
           >
-            {app.status}
+            {app.status==='pending'?'Direct link':isListed(app)?'Directory':'Restricted'}
           </Badge>
         </div>
       </CardHeader>
@@ -197,7 +200,7 @@ export function CoachApplicationsClient({ applications }: Props) {
     if (!selectedApp) {
       return (
         <div className="flex items-center justify-center h-full text-muted-foreground">
-          Select an application to view details
+          Select a coach to view details
         </div>
       );
     }
@@ -326,10 +329,10 @@ export function CoachApplicationsClient({ applications }: Props) {
             {app.agreement_signed_at ? (
               <p className="flex items-center gap-2 text-green-500">
                 <CheckCircle2 className="h-4 w-4" />
-                Signed {formatDistanceToNow(new Date(app.agreement_signed_at), { addSuffix: true })}
+                Timestamp recorded {formatDistanceToNow(new Date(app.agreement_signed_at), { addSuffix: true })}
               </p>
             ) : (
-              <p className="text-red-500">Not signed</p>
+              <p className="text-red-500">No acceptance recorded</p>
             )}
           </div>
         </div>
@@ -338,7 +341,7 @@ export function CoachApplicationsClient({ applications }: Props) {
         <div className="space-y-2">
           <h3 className="text-sm font-semibold">Admin Notes</h3>
           <Textarea
-            placeholder="Add internal notes about this application..."
+            placeholder="Add internal notes about this account..."
             value={adminNotes}
             onChange={(e) => setAdminNotes(e.target.value)}
             className="min-h-[80px]"
@@ -354,7 +357,7 @@ export function CoachApplicationsClient({ applications }: Props) {
               disabled={loading}
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <CheckCircle2 className="h-4 w-4 mr-2" />}
-              Approve
+              Add to directory
             </Button>
             <Button
               variant="destructive"
@@ -363,14 +366,14 @@ export function CoachApplicationsClient({ applications }: Props) {
               disabled={loading}
             >
               <XCircle className="h-4 w-4 mr-2" />
-              Reject
+              Restrict account
             </Button>
           </div>
         )}
 
         {app.status === 'rejected' && app.rejected_reason && (
           <div className="p-3 bg-destructive/10 border border-destructive/30 rounded-lg">
-            <p className="text-sm font-medium text-destructive">Rejection Reason:</p>
+            <p className="text-sm font-medium text-destructive">Reason for restriction</p>
             <p className="text-sm text-muted-foreground">{app.rejected_reason}</p>
           </div>
         )}
@@ -383,15 +386,10 @@ export function CoachApplicationsClient({ applications }: Props) {
       <Tabs defaultValue="pending" className="space-y-6">
         <TabsList>
           <TabsTrigger value="pending" className="relative">
-            Pending
-            {pendingApps.length > 0 && (
-              <span className="ml-2 px-2 py-0.5 text-xs bg-accent text-black rounded-full">
-                {pendingApps.length}
-              </span>
-            )}
+            Direct link
           </TabsTrigger>
-          <TabsTrigger value="active">Active ({activeApps.length})</TabsTrigger>
-          <TabsTrigger value="rejected">Rejected ({rejectedApps.length})</TabsTrigger>
+          <TabsTrigger value="active">Directory ({activeApps.length})</TabsTrigger>
+          <TabsTrigger value="rejected">Restricted ({rejectedApps.length})</TabsTrigger>
         </TabsList>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -399,7 +397,7 @@ export function CoachApplicationsClient({ applications }: Props) {
           <div className="lg:col-span-1 space-y-3 max-h-[600px] overflow-y-auto">
             <TabsContent value="pending" className="mt-0 space-y-3">
               {pendingApps.length === 0 ? (
-                <p className="text-sm text-muted-foreground p-4 text-center">No pending applications</p>
+                <p className="text-sm text-muted-foreground p-4 text-center">No direct-link accounts</p>
               ) : (
                 pendingApps.map(app => renderApplicationCard(app, true))
               )}
@@ -413,7 +411,7 @@ export function CoachApplicationsClient({ applications }: Props) {
             </TabsContent>
             <TabsContent value="rejected" className="mt-0 space-y-3">
               {rejectedApps.length === 0 ? (
-                <p className="text-sm text-muted-foreground p-4 text-center">No rejected applications</p>
+                <p className="text-sm text-muted-foreground p-4 text-center">No restricted accounts</p>
               ) : (
                 rejectedApps.map(app => renderApplicationCard(app))
               )}
@@ -433,13 +431,13 @@ export function CoachApplicationsClient({ applications }: Props) {
       <Dialog open={showRejectDialog} onOpenChange={setShowRejectDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Reject Application</DialogTitle>
+            <DialogTitle>Restrict account</DialogTitle>
             <DialogDescription>
-              Please provide a reason for rejecting this application. This will be shown to the applicant.
+              Explain why this account will be restricted. The coach will see this reason.
             </DialogDescription>
           </DialogHeader>
           <Textarea
-            placeholder="Reason for rejection..."
+            placeholder="Reason for restriction..."
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             className="min-h-[100px]"
@@ -454,7 +452,7 @@ export function CoachApplicationsClient({ applications }: Props) {
               disabled={loading || !rejectReason.trim()}
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-              Reject Application
+              Restrict account
             </Button>
           </DialogFooter>
         </DialogContent>

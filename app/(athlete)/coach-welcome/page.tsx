@@ -1,3 +1,4 @@
+import { coachIsBookable } from '@/lib/server-booking-coach';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -25,15 +26,12 @@ export default async function CoachWelcomePage() {
 
   const { data: athlete } = await supabase
     .from('athletes')
-    .select('status, first_name, coach_welcome_seen_at')
+    .select('status, active, first_name, coach_welcome_seen_at')
     .eq('id', user.id)
     .single();
 
-  // Access-first: new ('pending') coaches land here right after signup and get
-  // their booking link immediately; only rejection locks out.
-  const status = athlete?.status || 'active';
-  if (status === 'rejected') redirect('/coach-pending');
-  if (athlete?.coach_welcome_seen_at) redirect('/athlete-dashboard');
+  if (!coachIsBookable(athlete)) redirect('/coach-pending');
+  // Coaches can reopen the guide from Schedule or the original welcome link.
 
   const baseUrl = getRequestBaseUrlFromHeaders(headersList);
   const bookingUrl = coachPublicScheduleUrl(baseUrl, user.id);

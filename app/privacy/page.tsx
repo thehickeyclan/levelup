@@ -43,9 +43,8 @@ export default function PrivacyPage() {
                 Wrestler profiles are created and managed by a parent or guardian.
               </li>
               <li>
-                <span className="text-foreground">Coach applications</span> — date of birth, school
-                or club, coaching background, and a payout handle (such as Venmo) used to pay you for
-                sessions.
+                <span className="text-foreground">Coach accounts</span> — date of birth, school
+                or club, coaching background, agreement acceptance records and any payout details you provide.
               </li>
               <li>
                 <span className="text-foreground">Content you create</span> — messages, session

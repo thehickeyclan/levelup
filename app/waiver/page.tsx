@@ -2,15 +2,7 @@ import { WAIVER_VERSION } from '@/lib/waiver';
 
 export const metadata = { title: 'Participation Waiver' };
 
-/**
- * Parent-facing participation waiver, linked from the checkbox at every
- * session checkout. TEXT IS A DRAFT, not attorney-reviewed. In North Carolina
- * a parent generally cannot waive a minor's own future negligence claim, so
- * this is built as assumption of risk, informed consent, the parent's own
- * release, and medical authorization — the parts that hold up — rather than
- * pretending to be an ironclad release of the child's claim. Insurance is the
- * real protection; this is the second line.
- */
+// Review draft. Keep the displayed version and the server's acceptance record in sync.
 export default function WaiverPage() {
   return (
     <div className="container mx-auto max-w-2xl px-4 py-10 space-y-6">
@@ -33,10 +25,12 @@ export default function WaiverPage() {
         <h2 className="font-semibold text-foreground">1. The activity</h2>
         <p>
           Wrestling instruction involves physical contact, takedowns, drilling, and live
-          wrestling with a coach and, in group sessions, other athletes. Sessions are led
-          by the coach identified in this booking, who is an independent coach using The
-          Wrestling Guild&apos;s platform for booking, scheduling, and payment — not an
-          employee of The Wrestling Guild.
+          wrestling with a coach and, in group sessions, other athletes. I am booking training with the independent coach named
+          in my booking. That coach chooses the location, exercises and level of contact
+          and is responsible for instruction, supervision and safety. The Guild provides
+          the software for scheduling, booking and payment. A listing on The Guild does
+          not certify a coach’s qualifications, insurance or background check. I can ask
+          the coach about those details before booking.
         </p>
 
         <h2 className="font-semibold text-foreground">2. Inherent risks</h2>
@@ -58,8 +52,8 @@ export default function WaiverPage() {
 
         <h2 className="font-semibold text-foreground">4. Release</h2>
         <p>
-          To the fullest extent permitted by applicable law, I release The Wrestling
-          Guild, Guild Ventures, and their officers and employees from claims arising from
+          To the fullest extent permitted by applicable law, I release the operator of The Guild
+          and its officers and employees from claims arising from
           the Athlete&apos;s participation, except claims arising from gross negligence or
           intentional misconduct. I understand that the law may not permit a parent to
           release a minor&apos;s own claims, and nothing in this document asks me to
@@ -76,22 +70,23 @@ export default function WaiverPage() {
 
         <h2 className="font-semibold text-foreground">6. Insurance</h2>
         <p>
-          Any liability insurance maintained by The Wrestling Guild or by the coach is
-          subject to the policy&apos;s terms, limits, and exclusions, and does not cover
-          every incident.
+          I will ask the coach or facility about insurance coverage. Booking through
+          The Guild does not guarantee coverage for the Athlete. Any available insurance
+          is subject to the policy’s terms, limits and exclusions.
         </p>
 
         <h2 className="font-semibold text-foreground">7. Conduct</h2>
         <p>
           The Athlete will follow the coach&apos;s instructions and facility rules. The
-          coach may end a session for unsafe conduct; sessions ended for cause are not
-          refunded.
+          coach may end a session for unsafe conduct. The cancellation and refund terms
+          shown before payment apply.
         </p>
 
         <h2 className="font-semibold text-foreground">8. Cancellations and packages</h2>
         <p>
-          Bookings and prepaid packages are governed by the cancellation and credit terms
-          shown at checkout, which form part of this agreement.
+          I will check the session price and the coach’s cancellation, refund and package
+          credit terms before paying. I will contact the coach about training or schedule
+          changes and The Guild about technical problems with a booking.
         </p>
 
         <h2 className="font-semibold text-foreground">9. Photos</h2>
@@ -107,7 +102,7 @@ export default function WaiverPage() {
       </div>
 
       <p className="text-xs text-muted-foreground border-t border-border pt-4">
-        Each acceptance is recorded with its date and this waiver version.
+        The Guild uses the date and waiver version to identify your acceptance.
       </p>
     </div>
   );

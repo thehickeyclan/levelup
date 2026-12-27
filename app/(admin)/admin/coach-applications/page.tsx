@@ -75,7 +75,7 @@ export default async function CoachApplicationsPage() {
     <div className="container mx-auto px-4 py-8">
       <div className="mb-8">
         <h1 className="text-2xl font-serif font-bold text-foreground">Coach Signups</h1>
-        <p className="text-muted-foreground">Verify coach identities and credentials to enable bookings</p>
+        <p className="text-muted-foreground">Coaches can schedule and share a link immediately. Directory placement is separate.</p>
       </div>
 
       <CoachApplicationsClient applications={applications || []} />

@@ -1,7 +1,9 @@
+import { coachIsBookable } from './server-booking-coach';
 import { describe, expect, it } from 'vitest';
 import {
   buildCoachApplicationAthleteInsert,
   buildCoachApplicationUserInsert,
+  coachAgreementAcceptance,
   COACH_APPLICATION_ATHLETE_INSERT_KEYS,
   COACH_APPLICATION_USERS_INSERT_KEYS,
 } from './coach-application-signup';
@@ -42,7 +44,22 @@ describe('coach application signup DB payloads', () => {
       hasBackgroundCheck: false,
       backgroundCheckDate: null,
       tshirtSize: 'M',
+      acceptance: null,
     });
     expect(sortedKeys(row)).toEqual([...COACH_APPLICATION_ATHLETE_INSERT_KEYS].sort());
+    expect(coachIsBookable(row)).toBe(true);
+    expect(row.active).toBe(false);
+    expect(row.agreement_signed_at).toBeNull();
+  });
+
+  it('records only explicit acceptance of the version presented', () => {
+    const agreementVersion = '2026-12-27-software-draft';
+    expect(coachAgreementAcceptance({})).toBeNull();
+    expect(coachAgreementAcceptance({ agreesToTerms: 'true', agreementVersion })).toBeNull();
+    expect(coachAgreementAcceptance({ agreesToTerms: false, agreementVersion })).toBeNull();
+    expect(coachAgreementAcceptance({ agreesToTerms: true, agreementVersion: 'old' })).toBeNull();
+    expect(coachAgreementAcceptance({ agreesToTerms: true, agreementVersion })).toEqual({
+      version: agreementVersion, acceptedAt: expect.any(String),
+    });
   });
 });

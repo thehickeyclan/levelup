@@ -5,10 +5,9 @@ import { hasMinPhoneDigits } from '@/lib/phone';
 import {
   buildCoachApplicationAthleteInsert,
   buildCoachApplicationUserInsert,
+  coachAgreementAcceptance,
 } from '@/lib/coach-application-signup';
 import {
-  getCoachApplicationsNotifyEmail,
-  sendCoachApplicationSubmittedToAdmin,
   sendCoachApplicationSubmittedToCoach,
 } from '@/lib/email/coach-application-emails';
 import { getRequestBaseUrl } from '@/lib/request-base-url';
@@ -92,11 +91,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'An account with this email already exists' }, { status: 400 });
     }
 
-    // Create user in Supabase Auth
+    const acceptance = coachAgreementAcceptance(body);
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: email.toLowerCase().trim(),
       password,
       email_confirm: true,
+      ...(acceptance ? { app_metadata: { coach_agreement: acceptance } } : {}),
     });
 
     if (authError || !authData.user) {
@@ -133,6 +133,7 @@ export async function POST(req: NextRequest) {
 
     const { error: athleteError } = await supabaseAdmin.from('athletes').insert(
       buildCoachApplicationAthleteInsert({
+        acceptance,
         userId,
         firstName,
         lastName,
@@ -165,24 +166,9 @@ export async function POST(req: NextRequest) {
 
     const baseUrl = getRequestBaseUrl(req);
     try {
-      await Promise.all([
-        sendCoachApplicationSubmittedToCoach({
-          to: emailNormalized,
-          firstName,
-          tenant,
-          baseUrl,
-        }),
-        sendCoachApplicationSubmittedToAdmin({
-          adminEmail: getCoachApplicationsNotifyEmail(tenant),
-          applicantFirstName: firstName,
-          applicantLastName: lastName,
-          applicantEmail: emailNormalized,
-          tenant,
-          baseUrl,
-        }),
-      ]);
+      await sendCoachApplicationSubmittedToCoach({ to: emailNormalized, firstName, tenant, baseUrl });
     } catch (e) {
-      console.error('[email] coach application notifications failed:', e);
+      console.error('[email] coach welcome failed:', e);
     }
 
     return NextResponse.json({

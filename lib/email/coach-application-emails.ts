@@ -2,18 +2,7 @@ import type { TenantConfig } from '@/config/tenants';
 import { sendTransactionalEmail } from '@/lib/email/send-transactional';
 
 function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-/** Where admins receive new coach application alerts. */
-export function getCoachApplicationsNotifyEmail(tenant: TenantConfig): string {
-  const fromEnv = process.env.COACH_APPLICATIONS_NOTIFY_EMAIL?.trim();
-  if (fromEnv) return fromEnv;
-  return tenant.supportEmail;
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 export async function sendCoachApplicationSubmittedToCoach(params: {
@@ -27,31 +16,27 @@ export async function sendCoachApplicationSubmittedToCoach(params: {
   const product = escapeHtml(tenant.productName);
   const welcomeUrl = `${baseUrl.replace(/\/$/, '')}/coach-welcome`;
 
-  const html = `
-<!DOCTYPE html>
-<html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#111;max-width:560px;">
-  <p>Hi ${name},</p>
-  <p>Your ${product} coach account is live. Set your rates and availability, then share your booking link — families you already coach can book and pay you today.</p>
-  <p>We’ll verify the credentials you submitted, typically within 24–48 hours. Verification adds you to the public coach directory, where new families can find you.</p>
-  <p>Finish setup: <a href="${escapeHtml(welcomeUrl)}">${escapeHtml(welcomeUrl)}</a></p>
-  <p>If you have questions, reply to this email or write to ${escapeHtml(tenant.supportEmail)}.</p>
-  <p>— ${product}</p>
-</body></html>
-`.trim();
-
+  const origin = baseUrl.replace(/\/$/, '');
+  const steps =
+    'Choose Private for one athlete. Pick a location and time, set your price, then create the session. Copy the booking link and share it with a family.';
+  const links = [
+    ['Set up your first session', welcomeUrl],
+    ['Coach agreement', origin + '/coach-agreement'],
+    ['Terms', origin + '/terms'],
+    ['Family waiver', origin + '/waiver'],
+  ];
+  const html = `<!DOCTYPE html><html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#111;max-width:560px;">
+    <p>Hi ${name},</p><p>Welcome to ${product}. Your coach account is ready.</p>
+    <p>${steps}</p>
+    ${links.map(([label, url]) => `<p><a href="${escapeHtml(url)}">${label}</a></p>`).join('')}
+    <p>For help, email ${escapeHtml(tenant.supportEmail)}.</p></body></html>`;
   const text = [
-    `Hi ${firstName.trim() || 'there'},`,
-    '',
-    `Your ${tenant.productName} coach account is live. Set your rates and availability, then share your booking link — families you already coach can book and pay you today.`,
-    '',
-    `We'll verify your credentials (typically 24-48 hours); verification adds you to the public coach directory.`,
-    '',
-    `Finish setup: ${welcomeUrl}`,
-    '',
-    `Questions: ${tenant.supportEmail}`,
-    '',
-    `— ${tenant.productName}`,
-  ].join('\n');
+    `Hi ${firstName.trim() || 'Coach'},`,
+    `Welcome to ${tenant.productName}. Your coach account is ready.`,
+    steps,
+    ...links.map(([label, url]) => label + ' — ' + url),
+    `For help, email ${tenant.supportEmail}.`,
+  ].join('\n\n');
 
   return sendTransactionalEmail({
     to,
@@ -59,46 +44,6 @@ export async function sendCoachApplicationSubmittedToCoach(params: {
     html,
     text,
     replyTo: tenant.supportEmail,
-  });
-}
-
-export async function sendCoachApplicationSubmittedToAdmin(params: {
-  adminEmail: string;
-  applicantFirstName: string;
-  applicantLastName: string;
-  applicantEmail: string;
-  tenant: TenantConfig;
-  baseUrl: string;
-}) {
-  const { adminEmail, applicantFirstName, applicantLastName, applicantEmail, tenant, baseUrl } = params;
-  const fullName = `${applicantFirstName} ${applicantLastName}`.trim();
-  const adminUrl = `${baseUrl.replace(/\/$/, '')}/admin/coach-applications`;
-
-  const html = `
-<!DOCTYPE html>
-<html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#111;max-width:560px;">
-  <p>New coach signup on ${escapeHtml(tenant.productName)}.</p>
-  <p><strong>${escapeHtml(fullName)}</strong><br />
-  ${escapeHtml(applicantEmail)}</p>
-  <p><a href="${escapeHtml(adminUrl)}">Review in admin →</a></p>
-</body></html>
-`.trim();
-
-  const text = [
-    `New coach signup — ${tenant.productName}`,
-    '',
-    `${fullName}`,
-    applicantEmail,
-    '',
-    `Review: ${adminUrl}`,
-  ].join('\n');
-
-  return sendTransactionalEmail({
-    to: adminEmail,
-    subject: `[${tenant.productName}] Verify new coach: ${fullName}`,
-    html,
-    text,
-    replyTo: applicantEmail,
   });
 }
 
@@ -116,7 +61,7 @@ export async function sendCoachApplicationApproved(params: {
 <!DOCTYPE html>
 <html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#111;max-width:560px;">
   <p>Hi ${name},</p>
-  <p>Great news — your ${escapeHtml(tenant.productName)} coach account has been <strong>verified</strong>. You're now listed in the public coach directory, where new families can find and book you.</p>
+  <p>Great news — your ${escapeHtml(tenant.productName)} page is now in the public coach directory. Check your times and prices.</p>
   <p>Sign in to keep building: <a href="${escapeHtml(dashboardUrl)}">${escapeHtml(dashboardUrl)}</a></p>
   <p>— ${escapeHtml(tenant.productName)}</p>
 </body></html>
@@ -125,7 +70,7 @@ export async function sendCoachApplicationApproved(params: {
   const text = [
     `Hi ${firstName.trim() || 'there'},`,
     '',
-    `Your ${tenant.productName} coach account is verified. You're now listed in the public coach directory, where new families can find and book you.`,
+    `Your ${tenant.productName} page is now in the public coach directory. Check your times and prices.`,
     '',
     `Go to your welcome checklist: ${dashboardUrl}`,
     '',
@@ -134,7 +79,7 @@ export async function sendCoachApplicationApproved(params: {
 
   return sendTransactionalEmail({
     to,
-    subject: `You're verified — ${tenant.productName} coach`,
+    subject: `Your directory listing — ${tenant.productName} coach`,
     html,
     text,
     replyTo: tenant.supportEmail,
@@ -155,7 +100,7 @@ export async function sendCoachApplicationRejected(params: {
 <!DOCTYPE html>
 <html><body style="font-family:system-ui,sans-serif;line-height:1.5;color:#111;max-width:560px;">
   <p>Hi ${name},</p>
-  <p>Thank you for creating a coach account with ${escapeHtml(tenant.productName)}. We’re not able to verify it for paid bookings at this time.</p>
+  <p>Your ${escapeHtml(tenant.productName)} coach account is restricted.</p>
   <p><strong>Note from the team:</strong><br />${safeReason.replace(/\n/g, '<br />')}</p>
   <p>If you have questions, contact ${escapeHtml(tenant.supportEmail)}.</p>
   <p>— ${escapeHtml(tenant.productName)}</p>
@@ -165,7 +110,7 @@ export async function sendCoachApplicationRejected(params: {
   const text = [
     `Hi ${firstName.trim() || 'there'},`,
     '',
-    `We’re not able to verify your ${tenant.productName} coach account for paid bookings at this time.`,
+    `Your ${tenant.productName} coach account is restricted.`,
     '',
     `Note: ${reason.trim()}`,
     '',
@@ -176,7 +121,7 @@ export async function sendCoachApplicationRejected(params: {
 
   return sendTransactionalEmail({
     to,
-    subject: `Update on your ${tenant.productName} coach verification`,
+    subject: `Update on your ${tenant.productName} coach account`,
     html,
     text,
     replyTo: tenant.supportEmail,

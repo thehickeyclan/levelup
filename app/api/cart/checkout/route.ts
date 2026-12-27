@@ -98,13 +98,6 @@ export async function POST(req: NextRequest) {
     const uniqueWrestlerIds = [...new Set(lines.map((l) => l.wrestlerId))];
     const admin = createAdminClient(tenant.slug);
 
-    // The shipped mobile app also posts here without the field, so cart only
-    // records acceptance for now; flip to a hard 400 once the app's next
-    // build ships the waiver checkbox.
-    if ((body as { waiverAccepted?: boolean }).waiverAccepted === true) {
-      await recordWaiverAcceptance(admin, { parentId: user.id, source: 'cart' });
-    }
-
     for (const wid of uniqueWrestlerIds) {
       if (role === 'youth_wrestler' && wid !== user.id) {
         return NextResponse.json(
@@ -116,6 +109,11 @@ export async function POST(req: NextRequest) {
       if (!ok) {
         return NextResponse.json({ error: 'Wrestler not found or not yours' }, { status: 400 });
       }
+    }
+
+    // Older apps omit the field. Only record parent consent after checking every wrestler.
+    if (role === 'parent' && (body as { waiverAccepted?: boolean }).waiverAccepted === true) {
+      await recordWaiverAcceptance(admin, { parentId: user.id, source: 'cart' });
     }
 
     if (role === 'parent' && checkoutAllowSavedAccountPercent()) {

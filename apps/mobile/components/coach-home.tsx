@@ -157,7 +157,7 @@ export function CoachHomeScreen() {
             </Pressable>
           ) : weeklyWindowCount === 0 ? (
             <Pressable style={styles.calendarWarning} onPress={() => router.push('/coach-availability-setup')}>
-              <Text style={styles.calendarWarningTitle}>Parents can’t book you yet</Text>
+              <Text style={styles.calendarWarningTitle}>Set recurring hours</Text>
               <Text style={styles.calendarWarningText}>Choose your usual weekly hours once. We’ll repeat them automatically.</Text>
             </Pressable>
           ) : weeklyWindowCount == null ? null : (
@@ -169,6 +169,9 @@ export function CoachHomeScreen() {
               <Text style={styles.secondaryCtaText}>Share booking link or QR code</Text>
             </Pressable>
           )}
+          {role === 'coach' && <Pressable accessibilityRole="button" style={styles.secondaryCta} onPress={()=>router.push('/coach-start')}>
+            <Text style={styles.secondaryCtaText}>First session guide</Text>
+          </Pressable>}
           <View style={styles.metrics}>
             <View style={styles.metric}>
               <Text style={styles.metricValue}>{sessions.length}</Text>

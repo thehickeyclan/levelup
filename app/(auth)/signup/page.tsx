@@ -1,4 +1,5 @@
 'use client';
+import {familyReturn} from '@/lib/family-return';
 
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -19,6 +20,8 @@ import {
   FormMessage,
   FormDescription,
 } from '@/components/ui/form';
+import { isTocGiveawayOpen } from '@/lib/toc-giveaway';
+import { AccountAge } from '@/components/account-age';
 import Link from 'next/link';
 import { isValidUsZipCode } from '@/lib/us-zip';
 
@@ -35,11 +38,8 @@ const signupSchema = z.object({
     .refine((v) => v.replace(/\D/g, '').length >= 10, 'Enter a valid 10-digit cell number'),
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  confirmPassword: z.string(),
+
   discountCode: z.string().optional(),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ['confirmPassword'],
 });
 
 type SignupFormValues = z.infer<typeof signupSchema>;
@@ -47,18 +47,13 @@ type SignupFormValues = z.infer<typeof signupSchema>;
 export default function SignupPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const inviteToken = searchParams?.get('invite')?.trim() || undefined;
   const refFromUrl = searchParams?.get('ref')?.trim() || undefined;
+  const [ageGroup,setAgeGroup]=useState('');
+  const [reveal,setReveal]=useState(false);
   const roleParam = searchParams?.get('role')?.toLowerCase();
   const campaign = searchParams?.get('campaign')?.trim() || undefined;
   const redirectTo = searchParams?.get('redirect')?.trim();
-  const safeRedirect: string | null =
-    redirectTo &&
-    redirectTo.startsWith('/') &&
-    !redirectTo.startsWith('//') &&
-    !redirectTo.includes(':')
-      ? redirectTo
-      : null;
+  const safeRedirect=familyReturn(redirectTo)?redirectTo:null;
   const marketSignup=safeRedirect?.startsWith('/market/');
   const tenant = useTenant();
   const supabase = createClient(tenant.slug);
@@ -67,7 +62,7 @@ export default function SignupPage() {
   /** True when signup URL had ?ref= or browser already stored a referral code from a prior visit. */
   const [referralLinkActive, setReferralLinkActive] = useState(false);
   const isYouthWrestlerSignup = roleParam === 'youth_wrestler' || roleParam === 'athlete' || roleParam === 'wrestler';
-  const isTocCampaign = campaign?.toLowerCase() === 'toc_2026';
+  const isTocCampaign = campaign?.toLowerCase() === 'toc_2026' && isTocGiveawayOpen();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -91,7 +86,7 @@ export default function SignupPage() {
   }, [roleParam, router]);
 
   const form = useForm<SignupFormValues>({
-    resolver: zodResolver(signupSchema),
+    resolver: zodResolver(isYouthWrestlerSignup ? signupSchema.extend({ zipCode: z.string() }) : signupSchema),
     defaultValues: {
       firstName: '',
       lastName: '',
@@ -99,7 +94,7 @@ export default function SignupPage() {
       phone: '',
       email: '',
       password: '',
-      confirmPassword: '',
+
       discountCode: '',
     },
   });
@@ -117,15 +112,15 @@ export default function SignupPage() {
         body: JSON.stringify({
           firstName: values.firstName.trim(),
           lastName: values.lastName.trim(),
-          zipCode: values.zipCode.trim(),
+          zipCode: isYouthWrestlerSignup ? undefined : values.zipCode.trim(),
           phone: values.phone.trim(),
           email: values.email,
           password: values.password,
+          ageGroup:isYouthWrestlerSignup?ageGroup:undefined,
           role: isYouthWrestlerSignup ? 'youth_wrestler' : 'parent',
           athletePhone: isYouthWrestlerSignup ? values.phone.trim() : undefined,
           campaign: campaign || undefined,
           discountCode: values.discountCode?.trim() || undefined,
-          inviteToken: inviteToken || undefined,
           referralCode:
             (typeof window !== 'undefined'
               ? window.localStorage.getItem('guild_referral_code')?.trim()
@@ -150,7 +145,7 @@ export default function SignupPage() {
       });
 
       if (authError || !authData.user) {
-        router.push('/login?message=signup_success'+(marketSignup?'&redirect='+encodeURIComponent(safeRedirect!):''));
+        router.push('/login?message=signup_success'+(safeRedirect?'&redirect='+encodeURIComponent(safeRedirect):''));
         return;
       }
 
@@ -162,7 +157,7 @@ export default function SignupPage() {
       }
 
       // Training is the parent/athlete home: join an available session or request one from a coach.
-      router.push('/training');
+      router.push(isYouthWrestlerSignup?'/training':'/wrestlers/add?redirect=/training');
       router.refresh();
     } catch (err) {
       setError('An unexpected error occurred');
@@ -173,14 +168,14 @@ export default function SignupPage() {
   // If role=coach, show loading while redirecting
   if (roleParam === 'coach') {
     return (
-      <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-screen">
+      <div className="container mx-auto px-4 py-5 flex items-center justify-center min-h-screen">
         <p className="text-muted-foreground">Redirecting to coach signup...</p>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-screen">
+    <div className="container mx-auto px-4 py-5 flex items-center justify-center min-h-screen">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-foreground font-serif">
@@ -188,8 +183,8 @@ export default function SignupPage() {
           </CardTitle>
           <CardDescription>
             {isYouthWrestlerSignup
-              ? 'Create your free wrestler account to follow coaches and book training.'
-              : marketSignup?'Create a free family account to make offers, buy shoes and track orders.':'Create your account to book training sessions for your wrestler'}
+              ? 'Follow coaches and find training.'
+              : marketSignup?'Create a free family account to make offers, buy shoes and track orders.':'Use your own contact information to book training for your child.'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -208,7 +203,8 @@ export default function SignupPage() {
             </div>
           )}
 
-          <Form {...form}>
+          {isYouthWrestlerSignup&&<AccountAge value={ageGroup} onChange={setAgeGroup}/>}
+          {(!isYouthWrestlerSignup||ageGroup==='teen'||ageGroup==='adult')&&<Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <FormField
@@ -238,6 +234,7 @@ export default function SignupPage() {
                   )}
                 />
               </div>
+              {!isYouthWrestlerSignup && (
               <FormField
                 control={form.control}
                 name="zipCode"
@@ -259,6 +256,7 @@ export default function SignupPage() {
                   </FormItem>
                 )}
               />
+              )}
               <FormField
                 control={form.control}
                 name="phone"
@@ -303,27 +301,14 @@ export default function SignupPage() {
                   <FormItem>
                     <FormLabel>Password</FormLabel>
                     <FormControl>
-                      <Input type="password" placeholder="••••••••" {...field} />
+                      <div className="flex items-center gap-2"><Input type={reveal?'text':'password'} autoComplete="new-password" placeholder="At least 6 characters" {...field} /><button className="min-h-11 px-2 text-sm" type="button" onClick={()=>setReveal(!reveal)}>{reveal?'Hide':'Show'}</button></div>
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
 
-              <FormField
-                control={form.control}
-                name="confirmPassword"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Confirm Password</FormLabel>
-                    <FormControl>
-                      <Input type="password" placeholder="••••••••" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
+              {!isYouthWrestlerSignup&&<details><summary className="min-h-11 cursor-pointer py-2 text-sm text-accent">Have a promo code?</summary>
               {referralLinkActive && (
                 <p className="text-sm text-muted-foreground rounded-md border border-border bg-muted/40 px-3 py-2">
                   You&apos;re signing up through a referral link — $10 toward your first session will be
@@ -349,7 +334,9 @@ export default function SignupPage() {
                 )}
               />
 
-              <Button type="submit" className="w-full bg-accent hover:bg-accent-hover text-black" disabled={loading}>
+              </details>}
+              <p className="text-sm">By creating an account, you agree to the <Link className="underline" target="_blank" href="/terms">Terms</Link> and <Link className="underline" target="_blank" href="/privacy">Privacy Policy</Link>.</p>
+              <Button type="submit"  className="w-full bg-accent hover:bg-accent-hover text-black" disabled={loading}>
                 {loading
                   ? 'Creating account...'
                   : isTocCampaign && isYouthWrestlerSignup
@@ -357,7 +344,7 @@ export default function SignupPage() {
                     : 'Create Account'}
               </Button>
             </form>
-          </Form>
+          </Form>}
 
           <div className="mt-6 text-center text-sm space-y-2">
             <p className="text-muted-foreground">

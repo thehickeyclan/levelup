@@ -1,3 +1,4 @@
+import {signingCapacity,signingText,waiverFields,waiverTitle,waiverSections,WAIVER_VERSION} from '@/lib/training-waiver';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -140,11 +141,12 @@ export default function CartScreen() {
   }
 
   // Bind the parent's check to these exact athletes and sessions. A youth account
-  // must never attest to being a guardian. Preserve older clients' server contract.
+  // must never attest to being a guardian.
   const cartKey = JSON.stringify([user?.id,items.map(i=>[i.sessionId,athleteForItem(i.athleteId)])]);
-  const needsWaiver = role === 'parent';
-  const accepted = needsWaiver && acceptedCart === cartKey;
-  const canCheckout = allAssigned && !!role && (!needsWaiver || accepted);
+  const capacity=signingCapacity(role,user?.app_metadata?.training_age_group);
+  const [reading,setReading]=useState(false);
+  const accepted = !!capacity && acceptedCart === cartKey;
+  const canCheckout = allAssigned && accepted;
   useEffect(()=>setAcceptedCart(null),[cartKey,role]);
 
   async function checkout() {
@@ -160,7 +162,7 @@ export default function CartScreen() {
             wrestlerId: athleteForItem(item.athleteId),
           })),
           useCredits,
-          ...(accepted ? { waiverAccepted: true } : {}),
+          ...waiverFields(capacity,accepted),
         }),
       });
 
@@ -280,8 +282,8 @@ export default function CartScreen() {
                     <Text style={styles.selectionNeeded}>
                       We could not find a wrestler profile for this account.
                     </Text>
-                    <Pressable onPress={() => router.push('/my-wrestlers')}>
-                      <Text style={styles.manageWrestlers}>Manage wrestlers</Text>
+                    <Pressable onPress={() => router.push(wrestlers.length?'/my-wrestlers':'/wrestler-edit/new')}>
+                      <Text style={styles.manageWrestlers}>{wrestlers.length?'Manage wrestlers':'Add a wrestler'}</Text>
                     </Pressable>
                   </View>
                 ) : !selectedAthleteId ? (
@@ -334,16 +336,22 @@ export default function CartScreen() {
               <Text style={styles.summaryNote}>Discounts are applied during checkout.</Text>
             )}
 
-            {needsWaiver && (
+            {!capacity && <Text style={styles.summaryNote}>A parent or legal guardian must book for a minor. Adult athletes can contact support to confirm account details.</Text>}
+            {capacity && (
               <View style={{marginTop:14}}>
-                <Pressable accessibilityRole="link" style={{minHeight:44,justifyContent:'center'}} onPress={()=>void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/waiver')}>
-                  <Text style={{color:colors.accent,fontSize:15,textDecorationLine:'underline'}}>Read the participation waiver</Text>
+                <Pressable accessibilityRole="button" accessibilityState={{expanded:reading}} style={{minHeight:44,justifyContent:'center'}} onPress={()=>setReading(!reading)}>
+                  <Text style={{color:colors.accentLight,fontSize:15,textDecorationLine:'underline'}}>{reading?'Close waiver':'Read the training waiver and release'}</Text>
                 </Pressable>
+                {reading&&<View style={{gap:10,paddingVertical:12}}>
+                <Text style={{color:colors.text,fontWeight:'bold'}}>{waiverTitle} · {WAIVER_VERSION}</Text>
+                {waiverSections.map(([title,text])=><View key={title}><Text style={{color:colors.text,fontWeight:'bold'}}>{title}</Text><Text style={{color:colors.text,lineHeight:21}}>{text}</Text></View>)}
+                <Pressable accessibilityRole="link" onPress={()=>void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/waiver')}><Text style={{color:colors.accentLight,paddingVertical:14}}>Open a printable copy</Text></Pressable>
+                </View>}
                 <Pressable accessibilityRole="checkbox" accessibilityState={{checked:accepted}}
                   style={{flexDirection:'row',alignItems:'center',gap:12,minHeight:48}}
                   disabled={checkingOut} onPress={()=>setAcceptedCart(accepted?null:cartKey)}>
                   <Text style={{fontSize:23,color:colors.accent}}>{accepted?'☑':'☐'}</Text>
-                  <Text style={{flex:1,color:colors.text,fontSize:14}}>I am the parent or legal guardian and agree to the waiver for this booking.</Text>
+                  <Text style={{flex:1,color:colors.text,fontSize:14}}>{signingText[capacity]}</Text>
                 </Pressable>
               </View>
             )}

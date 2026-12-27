@@ -1,4 +1,5 @@
 'use client';
+import {familyReturn} from '@/lib/family-return';
 
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -37,11 +38,7 @@ export default function LoginPage() {
   const errorParam = searchParams.get('error');
   const messageParam = searchParams.get('message');
   const loginRedirect = searchParams.get('redirect');
-  const signupHref =
-    loginRedirect &&
-    loginRedirect.startsWith('/') &&
-    !loginRedirect.startsWith('//') &&
-    !loginRedirect.includes(':')
+  const signupHref=familyReturn(loginRedirect)
       ? `/signup?redirect=${encodeURIComponent(loginRedirect)}`
       : '/signup';
 
@@ -85,14 +82,7 @@ export default function LoginPage() {
 
       // Respect redirect param (e.g. /join/CODE) or redirect based on role
       const redirectTo = searchParams.get('redirect');
-      const safeRedirect =
-        redirectTo &&
-        redirectTo.startsWith('/') &&
-        !redirectTo.startsWith('//') &&
-        !redirectTo.includes(':');
-
-      if (safeRedirect) {
-        // Full navigation so the target page (e.g. join link) loads with auth cookie and shows content
+      if (familyReturn(redirectTo)) {        // Full navigation so the target page (e.g. join link) loads with auth cookie and shows content
         window.location.assign(redirectTo);
         return;
       } else {

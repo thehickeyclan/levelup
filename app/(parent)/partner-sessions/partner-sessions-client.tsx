@@ -1,5 +1,6 @@
 'use client';
 
+import { WaiverCheckbox, useTrainingWaiver } from '@/components/waiver-checkbox';
 import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -104,6 +105,7 @@ export function PartnerSessionsClient({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [requestingSessionId, setRequestingSessionId] = useState<string | null>(null);
   const [selectedWrestlerId, setSelectedWrestlerId] = useState('');
+  const waiver=useTrainingWaiver([requestingSessionId,selectedWrestlerId]);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -130,6 +132,7 @@ export function PartnerSessionsClient({
         body: JSON.stringify({
           sessionId: requestingSessionId,
           youthWrestlerId: selectedWrestlerId,
+          ...waiver.fields,
           message: message || undefined,
         }),
       });
@@ -228,9 +231,10 @@ export function PartnerSessionsClient({
                 rows={3}
               />
             </div>
+            <WaiverCheckbox {...waiver.props} />
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => { setRequestingSessionId(null); setSelectedWrestlerId(''); setMessage(''); }}>Cancel</Button>
-              <Button onClick={handleSubmit} disabled={loading || !selectedWrestlerId}>
+              <Button onClick={handleSubmit} disabled={loading || !selectedWrestlerId || !waiver.checked}>
                 {loading ? 'Sending…' : 'Send Request'}
               </Button>
             </div>

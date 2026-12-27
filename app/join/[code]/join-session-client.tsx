@@ -1,5 +1,6 @@
 'use client';
 
+import { WaiverCheckbox, useTrainingWaiver } from '@/components/waiver-checkbox';
 import { useMemo, useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -48,6 +49,7 @@ export function JoinSessionClient({
 }: JoinSessionClientProps) {
   const router = useRouter();
   const [selectedWrestlerId, setSelectedWrestlerId] = useState<string>('');
+  const waiver=useTrainingWaiver([sessionId,selectedWrestlerId]);
   const [promoCode, setPromoCode] = useState('');
   const [codeApplied, setCodeApplied] = useState(false);
   const [localPromoPercent, setLocalPromoPercent] = useState<number | null>(null);
@@ -169,6 +171,7 @@ export function JoinSessionClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           youthWrestlerId: selectedWrestlerId,
+          ...waiver.fields,
           promoCode: codeApplied ? codeTrimmed.toUpperCase() : undefined,
           partnerInviteCode: code.trim().toUpperCase(),
           useCredits,
@@ -332,9 +335,10 @@ export function JoinSessionClient({
           </div>
         )}
       </div>
+      <WaiverCheckbox {...waiver.props} />
       <Button
         onClick={handlePayAndRegister}
-        disabled={!selectedWrestlerId || joining || (selectedWrestler != null && selectedWrestler.hasValidCell === false)}
+        disabled={!waiver.checked || !selectedWrestlerId || joining || (selectedWrestler != null && selectedWrestler.hasValidCell === false)}
         className="w-full bg-accent text-black hover:bg-accent-hover"
       >
         {joining

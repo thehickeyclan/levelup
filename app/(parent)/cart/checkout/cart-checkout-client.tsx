@@ -16,7 +16,7 @@ import { formatEST } from '@/lib/format-date';
 import { getSessionTypeDisplay } from '@/lib/session-type-display';
 import { useAutoAssignSoloWrestler } from '@/lib/hooks/use-auto-assign-solo-wrestler';
 import { Switch } from '@/components/ui/switch';
-import { WaiverCheckbox } from '@/components/waiver-checkbox';
+import { WaiverCheckbox, useTrainingWaiver } from '@/components/waiver-checkbox';
 const fetcher = (url: string) => fetch(url).then(r => r.json());
 
 type Wrestler = {
@@ -55,7 +55,7 @@ export function CartCheckoutClient({
   const [appliedDiscount, setAppliedDiscount] = useState<number>(existingDiscount ?? 0);
   const [promoApplied, setPromoApplied] = useState((existingDiscount ?? 0) > 0);
   const [useCredits, setUseCredits] = useState(true);
-  const [waiverChecked, setWaiverChecked] = useState(false);
+  const waiver = useTrainingWaiver(items.map(i=>[i.id,i.athlete_id]));
 
   const allLinesHaveWrestler = items.length > 0 && items.every((i) => Boolean(i.athlete_id));
 
@@ -154,7 +154,7 @@ export function CartCheckoutClient({
       const res = await fetch('/api/cart/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lines, promoCode: promoPayload, useCredits, waiverAccepted: waiverChecked }),
+        body: JSON.stringify({ lines, promoCode: promoPayload, useCredits, ...waiver.fields }),
       });
 
       const data = await res.json();
@@ -220,7 +220,7 @@ export function CartCheckoutClient({
         <CardContent className="space-y-6">
           {wrestlers.length === 0 && items.length > 0 && (
             <p className="text-sm text-amber-600 dark:text-amber-400">
-              Add a wrestler profile to your account, or{' '}
+              <Link href="/wrestlers/add?redirect=/cart/checkout" className="underline font-medium">Add a wrestler</Link> or{' '}
               <Link href="/cart" className="underline font-medium">
                 return to the cart
               </Link>{' '}
@@ -440,12 +440,12 @@ export function CartCheckoutClient({
           )}
 
           <div className="mb-3">
-            <WaiverCheckbox checked={waiverChecked} onChange={setWaiverChecked} />
+            <WaiverCheckbox {...waiver.props} />
           </div>
           {/* Checkout Button */}
           <Button
             onClick={handleCheckout}
-            disabled={loading || !allLinesHaveWrestler || !waiverChecked}
+            disabled={loading || !allLinesHaveWrestler || !waiver.checked}
             className="w-full min-h-[48px] text-base gap-2"
           >
             {loading ? (

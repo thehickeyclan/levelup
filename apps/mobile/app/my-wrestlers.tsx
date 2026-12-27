@@ -9,7 +9,7 @@ type Wrestler = {
   first_name: string;
   last_name: string;
   photo_url?: string | null;
-  school?: string | null;
+  club?: string | null;
   age?: number | null;
   weight_class?: string | null;
   skill_level?: string | null;
@@ -44,7 +44,7 @@ export default function MyWrestlersScreen() {
         <View style={{ flex: 1 }}>
           <Text style={styles.kicker}>FAMILY</Text>
           <Text style={styles.heading}>My wrestlers</Text>
-          <Text style={styles.sub}>Profiles, photos, and training details.</Text>
+          <Text style={styles.sub}>Training details for your family.</Text>
         </View>
         <Pressable style={styles.add} onPress={() => router.push('/wrestler-edit/new')}><Text style={styles.addText}>+ Add</Text></Pressable>
       </View>
@@ -55,7 +55,7 @@ export default function MyWrestlersScreen() {
           {wrestler.photo_url ? <Image source={{ uri: wrestler.photo_url }} style={styles.avatar} /> : <View style={styles.avatar} />}
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>{wrestler.first_name} {wrestler.last_name}</Text>
-            <Text style={styles.meta}>{[wrestler.school, wrestler.graduation_year ? `Class of ${wrestler.graduation_year}` : null].filter(Boolean).join(' · ')}</Text>
+            <Text style={styles.meta}>{[wrestler.club, wrestler.graduation_year ? `Class of ${wrestler.graduation_year}` : null].filter(Boolean).join(' · ')}</Text>
             <Text style={styles.detail}>{[wrestler.age ? `${wrestler.age}y` : null, wrestler.weight_class, wrestler.skill_level].filter(Boolean).join(' · ')}</Text>
           </View>
           <Text style={styles.arrow}>›</Text>

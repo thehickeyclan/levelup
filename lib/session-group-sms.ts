@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatPhoneForSmsPaste } from '@/lib/phone';
-import { normalizePhone, sendSms } from '@/lib/twilio';
+import { normalizePhone, sendSms, resolveParentPhoneE164 } from '@/lib/twilio';
 
 type Admin = SupabaseClient;
 
@@ -11,27 +11,16 @@ export type SmsAudience = 'parents' | 'athletes' | 'both';
  * Parent account only (`users.phone`). No athlete cell — use for coach “text parents” paste/SMS.
  */
 export async function resolveParentAccountSmsPhone(admin: Admin, parentId: string): Promise<string | null> {
-  const { data: u } = await admin.from('users').select('phone').eq('id', parentId).maybeSingle();
-  return normalizePhone(u?.phone ?? undefined);
+  return resolveParentPhoneE164(admin,parentId,'messaging_sms');
 }
 
-/**
- * Resolve SMS for a parent: users.phone first, then athlete cell on youth_wrestlers (fallback).
- * Prefer this for automated sends when reaching someone is more important than strict parent-only.
- */
+// Never redirect messages intended for a parent to an athlete's phone.
 export async function resolveParentSmsPhone(
   admin: Admin,
   parentId: string,
-  youthWrestlerId: string | null
+  _youthWrestlerId: string | null
 ): Promise<string | null> {
-  const up = await resolveParentAccountSmsPhone(admin, parentId);
-  if (up) return up;
-  if (youthWrestlerId) {
-    const { data: yw } = await admin.from('youth_wrestlers').select('phone').eq('id', youthWrestlerId).maybeSingle();
-    const yp = normalizePhone(yw?.phone ?? undefined);
-    if (yp) return yp;
-  }
-  return null;
+  return resolveParentAccountSmsPhone(admin,parentId);
 }
 
 /** Athlete-only: cell on the youth wrestler profile (not parent account). */

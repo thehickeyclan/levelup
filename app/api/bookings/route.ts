@@ -109,16 +109,6 @@ export async function POST(req: NextRequest) {
 
     const admin = createAdminClient(tenant.slug);
 
-    // Mechanical waiver rule (web-only route — the mobile app does not call
-    // it): no acceptance, no booking. Recorded before any session is created.
-    if ((body as { waiverAccepted?: boolean }).waiverAccepted !== true) {
-      return NextResponse.json(
-        { error: 'Please agree to the Participation Waiver to book.' },
-        { status: 400 }
-      );
-    }
-    await recordWaiverAcceptance(admin, { parentId: user.id, source: 'booking' });
-
     const coachCheck = await verifyCoachForParentBooking(admin, athleteIdNorm);
     if (!coachCheck.ok) {
       return NextResponse.json({ error: coachCheck.error }, { status: coachCheck.status });
@@ -284,9 +274,16 @@ export async function POST(req: NextRequest) {
     const paidWithCreditsOnly =
       !useDeferredStripe && basePrice > 0 && amountToPay <= 0 && creditsToUse > 0;
 
+    // Allocate the reference first so an unsigned booking cannot create a session.
+    const bookingId = crypto.randomUUID();
+    const waiverError = await recordWaiverAcceptance(admin, {user,role:userData.role,body,source:'booking',
+      spots:youthWrestlerIdsNorm.map(athleteId=>({sessionId:bookingId,athleteId,coachId:athleteIdNorm,scheduledAt:scheduledDatetime}))});
+    if(waiverError)return waiverError;
+
     const { data: session, error: sessionError } = await supabase
       .from('sessions')
       .insert({
+        id: bookingId,
         parent_id: user.id,
         athlete_id: athleteIdNorm,
         facility_id,

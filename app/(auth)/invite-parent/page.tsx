@@ -1,112 +1,96 @@
-import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
+'use client';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/lib/auth/use-auth';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { createClient } from '@/lib/supabase/server';
-import { createAdminClient } from '@/lib/supabase/admin';
-import { getTenantByDomain } from '@/config/tenants';
-import { verifyInviteToken } from '@/lib/invite-parent-token';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Users } from 'lucide-react';
 
-export default async function InviteParentPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ token?: string }>;
-}) {
-  const sp = await searchParams;
-  const token = typeof sp?.token === 'string' ? sp.token.trim() : '';
-
-  const headersList = await headers();
-  const host = headersList.get('host') || '';
-  const tenant = getTenantByDomain(host);
-  if (!tenant) redirect('/404');
-
-  const supabase = await createClient(tenant.slug);
-  const { data: { user } } = await supabase.auth.getUser();
-
-  if (!token) {
-    return (
-      <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-screen">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Invalid invite link</CardTitle>
-            <CardDescription>This link is missing or invalid. Ask the parent who invited you to send a new link.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/login">
-              <Button variant="outline">Go to log in</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  const payload = verifyInviteToken(token);
-  if (!payload) {
-    return (
-      <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-screen">
-        <Card className="w-full max-w-md">
-          <CardHeader>
-            <CardTitle>Link expired or invalid</CardTitle>
-            <CardDescription>This invite link has expired or is no longer valid. Ask the parent who invited you to create a new link.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link href="/login">
-              <Button variant="outline">Go to log in</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  const admin = createAdminClient(tenant.slug);
-  const { data: yw } = await admin.from('youth_wrestlers').select('first_name, last_name').eq('id', payload.youthWrestlerId).single();
-  const kidName = yw ? `${yw.first_name} ${yw.last_name}`.trim() || 'this wrestler' : 'this wrestler';
-
-  if (user) {
-    const { data: userData } = await supabase.from('users').select('role').eq('id', user.id).single();
-    if (userData?.role === 'parent') {
-      const { data: ywCheck } = await admin.from('youth_wrestlers').select('parent_id').eq('id', payload.youthWrestlerId).single();
-      if (ywCheck && ywCheck.parent_id !== user.id) {
-        const { error } = await admin.from('youth_wrestler_parents').insert({
-          youth_wrestler_id: payload.youthWrestlerId,
-          parent_id: user.id,
-        });
-        if (error && error.code !== '23505') {
-          console.warn('Invite parent: link failed', error);
-        }
-      }
-      redirect('/dashboard');
+export default function InviteParent() {
+  const { user, loading, userRole } = useAuth();
+  const router = useRouter();
+  const [token, setToken] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const key = 'guild-parent-invitation';
+    const value = location.hash.slice(1);
+    if (value.length === 36) {
+      sessionStorage.setItem(key, value);
+      history.replaceState(null, '', '/invite-parent');
+    }
+    setToken(location.search ? '' : sessionStorage.getItem(key) || '');
+  }, []);
+  async function accept() {
+    if (busy || !token || code.length !== 12) return;
+    setBusy(true);
+    try {
+      const r = await fetch('/api/invite-parent/consume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, code, accept: true }),
+      });
+      if (!r.ok) throw Error();
+      sessionStorage.removeItem('guild-parent-invitation');
+      router.replace('/my-wrestlers');
+      router.refresh();
+    } catch {
+      setError('Check the code and invited email, or ask for a new link.');
+      setBusy(false);
     }
   }
-
-  const signupUrl = `/signup?invite=${encodeURIComponent(token)}`;
-  const loginUrl = `/login?redirect=${encodeURIComponent(`/invite-parent?token=${encodeURIComponent(token)}`)}`;
-
   return (
-    <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-screen">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Users className="h-6 w-6" />
-            You&apos;re invited
-          </CardTitle>
-          <CardDescription>
-            You&apos;ve been invited to be a linked parent for <strong>{kidName}</strong>. You&apos;ll see their profile and can book sessions. Create an account or log in to get started.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Link href={signupUrl} className="block">
-            <Button className="w-full">Create account</Button>
+    <main className="mx-auto max-w-md space-y-5 px-5 py-10">
+      <h1 className="text-2xl font-bold">Join a family</h1>
+      {loading || token === null ? (
+        <p>Checking your account…</p>
+      ) : !token ? (
+        <p>Ask the primary parent for a new invitation.</p>
+      ) : !user ? (
+        <>
+          <p>Use the email the primary parent invited.</p>
+          <Link className="block py-3 text-accent" href="/login?redirect=/invite-parent">
+            Sign in
           </Link>
-          <Link href={loginUrl} className="block">
-            <Button variant="outline" className="w-full">I already have an account</Button>
+          <Link className="block py-3 text-accent" href="/signup?redirect=/invite-parent">
+            Create a parent account
           </Link>
-        </CardContent>
-      </Card>
-    </div>
+        </>
+      ) : userRole !== 'parent' ? (
+        <p>Sign in with a parent account.</p>
+      ) : (
+        <>
+          <p>
+            Signed in as {user.email}. Accept only if you are the invited parent or legal guardian. You can
+            edit training details and book sessions. The primary parent can see your email and remove access.
+          </p>
+          <label className="block">
+            Ask the primary parent for the 12-digit code by phone or in person.
+            <input
+              aria-label="Family code"
+              inputMode="numeric"
+              autoComplete="off"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 12))}
+              className="mt-2 block min-h-12 w-full rounded-lg border bg-background px-3 text-base"
+            />
+          </label>
+          <button
+            className="min-h-12 w-full rounded-xl bg-accent font-bold text-black disabled:opacity-50"
+            disabled={busy || code.length !== 12}
+            onClick={accept}
+          >
+            Accept family invitation
+          </button>
+          <Link
+            className="block py-3 text-center"
+            onClick={() => sessionStorage.removeItem('guild-parent-invitation')}
+            href="/training"
+          >
+            Cancel
+          </Link>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </main>
   );
 }

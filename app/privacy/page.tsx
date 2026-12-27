@@ -21,7 +21,7 @@ export default function PrivacyPage() {
       <Card>
         <CardHeader>
           <CardTitle className="font-serif text-2xl">Privacy Policy</CardTitle>
-          <p className="text-sm text-muted-foreground">Last updated: August 13, 2026</p>
+          <p className="text-sm text-muted-foreground">Draft updated December 27, 2026</p>
         </CardHeader>
         <CardContent className="space-y-6 text-sm text-muted-foreground leading-relaxed">
           <p>
@@ -34,13 +34,21 @@ export default function PrivacyPage() {
           <Section title="What we collect">
             <ul className="list-disc pl-5 space-y-1">
               <li>
-                <span className="text-foreground">Account details</span> — name, email, cell phone,
-                home ZIP code, and a password you choose.
+                <span className="text-foreground">Account details</span> — name, email and a password you choose.
+                Training signup also asks for a cell phone. Parent accounts use a home ZIP code to find nearby sessions.
+                Athlete and Market signup ask for an age range.
               </li>
               <li>
-                <span className="text-foreground">Wrestler profiles</span> — your wrestler&apos;s
-                name, age, weight class, skill level, graduation year, and photos you choose to add.
-                Wrestler profiles are created and managed by a parent or guardian.
+                <span className="text-foreground">Training details</span> — athlete name, age,
+                current weight, experience, cell phone, high school graduation year and optional club.
+                Older records may include a date of birth, school, ZIP code, photos, goals and
+                health notes. Tell the coach directly about restrictions or allergies before training.
+                A saved note does not alert a coach.
+              </li>
+              <li>
+                <span className="text-foreground">Training consent</span> — the signing account,
+                whether the signer is an adult athlete or guardian, athletes, sessions, coach, time,
+                agreement text and version. We use these records to document authorization.
               </li>
               <li>
                 <span className="text-foreground">Coach accounts</span> — date of birth, school
@@ -79,6 +87,8 @@ export default function PrivacyPage() {
 
           <Section title="What other members can see">
             <p>
+              A linked parent can view and edit the athlete’s training details and book sessions.
+              Coaches can see contact details for participating athletes and parents.
               Coaches and families on the same session can see the session roster (wrestler first and
               last name, age, weight class, skill level). Marketplace listings, seller name, reviews,
               and Q&amp;A are visible to the community. Messages are visible only to the people in the

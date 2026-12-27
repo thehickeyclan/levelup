@@ -1,5 +1,6 @@
 'use client';
 
+import { WaiverCheckbox, useTrainingWaiver } from '@/components/waiver-checkbox';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,7 @@ interface RequestJoinClientProps {
 export function RequestJoinClient({ sessionId, youthWrestlers }: RequestJoinClientProps) {
   const router = useRouter();
   const [selectedWrestlerId, setSelectedWrestlerId] = useState('');
+  const waiver=useTrainingWaiver([sessionId,selectedWrestlerId]);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -47,6 +49,7 @@ export function RequestJoinClient({ sessionId, youthWrestlers }: RequestJoinClie
         body: JSON.stringify({
           sessionId,
           youthWrestlerId: selectedWrestlerId,
+          ...waiver.fields,
           message: message.trim() || undefined,
         }),
       });
@@ -108,7 +111,8 @@ export function RequestJoinClient({ sessionId, youthWrestlers }: RequestJoinClie
           className="resize-none"
         />
       </div>
-      <Button type="submit" disabled={loading} className="w-full sm:w-auto">
+      <WaiverCheckbox {...waiver.props} />
+      <Button type="submit" disabled={loading || !waiver.checked} className="w-full sm:w-auto">
         {loading ? 'Sending…' : 'Send join request'}
       </Button>
     </form>

@@ -140,7 +140,7 @@ export default function RootLayout() {
           <Stack.Screen name="coach-locations" options={{ title: 'Training locations' }} />
           <Stack.Screen name="activity" options={{ title: 'Activity' }} />
           <Stack.Screen name="my-wrestlers" options={{ title: 'My wrestlers' }} />
-          <Stack.Screen name="wrestler-edit/[id]" options={{ title: 'Wrestler profile' }} />
+          <Stack.Screen name="wrestler-edit/[id]" options={{ title: 'Training details' }} />
           <Stack.Screen name="my-coaches" options={{ title: 'My coaches' }} />
           <Stack.Screen name="athlete-community" options={{ title: 'Wrestling community' }} />
           <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />

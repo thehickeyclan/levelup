@@ -163,18 +163,8 @@ export async function POST(
 
     const isOwner = s.parent_id === user.id;
 
-    // Mechanical waiver rule for paying families (web-only route — the mobile
-    // app does not call it): no acceptance, no registration. The session owner
-    // adding their own wrestler is not a checkout and is exempt.
-    if (!isOwner) {
-      if ((body as { waiverAccepted?: boolean }).waiverAccepted !== true) {
-        return NextResponse.json(
-          { error: 'Please agree to the Participation Waiver to register.' },
-          { status: 400 }
-        );
-      }
-      await recordWaiverAcceptance(admin, { parentId: user.id, sessionId, source: 'register' });
-    }
+    const saveConsent=()=>recordWaiverAcceptance(admin,{user,role,body,source:'register',
+      spots:[{sessionId,athleteId:youthWrestlerId,coachId:session?.athlete_id,scheduledAt:s.scheduled_datetime}]});
 
     if (isOwner) {
       const { data: yw } = await supabase
@@ -205,6 +195,8 @@ export async function POST(
       if (existing) {
         return NextResponse.json({ error: 'This wrestler is already in this session' }, { status: 409 });
       }
+      const waiverError=await saveConsent();
+      if(waiverError)return waiverError;
       // Organizer is sessions.parent_id; RLS allows this INSERT for that user (no service role).
       const { error: insertErr } = await supabase.from('session_participants').insert({
         session_id: sessionId,
@@ -308,6 +300,8 @@ export async function POST(
       }
     }
 
+    const waiverError=await saveConsent();
+    if(waiverError)return waiverError;
     // Family / percentage discount (e.g. 10% off)
     const { data: pctDiscount } = await admin
       .from('parent_percentage_discounts')

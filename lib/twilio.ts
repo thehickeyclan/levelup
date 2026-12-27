@@ -5,6 +5,7 @@
  * Coaches store cell on users.phone; we send only when present (with zelle-shaped fallback).
  */
 
+import { parseNotificationPreferences } from './notification-preferences';
 import { formatEST } from './format-date';
 import { logMessage } from './message-log';
 import { getSessionTypeDisplay } from './session-type-display';
@@ -301,20 +302,14 @@ function buildAdminBookingAlertBody(ctx: BookingSmsContext): string {
   );
 }
 
-async function resolveParentPhoneE164(
-  admin: SupabaseAdmin,
-  parentId: string,
-  youthWrestlerId: string | null | undefined
+export async function resolveParentPhoneE164(
+  admin: SupabaseAdmin, parentId: string, category: 'confirmations_sms'|'messaging_sms'
 ): Promise<string | null> {
-  const { data: u } = await admin.from('users').select('phone').eq('id', parentId).maybeSingle();
-  const up = normalizePhone(u?.phone ?? undefined);
-  if (up) return up;
-  if (youthWrestlerId) {
-    const { data: yw } = await admin.from('youth_wrestlers').select('phone').eq('id', youthWrestlerId).maybeSingle();
-    const yp = normalizePhone(yw?.phone ?? undefined);
-    if (yp) return yp;
-  }
-  return null;
+  const { data: u } = await admin.from('users').select('role, phone, notification_preferences').eq('id', parentId).maybeSingle();
+  if (u?.role !== 'parent') return null;
+  const prefs=parseNotificationPreferences(u.notification_preferences);
+  if (prefs.sms_opted_out || !prefs[category]) return null;
+  return normalizePhone(u.phone ?? undefined);
 }
 
 function bookingLinksBase(): string {
@@ -375,9 +370,9 @@ export async function sendParentsSessionRescheduleSms(
   );
 
   const sentPhones = new Set<string>();
-  for (const [parentId, ywId] of byParent) {
+  for (const parentId of byParent.keys()) {
     if (parentId === opts.excludeUserId) continue;
-    const phone = await resolveParentPhoneE164(admin, parentId, ywId);
+    const phone = await resolveParentPhoneE164(admin, parentId, 'confirmations_sms');
     if (!phone) {
       await logSmsSkipped(admin, {
         messageType: 'parent_reschedule_skipped',
@@ -386,7 +381,7 @@ export async function sendParentsSessionRescheduleSms(
         sessionId: opts.sessionId,
         coachId: opts.coachAthleteId,
         detail:
-          'No parent SMS number: add users.phone on the parent account, or a wrestler cell on the athlete profile.',
+          'Parent SMS unavailable or disabled.',
       });
       continue;
     }
@@ -431,7 +426,7 @@ async function logSmsSkipped(
  * Coach SMS + ops/admin SMS + optional parent confirmation for every new booking/signup.
  *
  * Ops: `ADMIN_BOOKING_ALERT_PHONES` and every `users.phone` where `role = admin`.
- * Parent: `users.phone`, else wrestler `youth_wrestlers.phone` when `youthWrestlerId` is set.
+ * Parent account phone only, subject to confirmation preferences.
  * All attempts (including skips) are written to `message_log` when the table exists.
  */
 export async function notifyCoachAndAdminsNewBooking(
@@ -483,7 +478,7 @@ export async function notifyCoachAndAdminsNewBooking(
 
   if (!parentId) return;
 
-  const parentPhone = await resolveParentPhoneE164(admin, parentId, ywid);
+  const parentPhone = await resolveParentPhoneE164(admin, parentId, 'confirmations_sms');
   const parentBody = buildParentBookingConfirmBody(ctx);
 
   if (!parentPhone) {
@@ -494,7 +489,7 @@ export async function notifyCoachAndAdminsNewBooking(
       sessionId: sid,
       coachId: coachUserId,
       detail:
-        'No parent SMS number: add users.phone on the parent account, or a wrestler cell on the athlete profile.',
+        'Parent SMS unavailable or disabled.',
     });
     return;
   }

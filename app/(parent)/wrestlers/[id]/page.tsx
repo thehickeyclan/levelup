@@ -5,7 +5,7 @@ import { getTenantByDomain } from '@/config/tenants';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { Edit, Calendar, User, School, Target, Heart, Award, Smartphone, DollarSign } from 'lucide-react';
+import { Edit, Calendar, User, School, Smartphone, DollarSign } from 'lucide-react';
 import { BackLink } from '@/components/back-link';
 import { CoachSessionBadge } from '@/components/coach-session-badge';
 import { ProfileImage } from '@/components/profile-image';
@@ -68,23 +68,6 @@ export default async function YouthWrestlerProfilePage({
   }
 
   const isPrimary = youthWrestler.parent_id === user.id;
-  // Fetch linked parents for "Linked parents" section (primary can add; both can see list)
-  let parents: { parentId: string; email: string; isPrimary: boolean }[] = [];
-  const { data: links } = await supabase.from('youth_wrestler_parents').select('parent_id').eq('youth_wrestler_id', id);
-  const linkedIds = (links ?? []).map((r) => r.parent_id);
-  // Older/admin-created data can contain the primary parent in the additional
-  // links table. Show each account once and keep the primary designation.
-  const allParentIds = [...new Set([youthWrestler.parent_id, ...linkedIds].filter(Boolean))];
-  if (allParentIds.length > 0) {
-    const { data: users } = await supabase.from('users').select('id, email').in('id', allParentIds);
-    const byId = new Map((users ?? []).map((u) => [u.id, u]));
-    parents = allParentIds.map((pid) => ({
-      parentId: pid,
-      email: byId.get(pid)?.email ?? '',
-      isPrimary: pid === youthWrestler.parent_id,
-    }));
-  }
-
   // Completed session count (via session_participants for accuracy)
   const { data: participantRows } = await supabase
     .from('session_participants')
@@ -183,7 +166,7 @@ export default async function YouthWrestlerProfilePage({
 
       {/* Linked parents: add another parent by email so they see this wrestler too */}
       <div className="mb-6">
-        <LinkedParentsCard youthWrestlerId={id} isPrimary={isPrimary} parents={parents} />
+        <LinkedParentsCard youthWrestlerId={id} isPrimary={isPrimary} />
       </div>
 
       {(sessions?.length ?? 0) > 0 && (
@@ -257,18 +240,18 @@ export default async function YouthWrestlerProfilePage({
           </CardContent>
         </Card>
 
-        {/* School Info */}
-        {(youthWrestler.school || youthWrestler.graduation_year) && (
+        {/* Club and graduation */}
+        {(youthWrestler.club || youthWrestler.graduation_year) && (
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <School className="h-5 w-5" />
-                School Information
+                Club and graduation
               </CardTitle>
             </CardHeader>
             <CardContent>
-              {youthWrestler.school && (
-                <p className="font-medium mb-1">{youthWrestler.school}</p>
+              {youthWrestler.club && (
+                <p className="font-medium mb-1">{youthWrestler.club}</p>
               )}
               {youthWrestler.graduation_year && (
                 <p className="text-sm text-muted-foreground">Class of {youthWrestler.graduation_year}</p>
@@ -277,51 +260,7 @@ export default async function YouthWrestlerProfilePage({
           </Card>
         )}
 
-        {/* Wrestling Experience */}
-        {youthWrestler.wrestling_experience && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Award className="h-5 w-5" />
-                Experience
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm">{youthWrestler.wrestling_experience}</p>
-            </CardContent>
-          </Card>
-        )}
       </div>
-
-      {/* Goals */}
-      {youthWrestler.goals && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Target className="h-5 w-5" />
-              Goals
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm whitespace-pre-wrap">{youthWrestler.goals}</p>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Medical Notes */}
-      {youthWrestler.medical_notes && (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Heart className="h-5 w-5" />
-              Medical Notes
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm whitespace-pre-wrap">{youthWrestler.medical_notes}</p>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Upcoming Sessions */}
       {upcomingSessions.length > 0 && (

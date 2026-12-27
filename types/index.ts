@@ -146,6 +146,7 @@ export interface Facility {
 export type SkillLevel = 'beginner' | 'intermediate' | 'advanced' | 'elite';
 
 export interface YouthWrestler {
+  club?: string | null;
   id: string;
   parent_id: string;
   first_name: string;

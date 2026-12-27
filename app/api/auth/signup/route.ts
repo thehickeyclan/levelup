@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
-import { verifyInviteToken } from '@/lib/invite-parent-token';
 import { validateRequiredYouthPhone, validateRequiredCellPhone } from '@/lib/phone';
 import { resolveDiscountPercentOff } from '@/lib/discount-codes';
 import { family10CodeBlockedForEmail } from '@/lib/family-auto-discount';
@@ -31,7 +30,6 @@ export async function POST(req: NextRequest) {
       lastName,
       school,
       discountCode,
-      inviteToken,
       athletePhone,
       referralCode: referralCodeBody,
       campaign,
@@ -54,17 +52,15 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (inviteToken && role !== 'parent') {
-      return NextResponse.json(
-        { error: 'Invite links are for parent accounts. Please sign up as Parent.' },
-        { status: 400 }
-      );
-    }
-    const invitePayload = typeof inviteToken === 'string' && inviteToken.trim() ? verifyInviteToken(inviteToken.trim()) : null;
-
     // Market-only signups (shoe buyers/sellers) skip phone and ZIP; those are
     // collected later at the first booking or sale, where they actually matter.
-    const marketOnly = role === 'parent' && body.marketOnly === true;
+    const marketOnly = (role==='parent'||role==='youth_wrestler') && body.marketOnly === true;
+    const ageGroup=body.ageGroup;
+    if(role==='youth_wrestler'||marketOnly){
+      if(!['teen','adult'].includes(ageGroup)||(role==='parent'&&ageGroup!=='adult')){
+        return NextResponse.json({error:'Check your age group in the latest signup form.'},{status:400});
+      }
+    }
 
     let parentSignupPhone: string | undefined;
     if (role === 'parent') {
@@ -109,7 +105,6 @@ export async function POST(req: NextRequest) {
     }
 
     let youthAthletePhone: string | undefined;
-    let youthZipNorm: string | undefined;
     if (role === 'youth_wrestler') {
       if (!firstName || !lastName) {
         return NextResponse.json(
@@ -117,22 +112,16 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      // The iPhone app sends the athlete's cell as `phone`; the web form sends
-      // `athletePhone`. Accept both — reading only athletePhone rejected every
-      // app athlete signup with "Cell phone is required".
-      const ph = validateRequiredYouthPhone(athletePhone ?? body.phone ?? body.cellPhone);
-      if (!ph.ok) {
-        return NextResponse.json({ error: ph.message }, { status: 400 });
+      if (!marketOnly) {
+        // The iPhone app sends the athlete's cell as `phone`; the web form sends
+        // `athletePhone`. Accept both — reading only athletePhone rejected every
+        // app athlete signup with "Cell phone is required".
+        const ph = validateRequiredYouthPhone(athletePhone ?? body.phone ?? body.cellPhone);
+        if (!ph.ok) {
+          return NextResponse.json({ error: ph.message }, { status: 400 });
+        }
+        youthAthletePhone = ph.phone;
       }
-      youthAthletePhone = ph.phone;
-      const z = normalizeUsZipCode(typeof body.zipCode === 'string' ? body.zipCode : '');
-      if (!z) {
-        return NextResponse.json(
-          { error: 'A valid U.S. home ZIP code is required (5 digits or ZIP+4).' },
-          { status: 400 }
-        );
-      }
-      youthZipNorm = z;
     }
 
     const supabaseAdmin = createAdminClient(tenant.slug);
@@ -192,6 +181,7 @@ export async function POST(req: NextRequest) {
       email,
       password,
       email_confirm: true, // Auto-confirm for now (can change later)
+      ...((role==='youth_wrestler'||marketOnly)?{app_metadata:{training_age_group:ageGroup}}:{}),
       user_metadata: {
         signup_intent:
           signupIntent === 'market'
@@ -230,8 +220,9 @@ export async function POST(req: NextRequest) {
     if (role === 'youth_wrestler') {
       usersInsert.first_name = String(firstName).trim();
       usersInsert.last_name = String(lastName).trim();
-      usersInsert.zip_code = youthZipNorm!;
-      usersInsert.phone = youthAthletePhone!;
+      if(!marketOnly){
+        usersInsert.phone = youthAthletePhone!;
+      }
     }
 
     // Insert into users table (one user per email address; store normalized for consistency)
@@ -260,17 +251,6 @@ export async function POST(req: NextRequest) {
           await supabaseAdmin.auth.admin.deleteUser(userId);
           return NextResponse.json({ error: refRes.error }, { status: 400 });
         }
-      }
-    }
-
-    // If they signed up via invite link, link them to the youth wrestler
-    if (invitePayload && role === 'parent') {
-      const { error: linkErr } = await supabaseAdmin.from('youth_wrestler_parents').insert({
-        youth_wrestler_id: invitePayload.youthWrestlerId,
-        parent_id: userId,
-      });
-      if (linkErr && linkErr.code !== '23505') {
-        console.warn('Invite link: failed to link parent to youth wrestler', linkErr);
       }
     }
 
@@ -332,8 +312,7 @@ export async function POST(req: NextRequest) {
           parent_id: null, // Null for self-managed accounts, can be linked to parent later
           first_name: firstName,
           last_name: lastName,
-          phone: youthAthletePhone!,
-          zip_code: youthZipNorm!,
+          ...(!marketOnly?{phone:youthAthletePhone!}:{}),
           active: true,
         });
 
@@ -347,7 +326,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (tocCampaign && isTocGiveawayOpen()) {
+      if (!marketOnly && tocCampaign && isTocGiveawayOpen()) {
         const { error: tocErr } = await supabaseAdmin.from('toc_giveaway_entries').upsert(
           {
             campaign: tocCampaign,
@@ -357,7 +336,6 @@ export async function POST(req: NextRequest) {
             first_name: String(firstName).trim(),
             last_name: String(lastName).trim(),
             phone: youthAthletePhone!,
-            zip_code: youthZipNorm!,
             eligible: true,
             source: 'signup',
           },

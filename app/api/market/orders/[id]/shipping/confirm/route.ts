@@ -2,12 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 import { getMarketOrderForUser } from '@/lib/market/order-access';
-import {
-  cleanTrackingNumber,
-  normalizeCarrier,
-  trackingUrl,
-  type MarketShippingCarrier,
-} from '@/lib/market/shipping';
+import { trackingId, normalizeCarrier, trackingUrl, type MarketShippingCarrier } from '@/lib/market/shipping';
 import { createNotification } from '@/lib/notifications';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -31,12 +26,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     carrier?: string;
   };
 
-  const tracking = cleanTrackingNumber(body.tracking_number ?? '');
-  if (tracking.length < 6) {
+  const tracking = trackingId(body?.tracking_number);
+  if (!tracking) {
     return NextResponse.json({ error: 'Enter a valid tracking number' }, { status: 400 });
   }
 
-  const carrier = normalizeCarrier(body.carrier) as MarketShippingCarrier;
+  const carrier = normalizeCarrier(
+    typeof body.carrier === 'string' ? body.carrier : null,
+  ) as MarketShippingCarrier;
   const now = new Date().toISOString();
 
   const { data: changed, error } = await admin

@@ -6,6 +6,8 @@ import { getMarketOrderForUser, orderRole } from '@/lib/market/order-access';
 
 import {
   formatShippingAddress,
+  trackingId,
+  normalizeCarrier,
   orderStatusLabel,
   trackingUrl,
   type MarketShippingCarrier,
@@ -18,7 +20,7 @@ import { recordCompletedGuildSale } from '@/lib/market/market-value';
 async function privateOrderThread(
   admin: ReturnType<typeof createAdminClient>,
   tenant: string,
-  order: { id: string; buyer_id: string; seller_id: string }
+  order: { id: string; buyer_id: string; seller_id: string },
 ) {
   const { data } = await admin
     .from('guild_threads')
@@ -39,7 +41,7 @@ async function privateOrderThread(
 function labelPath(
   order: { id: string; seller_id: string; status: string; shipping_label_storage_path: string | null },
   tenant: string,
-  user: string
+  user: string,
 ) {
   const path = order.shipping_label_storage_path;
   const prefix = tenant + '/' + user + '/' + order.id + '/label-';
@@ -60,7 +62,7 @@ function serializeOrder(
   order: Record<string, unknown>,
   role: 'buyer' | 'seller',
   labelSignedUrl: string | null,
-  threadId: string | null
+  threadId: string | null,
 ) {
   const listing = order.market_listings as Record<string, unknown> | null;
   const images = (listing?.market_listing_images as Parameters<typeof primaryListingImageUrl>[0]) ?? [];
@@ -155,7 +157,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     deadline:
       order.status === 'pending_payment'
         ? new Date(
-            Date.parse(order.created_at) + (tradeId ? 72 * 3600000 : link?.data ? 86400000 : 35 * 60000)
+            Date.parse(order.created_at) + (tradeId ? 72 * 3600000 : link?.data ? 86400000 : 35 * 60000),
           ).toISOString()
         : null,
   });
@@ -180,6 +182,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     action?: string;
     status?: string;
     tracking_number?: string;
+    carrier?: string;
   };
   const role = orderRole(order, user!.id);
 
@@ -187,13 +190,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (order.status !== 'paid') {
       return NextResponse.json({ error: 'Order is not ready for tracking' }, { status: 400 });
     }
-    const tracking = body.tracking_number.trim();
-    if (tracking.length < 6) return NextResponse.json({ error: 'Tracking number required' }, { status: 400 });
+    const tracking = trackingId(body.tracking_number);
+    const carrier = normalizeCarrier(typeof body.carrier === 'string' ? body.carrier : null);
+    if (!tracking) return NextResponse.json({ error: 'Tracking number required' }, { status: 400 });
 
     const now = new Date().toISOString();
     const changed = await admin
       .from('market_orders')
-      .update({ status: 'shipped', tracking_number: tracking, shipped_at: now })
+      .update({ status: 'shipped', tracking_number: tracking, shipping_carrier: carrier, shipped_at: now })
       .eq('tenant_slug', tenant.slug)
       .eq('id', id)
       .eq('status', order.status)
@@ -210,7 +214,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       data: { order_id: id, link: `/market/orders/${id}` },
     });
 
-    const updated = { ...order, status: 'shipped', tracking_number: tracking, shipped_at: now };
+    const updated = {
+      ...order,
+      status: 'shipped',
+      tracking_number: tracking,
+      shipping_carrier: carrier,
+      shipped_at: now,
+    };
     const labelSignedUrl = await signedLabelUrl(admin, labelPath(order, tenant.slug, user!.id));
     const serialized = serializeOrder(updated, 'seller', labelSignedUrl, threadId);
     serialized.viewer_id = user!.id;

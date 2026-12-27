@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 import { callClaude, extractJsonFromClaude } from '@/lib/market/ai/client';
 import { parseShippingLabelScan, SHIPPING_LABEL_SYSTEM_PROMPT } from '@/lib/market/ai/shipping-label';
 import { getMarketOrderForUser } from '@/lib/market/order-access';
-import { normalizeCarrier } from '@/lib/market/shipping';
+import { normalizeCarrier, trackingId } from '@/lib/market/shipping';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_SIZE = 10 * 1024 * 1024;
@@ -14,7 +13,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (ctx.error) return ctx.error;
   const { supabase, tenant, user } = ctx;
   const { id: orderId } = await params;
-  const admin = createAdminClient(tenant.slug);
 
   const order = await getMarketOrderForUser(supabase, orderId, user!.id, tenant.slug);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
@@ -36,20 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-  const storagePath = `${tenant.slug}/${user!.id}/${orderId}/label-${Date.now()}.${ext}`;
-
-  const { error: uploadError } = await admin.storage
-    .from('market-shipping-labels')
-    .upload(storagePath, buffer, { contentType: file.type, upsert: true });
-
-  if (uploadError) {
-    console.error('shipping label upload:', uploadError);
-    return NextResponse.json({ error: uploadError.message }, { status: 500 });
-  }
-
-  await admin.from('market_orders').update({ shipping_label_storage_path: storagePath }).eq('id', orderId);
-
+  // A receipt may contain a home address. Extract tracking without keeping a copy.
   const mediaType = file.type;
   const claude = await callClaude(SHIPPING_LABEL_SYSTEM_PROMPT, [
     {
@@ -67,30 +52,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (claude.ok) {
     try {
       scan = parseShippingLabelScan(JSON.parse(extractJsonFromClaude(claude.result.text)));
-    } catch (e) {
-      console.error('shipping label parse:', e);
+    } catch {
+      // Never log label contents.
     }
   }
 
-  if (!scan) {
+  const tracking = trackingId(scan?.tracking_number);
+  if (!scan || !tracking) {
     return NextResponse.json(
       {
         error: claude.ok
           ? 'Could not read tracking from this image — enter it manually.'
           : 'AI unavailable — enter tracking manually.',
-        label_saved: true,
+        label_saved: false,
       },
-      { status: claude.ok ? 422 : 503 }
+      { status: claude.ok ? 422 : 503 },
     );
   }
 
   return NextResponse.json({
     scan: {
-      tracking_number: scan.tracking_number,
+      tracking_number: tracking,
       carrier: normalizeCarrier(scan.carrier),
       confidence: scan.confidence,
-      note: scan.note ?? null,
     },
-    label_saved: true,
+    label_saved: false,
   });
 }

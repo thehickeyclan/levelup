@@ -1,11 +1,12 @@
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
   Linking,
   Pressable,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,15 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  canShip,
+  handoffGuide,
+  labelGuide,
+  pirateShipUrl,
+  trackingId,
+  SHIPPING_CARRIERS,
+  type MarketShippingCarrier,
+} from '@/lib/market-shipping';
 import { apiFetch } from '@/lib/api';
 import { marketColors as colors, typography } from '@/lib/theme';
 
@@ -96,6 +106,11 @@ export default function OrderDetailScreen() {
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [review, setReview] = useState<ReviewState | null>(null);
   const [tracking, setTracking] = useState('');
+  const [carrier, setCarrier] = useState<MarketShippingCarrier | ''>('');
+  useEffect(() => {
+    setCarrier('');
+    setTracking('');
+  }, [id]);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -112,7 +127,6 @@ export default function OrderDetailScreen() {
         apiFetch<ReviewState>(`/api/market/orders/${id}/review`).catch(() => null),
       ]);
       setOrder(orderRes.order);
-      setTracking(orderRes.order.tracking_number ?? '');
       setReview(reviewRes);
       setComment(reviewRes?.review?.comment ?? '');
       setSelectedTags(reviewRes?.review?.tags ?? []);
@@ -128,17 +142,18 @@ export default function OrderDetailScreen() {
     useCallback(() => {
       setLoading(true);
       void load();
-    }, [load])
+    }, [load]),
   );
 
   async function saveTracking() {
-    if (!id || !tracking.trim()) return;
+    if (!id || !order || order.id !== id || !canShip(order) || !carrier || !trackingId(tracking) || saving)
+      return;
     setSaving(true);
     setError(null);
     try {
       const res = await apiFetch<{ order: OrderDetail }>(`/api/market/orders/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ tracking_number: tracking.trim() }),
+        body: JSON.stringify({ tracking_number: tracking.trim(), carrier }),
       });
       setOrder(res.order);
       Alert.alert('Order updated', 'Tracking was saved and the buyer was notified.');
@@ -218,7 +233,7 @@ export default function OrderDetailScreen() {
         body: JSON.stringify({ rating, comment, tags: selectedTags }),
       });
       setReview((current) =>
-        current ? { ...current, review: res.review, canReviewCounterparty: false } : current
+        current ? { ...current, review: res.review, canReviewCounterparty: false } : current,
       );
       Alert.alert('Feedback saved', 'Your review was added to the marketplace history.');
     } catch (e) {
@@ -230,7 +245,7 @@ export default function OrderDetailScreen() {
 
   function toggleTag(tag: string) {
     setSelectedTags((current) =>
-      current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag].slice(0, 4)
+      current.includes(tag) ? current.filter((item) => item !== tag) : [...current, tag].slice(0, 4),
     );
   }
 
@@ -250,6 +265,28 @@ export default function OrderDetailScreen() {
     );
   }
 
+  const shipment = order.tracking_number ? (
+    <>
+      <Text selectable style={styles.line}>
+        Tracking · {order.tracking_number}
+      </Text>
+      {order.tracking_url && (
+        <Pressable
+          accessibilityRole="link"
+          style={styles.secondaryButton}
+          onPress={() =>
+            order.tracking_url &&
+            Linking.openURL(order.tracking_url).catch(() =>
+              Alert.alert('Copy the tracking number and try the carrier website.'),
+            )
+          }
+        >
+          <Text style={styles.secondaryButtonText}>Track shipment</Text>
+        </Pressable>
+      )}
+    </>
+  ) : null;
+  const ready = !!carrier && !!trackingId(tracking) && !saving;
   const reviewTarget = review?.direction === 'buyer' ? 'buyer' : 'seller';
   const total = order.amount_cents + (order.shipping_cents ?? 0);
 
@@ -368,7 +405,9 @@ export default function OrderDetailScreen() {
                 <Text style={styles.label}>Your payout</Text>
                 <Text style={styles.payoutAmount}>${(order.payout_cents / 100).toFixed(2)}</Text>
                 {order.payout_status !== 'paid' && !!order.shipping_cents && (
-                  <Text style={styles.payoutNote}>Includes {formatMoney(order.shipping_cents)} for postage. You buy the label.</Text>
+                  <Text style={styles.payoutNote}>
+                    Includes {formatMoney(order.shipping_cents)} for postage. You buy the label.
+                  </Text>
                 )}
                 <Text style={styles.payoutNote}>{payoutStatusLine(order)}</Text>
               </>
@@ -376,48 +415,88 @@ export default function OrderDetailScreen() {
             {order.shipping_address_formatted ? (
               <>
                 <Text style={styles.label}>Ship to</Text>
-                <Text style={styles.address}>{order.shipping_address_formatted}</Text>
+                <Text selectable style={styles.address}>
+                  {order.shipping_address_formatted}
+                </Text>
               </>
             ) : (
               <Text style={styles.line}>Keep addresses out of chat.</Text>
             )}
-            {order.can_add_tracking ? (
+            {canShip(order) ? (
               <>
+                <Text style={styles.label}>Ship on your own</Text>
+                <Text style={styles.line}>{labelGuide}</Text>
+                <Pressable
+                  accessibilityRole="link"
+                  style={styles.secondaryButton}
+                  onPress={() =>
+                    void WebBrowser.openBrowserAsync(pirateShipUrl).catch(() =>
+                      Alert.alert('Open pirateship.com in your browser.'),
+                    )
+                  }
+                >
+                  <Text style={styles.secondaryButtonText}>Open Pirate Ship ↗</Text>
+                </Pressable>
+                <Text style={styles.line}>Ask a parent for help. Keep addresses out of chat.</Text>
+                <Text style={styles.label}>Carrier on the label</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {SHIPPING_CARRIERS.map(({ value, label }) => (
+                    <Pressable
+                      key={value}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: carrier === value }}
+                      style={[styles.carrier, carrier === value && { backgroundColor: colors.accent }]}
+                      disabled={saving}
+                      onPress={() => setCarrier(value)}
+                    >
+                      <Text
+                        style={[styles.secondaryButtonText, carrier === value && { color: colors.black }]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
                 <Text style={styles.label}>Tracking number</Text>
                 <TextInput
+                  accessibilityLabel="Tracking number"
                   value={tracking}
                   onChangeText={setTracking}
-                  placeholder="USPS / UPS / FedEx tracking"
+                  editable={!saving}
+                  placeholder="Type or paste the number"
                   placeholderTextColor={colors.textSecondary}
-                  style={styles.input}
+                  style={[styles.input, { fontSize: 16 }]}
                   autoCapitalize="characters"
+                  autoCorrect={false}
                 />
-                <Pressable style={styles.primaryButton} onPress={() => void saveTracking()} disabled={saving}>
-                  <Text style={styles.primaryButtonText}>{saving ? 'Saving…' : 'Save tracking'}</Text>
+                {Platform.OS === 'ios' && !tracking && (
+                  <Text style={styles.line}>
+                    To scan on supported iPhones, touch and hold the field and choose Scan Text.
+                  </Text>
+                )}
+                {!!tracking && !trackingId(tracking) && (
+                  <Text style={styles.line}>Enter the number from the label without a link.</Text>
+                )}
+                <Text style={styles.line}>{handoffGuide}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  style={[styles.primaryButton, !ready && { opacity: 0.5 }]}
+                  onPress={() => void saveTracking()}
+                  disabled={!ready}
+                >
+                  <Text style={styles.primaryButtonText}>
+                    {saving ? 'Saving…' : 'Mark shipped & send tracking'}
+                  </Text>
                 </Pressable>
               </>
-            ) : order.tracking_number ? (
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => order.tracking_url && Linking.openURL(order.tracking_url)}
-              >
-                <Text style={styles.secondaryButtonText}>Track shipment · {order.tracking_number}</Text>
-              </Pressable>
-            ) : null}
+            ) : (
+              shipment
+            )}
           </View>
         ) : (
           <View style={styles.panel}>
             <Text style={styles.panelTitle}>Buyer checklist</Text>
-            {order.tracking_number ? (
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => order.tracking_url && Linking.openURL(order.tracking_url)}
-              >
-                <Text style={styles.secondaryButtonText}>Track shipment · {order.tracking_number}</Text>
-              </Pressable>
-            ) : (
-              <Text style={styles.line}>Tracking will appear here when the seller ships.</Text>
-            )}
+            {shipment ?? <Text style={styles.line}>Tracking will appear here when the seller ships.</Text>}
             {order.can_mark_received ? (
               <Pressable style={styles.primaryButton} onPress={() => void markReceived()} disabled={saving}>
                 <Text style={styles.primaryButtonText}>{saving ? 'Saving…' : 'Mark received'}</Text>
@@ -573,6 +652,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   commentInput: { minHeight: 94, paddingTop: 12, textAlignVertical: 'top', marginTop: 10 },
+  carrier: {
+    minHeight: 44,
+    minWidth: 54,
+    flexGrow: 1,
+    paddingHorizontal: 7,
+    borderRadius: 10,
+    borderColor: colors.border,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   primaryButton: {
     minHeight: 48,
     borderRadius: 12,

@@ -323,6 +323,7 @@ export function ShoeStory({
             <p className="gm-unavailable">Photo unavailable</p>
           ) : (
             <img
+              draggable={false}
               onError={() => setBroken(images[at.photo])}
               key={images[at.photo]}
               alt={shoeName(item) + ' view ' + (at.photo + 1)}
@@ -348,7 +349,7 @@ export function ShoeStory({
                 aria-pressed={at.photo === i}
                 onClick={() => set({ ...at, photo: i })}
               >
-                <img src={url} alt="" />
+                <img src={url} alt="" draggable={false} />
               </button>
             ))}
           </div>

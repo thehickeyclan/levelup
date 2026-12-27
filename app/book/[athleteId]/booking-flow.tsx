@@ -34,7 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-import { WaiverCheckbox } from '@/components/waiver-checkbox';
+import { WaiverCheckbox, useTrainingWaiver } from '@/components/waiver-checkbox';
 
 const creditsFetcher = (url: string) => fetch(url).then((r) => r.json());
 
@@ -269,7 +269,7 @@ export function BookingFlow({
   const needsPartnerOption = isPartner && partnerOption === null && oneWrestler;
 
   const [bundleLoading, setBundleLoading] = useState<number | null>(null);
-  const [waiverChecked, setWaiverChecked] = useState(false);
+
   const buyBundle = async (qty: number) => {
     if (!selectedProduct) return;
     setBundleLoading(qty);
@@ -447,6 +447,7 @@ export function BookingFlow({
     return v || null;
   }, [selectedSlotBooking, coachFacilities, chosenOpenVenueId]);
 
+  const waiver = useTrainingWaiver([athlete.id,selectedWrestlers.map(w=>w.id),selectedDate,selectedTime,resolvedBookingFacilityId,sessionMode]);
   const resolvedBookingFacility =
     resolvedBookingFacilityId != null
       ? coachFacilities.find((f) => f.id === resolvedBookingFacilityId) ?? null
@@ -633,7 +634,7 @@ export function BookingFlow({
               ? promoCode.trim().toUpperCase()
               : undefined,
           useCredits,
-          waiverAccepted: waiverChecked,
+          ...waiver.fields,
         }),
       });
       const data = await res.json();
@@ -1319,7 +1320,7 @@ export function BookingFlow({
                   </p>
                 )}
                 <div className="mt-4">
-                  <WaiverCheckbox checked={waiverChecked} onChange={setWaiverChecked} />
+                  <WaiverCheckbox {...waiver.props} />
                 </div>
                 <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mt-4">
                   <Button variant="outline" onClick={handleBack} className="flex-1 w-full sm:w-auto">Back</Button>
@@ -1327,7 +1328,7 @@ export function BookingFlow({
                     onClick={handlePay}
                     disabled={
                       loading ||
-                      !waiverChecked ||
+                      !waiver.checked ||
                       selectedWrestlers.length < wrestlerBounds.min ||
                       selectedWrestlers.length > wrestlerBounds.max
                     }

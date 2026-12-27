@@ -1,3 +1,4 @@
+import {recordWaiverAcceptance} from '@/lib/waiver';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest) {
 
     const { data: session, error: sessionErr } = await supabase
       .from('sessions')
-      .select('id, partner_invite_code, current_participants, max_participants, session_mode')
+      .select('id, athlete_id, scheduled_datetime, partner_invite_code, current_participants, max_participants, session_mode')
       .eq('partner_invite_code', code)
       .single();
 
@@ -70,6 +71,11 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = createAdminClient(tenant.slug);
+
+    const {data:account}=await supabase.from('users').select('role').eq('id',user.id).single();
+    const waiverError=await recordWaiverAcceptance(admin,{user,role:account?.role,body,source:'invite',
+      spots:[{sessionId:session.id,athleteId:youthWrestlerId,coachId:session.athlete_id,scheduledAt:session.scheduled_datetime}]});
+    if(waiverError)return waiverError;
 
     const { error: insertErr } = await admin.from('session_participants').insert({
       session_id: session.id,

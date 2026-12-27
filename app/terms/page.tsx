@@ -31,7 +31,7 @@ export default function TermsPage() {
 
           <Section title="Accounts and eligibility">
             <ul className="list-disc pl-5 space-y-1">
-              <li>Parent, coach, and athlete accounts are available. Athlete accounts require the wrestler to be 13 or older; younger wrestlers are added and managed from a parent account.</li>
+              <li>Parent, coach, and athlete accounts are available. Athlete accounts require the wrestler to be 13 or older; younger wrestlers are added and managed from a parent account. An adult parent or legal guardian must authorize and book training for a minor. Adult athletes sign for personal training. Account access alone does not establish guardianship.</li>
               <li>You are responsible for your account and for keeping your password private.</li>
               <li>Coaches can set up a schedule and share a booking link as soon as the account is created. A directory listing is separate. Creating an account does not certify a coach or establish a background check.</li>
             </ul>

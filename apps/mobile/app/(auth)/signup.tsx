@@ -47,7 +47,7 @@ export default function SignupScreen() {
   const [hasSafeSport, setHasSafeSport] = useState(false);
   const [hasUsaWrestling, setHasUsaWrestling] = useState(false);
   const [hasBackgroundCheck, setHasBackgroundCheck] = useState(false);
-  const [ageConfirmed, setAgeConfirmed] = useState(false);
+  const [ageGroup,setAgeGroup]=useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +63,7 @@ export default function SignupScreen() {
       return setError('Enter a valid 5-digit home ZIP code.');
     }
     if (password.length < 8) return setError('Password must be at least 8 characters.');
-    if (role === 'youth_wrestler' && !ageConfirmed) {
+    if (role === 'youth_wrestler' && !['teen','adult'].includes(ageGroup)) {
       return setError('Athlete accounts are for wrestlers 13 and older — younger wrestlers are managed from a parent account.');
     }
     if (isCoach) {
@@ -100,6 +100,7 @@ export default function SignupScreen() {
           method: 'POST',
           body: JSON.stringify({
             role,
+            ageGroup:role==='youth_wrestler'?ageGroup:undefined,
             firstName: firstName.trim(),
             lastName: lastName.trim(),
             email: email.trim().toLowerCase(),
@@ -117,7 +118,7 @@ export default function SignupScreen() {
 
       if (role === 'parent') {
         Alert.alert('Welcome to the Guild!', 'Add your wrestler so coaches know who is training.', [
-          { text: 'Add my wrestler', onPress: () => router.replace('/my-wrestlers') },
+          { text: 'Add my wrestler', onPress: () => router.replace('/wrestler-edit/new') },
           { text: 'Later', onPress: () => router.replace('/(tabs)') },
         ]);
       } else if (role === 'youth_wrestler') {
@@ -169,6 +170,12 @@ export default function SignupScreen() {
         </View>
         <Text style={styles.roleHint}>{ROLE_OPTIONS.find((o) => o.value === role)?.hint}</Text>
 
+        {role==='youth_wrestler'&&<View><Text style={styles.label}>HOW OLD ARE YOU?</Text><View style={styles.roleRow}>
+        {[['child','Under 13'],['teen','13–17'],['adult','18+']].map(([key,label])=><Pressable accessibilityRole="radio" accessibilityState={{checked:key===ageGroup}} key={key} onPress={()=>setAgeGroup(key)} style={[styles.roleChip,key===ageGroup&&styles.roleChipActive]}>
+        <Text style={[styles.roleChipText,key===ageGroup&&styles.roleChipTextActive]}>{label}</Text></Pressable>)}</View>
+        {ageGroup==='child'&&<Text style={styles.roleHint}>Ask a parent to add you to a family account.</Text>}
+        {ageGroup==='teen'&&<Text style={styles.roleHint}>A parent or guardian must book training for you.</Text>}</View>}
+        {(role!=='youth_wrestler'||ageGroup==='teen'||ageGroup==='adult')&&<>
         <View style={styles.nameRow}>
           <Input flex label="FIRST NAME" value={firstName} onChangeText={setFirstName} placeholder="Jordan" />
           <Input flex label="LAST NAME" value={lastName} onChangeText={setLastName} placeholder="Smith" />
@@ -228,15 +235,6 @@ export default function SignupScreen() {
 
         <Input label="PASSWORD" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry />
 
-        {role === 'youth_wrestler' ? (
-          <Pressable style={styles.attestRow} onPress={() => setAgeConfirmed((v) => !v)}>
-            <View style={[styles.attestDot, ageConfirmed && styles.attestDotOn]} />
-            <Text style={styles.attestText}>
-              I am 13 or older. Younger wrestlers are added and managed from a parent account.
-            </Text>
-          </Pressable>
-        ) : null}
-
         <Text style={styles.termsText}>
           By creating an account you agree to the Guild{' '}
           {isCoach && <><Text style={styles.termsLink} onPress={()=>void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/coach-agreement')}>coach software agreement</Text>, </>}
@@ -255,6 +253,7 @@ export default function SignupScreen() {
           )}
         </Pressable>
 
+        </>}
         <Pressable style={styles.signinRow} onPress={() => router.replace('/(tabs)/join')}>
           <Text style={styles.signinText}>
             Already in the Guild? <Text style={styles.signinLink}>Sign in</Text>

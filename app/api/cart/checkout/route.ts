@@ -111,11 +111,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Older apps omit the field. Only record parent consent after checking every wrestler.
-    if (role === 'parent' && (body as { waiverAccepted?: boolean }).waiverAccepted === true) {
-      await recordWaiverAcceptance(admin, { parentId: user.id, source: 'cart' });
-    }
-
     if (role === 'parent' && checkoutAllowSavedAccountPercent()) {
       await ensureAutoFamilyDiscountForParent(admin, user.id, user.email);
     }
@@ -286,6 +281,13 @@ export async function POST(req: NextRequest) {
     const creditBalance = applyWalletCredits ? await getUserCreditBalance(user.id, tenant.slug) : 0;
     const creditsToUse = applyWalletCredits ? Math.min(creditBalance, totalPrice) : 0;
     const amountToPay = totalPrice - creditsToUse;
+
+    const waiverError=await recordWaiverAcceptance(admin,{user,role,body,source:'cart',
+      spots:lines.map(({sessionId,wrestlerId})=>{
+        const session=sessionById.get(sessionId);
+        return {sessionId,athleteId:wrestlerId,coachId:session?.athlete_id,scheduledAt:session?.scheduled_datetime};
+      })});
+    if(waiverError)return waiverError;
 
     const cartLinesMeta = sessionMetadata
       .map((m) => `${m.session_id}|${m.wrestler_id}|${m.price.toFixed(2)}`)

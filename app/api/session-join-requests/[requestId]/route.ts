@@ -1,3 +1,5 @@
+import {isMinor} from '@/lib/waiver';
+import { WAIVER_VERSION } from '@/apps/mobile/lib/training-waiver';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -23,11 +25,11 @@ export async function PATCH(
 
     const body = (await req.json()) as { action: 'approve' | 'decline'; sessionId: string };
     const { action, sessionId } = body;
-    if (!action || !sessionId) return NextResponse.json({ error: 'Missing action or sessionId' }, { status: 400 });
+    if ((action !== 'approve' && action !== 'decline') || !sessionId) return NextResponse.json({ error: 'Invalid action or session' }, { status: 400 });
 
     const { data: session } = await supabase
       .from('sessions')
-      .select('id, parent_id, athlete_id, current_participants, max_participants')
+      .select('id, scheduled_datetime, parent_id, athlete_id, current_participants, max_participants')
       .eq('id', sessionId)
       .single();
     const s = session as { parent_id?: string; athlete_id?: string } | null;
@@ -49,16 +51,37 @@ export async function PATCH(
 
     const newStatus = action === 'approve' ? 'approved' : 'declined';
 
+    const respondedAt=new Date().toISOString();
+    const claim=async()=>{
+      const {data,error}=await supabase.from('session_join_requests')
+       .update({status:newStatus,responded_at:respondedAt}).eq('id',requestId).eq('session_id',sessionId)
+       .eq('status','pending').select('id').maybeSingle();
+      return !error&&!!data;
+    };
+    const undo=async()=>{
+      await supabase.from('session_join_requests').update({status:'pending',responded_at:null})
+        .eq('id',requestId).eq('status',newStatus).eq('responded_at',respondedAt);
+    };
+    const changed=()=>NextResponse.json({error:'The request changed. Refresh and try again.'},{status:409});
+    if (action === 'decline' && !await claim())return changed();
     if (action === 'approve') {
       const ywId = (joinRequest as { youth_wrestler_id?: string }).youth_wrestler_id;
+      if(!ywId)return NextResponse.json({error:'Missing athlete.'},{status:400});
       let ywRow: { phone?: string | null; first_name?: string | null; last_name?: string | null; photo_url?: string | null } | null = null;
       if (ywId) {
         const adminCheck = createAdminClient(tenant.slug);
         const { data: ywFetched } = await adminCheck
           .from('youth_wrestlers')
-          .select('phone, first_name, last_name, photo_url')
+          .select('phone, first_name, last_name, photo_url, parent_id, active, age, date_of_birth')
           .eq('id', ywId)
           .maybeSingle();
+        const {data:receipt}=await adminCheck.from('training_waiver_receipts').select('id')
+          .eq('request_id',requestId).eq('signer_id',joinRequest.requesting_parent_id)
+          .eq('source','request').eq('waiver_version',WAIVER_VERSION)
+          .contains('spots',JSON.stringify([{sessionId,athleteId:ywId,coachId:session?.athlete_id,scheduledAt:session?.scheduled_datetime}])).maybeSingle();
+        if(!receipt||!ywFetched?.active||!isMinor(ywFetched)||ywFetched.parent_id!==joinRequest.requesting_parent_id){
+          return NextResponse.json({error:'The parent must submit a new request with a current waiver.'},{status:409});
+        }
         ywRow = ywFetched;
         if (!hasMinPhoneDigits(ywRow?.phone)) {
           return NextResponse.json(
@@ -72,11 +95,12 @@ export async function PATCH(
       const max = (session as { max_participants?: number }).max_participants ?? 2;
       if (current >= max) return NextResponse.json({ error: 'Session is full' }, { status: 400 });
 
-      const { error: upErr } = await supabase.from('sessions').update({
+      if(!await claim())return changed();
+      const { data:updated, error: upErr } = await supabase.from('sessions').update({
         current_participants: current + 1,
         updated_at: new Date().toISOString(),
-      }).eq('id', sessionId);
-      if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 });
+      }).eq('id', sessionId).eq('current_participants',current).select('id').maybeSingle();
+      if (upErr||!updated){await undo();return changed()}
 
       const ywJoinId = (joinRequest as { youth_wrestler_id?: string }).youth_wrestler_id;
       const { error: partErr } = await supabase.from('session_participants').insert({
@@ -87,19 +111,14 @@ export async function PATCH(
         amount_paid: null,
       });
       if (partErr) {
-        await supabase.from('sessions').update({ current_participants: current }).eq('id', sessionId);
+        await supabase.from('sessions').update({ current_participants: current }).eq('id', sessionId).eq('current_participants',current+1);
+        await undo();
         return NextResponse.json({ error: partErr.message }, { status: 500 });
       }
       if (ywJoinId) {
         await maybeBackfillRosterSnapshot(createAdminClient(tenant.slug), { session_id: sessionId, youth_wrestler_id: ywJoinId }, ywRow ?? {});
       }
     }
-
-    const { error: reqErr } = await supabase
-      .from('session_join_requests')
-      .update({ status: newStatus, responded_at: new Date().toISOString() })
-      .eq('id', requestId);
-    if (reqErr) return NextResponse.json({ error: reqErr.message }, { status: 500 });
 
     const requestingParentId = (joinRequest as { requesting_parent_id?: string }).requesting_parent_id;
     const coachId = (session as { athlete_id?: string }).athlete_id;

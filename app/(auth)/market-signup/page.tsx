@@ -1,6 +1,8 @@
 'use client';
+import {familyReturn} from '@/lib/family-return';
 
 import { Suspense, useEffect, useState } from 'react';
+import { AccountAge } from '@/components/account-age';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -18,11 +20,8 @@ function MarketSignupForm() {
   const supabase = createClient(tenant.slug);
 
   const redirectTo = searchParams?.get('redirect')?.trim();
-  const safeRedirect =
-    redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//') && !redirectTo.includes(':')
-      ? redirectTo
-      : '/market';
-
+  const safeRedirect=familyReturn(redirectTo)?redirectTo:'/market';
+  const [ageGroup,setAgeGroup]=useState('');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -57,7 +56,8 @@ function MarketSignupForm() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          role: 'parent',
+          role: ageGroup==='teen'?'youth_wrestler':'parent',
+          ageGroup,
           marketOnly: true,
           firstName: firstName.trim(),
           lastName: lastName.trim(),
@@ -100,7 +100,8 @@ function MarketSignupForm() {
           Free account · 30 seconds · heart pairs, make offers, buy, sell, and trade.
         </p>
 
-        <form onSubmit={onSubmit} className="space-y-3">
+        <AccountAge value={ageGroup} onChange={setAgeGroup}/>
+        {(ageGroup==='teen'||ageGroup==='adult')&&<form onSubmit={onSubmit} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <input
               required
@@ -146,7 +147,7 @@ function MarketSignupForm() {
           >
             {loading ? 'Creating your account…' : 'Create free account'}
           </button>
-        </form>
+        </form>}
 
         <p className="text-xs text-zinc-500 text-center mt-4">
           Booking training later? We&apos;ll ask for your phone and ZIP then.

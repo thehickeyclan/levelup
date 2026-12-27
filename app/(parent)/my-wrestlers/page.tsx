@@ -124,10 +124,10 @@ export default async function ParentDashboard() {
                         {wrestler.skill_level && ` • ${wrestler.skill_level}`}
                         {wrestler.weight_class && ` • ${wrestler.weight_class}`}
                       </CardDescription>
-                      {wrestler.school && (
+                      {(wrestler.club || wrestler.graduation_year) && (
                         <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                          {wrestler.school}
-                          {wrestler.graduation_year && ` • Class of ${wrestler.graduation_year}`}
+                          {wrestler.club}
+                          {wrestler.graduation_year && `${wrestler.club?" • ":""}Class of ${wrestler.graduation_year}`}
                         </p>
                       )}
                       {upcomingCount > 0 && (

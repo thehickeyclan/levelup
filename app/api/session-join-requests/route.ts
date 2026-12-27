@@ -1,3 +1,4 @@
+import {recordWaiverAcceptance} from '@/lib/waiver';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
 
     const { data: session } = await supabase
       .from('sessions')
-      .select('id, parent_id, athlete_id, join_policy, session_mode, session_type, current_participants, max_participants')
+      .select('id, scheduled_datetime, parent_id, athlete_id, join_policy, session_mode, session_type, current_participants, max_participants')
       .eq('id', sessionId)
       .single();
     if (!session) return NextResponse.json({ error: 'Session not found' }, { status: 404 });
@@ -65,7 +66,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Youth wrestler not found or not yours' }, { status: 400 });
     }
 
+    const requestId=crypto.randomUUID();
+    const admin=createAdminClient(tenant.slug);
+    const waiverError=await recordWaiverAcceptance(admin,{user,role:userData.role,body,source:'request',requestId,
+      spots:[{sessionId,athleteId:youthWrestlerId,coachId:s.athlete_id,scheduledAt:session?.scheduled_datetime}]});
+    if(waiverError)return waiverError;
     const { error } = await supabase.from('session_join_requests').insert({
+      id:requestId,
       session_id: sessionId,
       requesting_parent_id: user.id,
       youth_wrestler_id: youthWrestlerId,
@@ -89,7 +96,7 @@ export async function POST(req: NextRequest) {
     const notificationBody = `${ywName} requested to join. Approve or decline based on skill level, weight, etc.`;
 
     try {
-      const admin = createAdminClient(tenant.slug);
+
       // Notify parent who established the session (small group / partner host)
       if (s.parent_id) {
         await createNotification(admin, {

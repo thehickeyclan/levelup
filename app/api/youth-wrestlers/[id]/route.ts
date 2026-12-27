@@ -1,3 +1,4 @@
+import { trainingColumns } from '@/apps/mobile/lib/family-training';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -118,13 +119,16 @@ export async function PUT(
       zipCode,
     } = body;
 
+    const training = body.trainingDetails === true ? trainingColumns(body) : null;
+    if (training && !training.ok) return NextResponse.json({error:training.error},{status:400});
+
     const phoneCheck = validateRequiredYouthPhone(phone);
     if (!phoneCheck.ok) {
       return NextResponse.json({ error: phoneCheck.message }, { status: 400 });
     }
 
     const zipNorm = normalizeUsZipCode(typeof zipCode === 'string' ? zipCode : '');
-    if (!zipNorm) {
+    if (!training && !zipNorm) {
       return NextResponse.json(
         { error: 'A valid U.S. home ZIP code is required (5 digits or ZIP+4).' },
         { status: 400 }
@@ -147,7 +151,7 @@ export async function PUT(
       }
     }
 
-    const updatePayload: Record<string, unknown> = {
+    const updatePayload: Record<string, unknown> = training ? training.fields : {
       first_name: firstName,
       last_name: lastName,
       date_of_birth: dateOfBirth || null,

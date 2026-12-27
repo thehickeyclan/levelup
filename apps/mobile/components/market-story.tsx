@@ -20,6 +20,7 @@ import {
   type Reel,
   photos,
   shoeName,
+  canBuy,
   offerLabel,
   wearLabel,
   sizeLabel,
@@ -131,7 +132,7 @@ export function MarketStory({
             <Text numberOfLines={2} style={s.header}>
               {shoeName(item)}
             </Text>
-            <Text style={s.price}>{pairLabel(item)}</Text>
+            {canBuy(item) && <Text style={s.price}>{pairLabel(item)}</Text>}
           </View>
           <Text style={s.copy}>
             {sizeLabel(item)} · {wearLabel(item)} · {offerLabel(item)}

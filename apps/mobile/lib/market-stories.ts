@@ -31,14 +31,11 @@ export function dollars(n: number) {
   return '$' + (n / 100).toFixed(n % 100 ? 2 : 0);
 }
 export function pairLabel(p: StoryShoe) {
-  if (canBuy(p)) return dollars(p.price_cents!);
-  if (canTrade(p)) return 'Trade';
-  if (takesOffers(p)) return 'Make offer';
-  return 'Showcase';
+  return canBuy(p) ? dollars(p.price_cents!) : offerLabel(p);
 }
 export function offerLabel(p: StoryShoe) {
-  if (canBuy(p)) return canTrade(p) ? 'Buy or trade' : 'Buy now';
-  if (canTrade(p)) return 'Trade';
+  if (canBuy(p)) return canTrade(p) ? 'Sale or trade' : 'For sale';
+  if (canTrade(p)) return takesOffers(p) ? 'Offers or trades' : 'For trade';
   return takesOffers(p) ? 'Open to offers' : 'Showcase';
 }
 export function shoeName(p: StoryShoe) {

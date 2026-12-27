@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  canBuy,
   offerLabel,
   pairLabel,
   photos,
@@ -346,7 +347,7 @@ export function ShoeStory({
           </div>
           <div className="gm-name" aria-live="polite">
             <h2>{shoeName(item)}</h2>
-            <b>{pairLabel(item)}</b>
+            {canBuy(item) && <b>{pairLabel(item)}</b>}
           </div>
           <p>
             {sizeLabel(item)} · {wearLabel(item)} · {offerLabel(item)}

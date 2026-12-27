@@ -1,3 +1,4 @@
+import { catalogBrand } from '@/apps/mobile/lib/market-brand-filter';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BROWSE_BRANDS, CORE_SELLER_BRANDS, OTHER_MARKET_BRAND } from '@/lib/market/brands';
 
@@ -71,11 +72,7 @@ export async function fetchMarketBrandCatalog(
 }
 
 export function resolveListingBrand(brand: string, catalog: MarketBrandCatalog): string {
-  const trimmed = brand.trim();
-  if (!trimmed) return OTHER_MARKET_BRAND;
-
-  const hit = catalog.sellerBrands.find((b) => b.toLowerCase() === trimmed.toLowerCase());
-  return hit ?? OTHER_MARKET_BRAND;
+  return catalogBrand(brand, catalog.sellerBrands);
 }
 
 export function normalizeNewBrandName(raw: string): string | null {

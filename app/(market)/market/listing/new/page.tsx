@@ -16,7 +16,8 @@ import { inferColorFamilyFromColorway, parseColorFamily } from '@/lib/market/col
 import { type ListingEnrichment, enrichmentFromShoeIdResult } from '@/lib/market/catalog-listing-enrich';
 import { conditionGradeFromAnalysis, enrichmentToFormPatch } from '@/lib/market/listing-enrichment-form';
 import { identifyListingShoe } from '@/lib/market/identify-listing-shoe';
-import { MARKET_BRANDS, normalizeMarketBrand } from '@/lib/market/brands';
+import { catalogBrand } from '@/apps/mobile/lib/market-brand-filter';
+import { MARKET_BRANDS } from '@/lib/market/brands';
 import { MarketBrandSelect } from '@/components/market/market-brand-select';
 import { normalizeMarketRarity, type MarketRarity } from '@/lib/market/rarity';
 import {
@@ -391,7 +392,7 @@ export default function NewListingPage() {
       const patch = enrichmentToFormPatch(enrichment, formRef.current);
       setForm((f) => ({
         ...f,
-        brand: normalizeMarketBrand(patch.brand || result.brand),
+        brand: catalogBrand(enrichment.brand || result.brand, brandOptions),
         model: patch.model || result.model,
         colorway: patch.colorway || result.colorway,
         rarity: patch.rarity || '',

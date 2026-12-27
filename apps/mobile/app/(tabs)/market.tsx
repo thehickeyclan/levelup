@@ -19,6 +19,7 @@ import { useAuth } from '@/lib/auth';
 import { promptSignIn } from '@/lib/guest';
 import { useMarketAttention } from '@/lib/use-market-attention';
 import { marketColors as colors, typography } from '@/lib/theme';
+import { brandChoices, matchesBrand } from '@/lib/market-brand-filter';
 import { MarketStory } from '@/components/market-story';
 import {
   photos,
@@ -57,28 +58,51 @@ export default function MarketScreen() {
   const [heartedIds, setHeartedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [brand, setBrand] = useState('');
+  const [brands, setBrands] = useState<string[]>([]);
+  const [brandPicker, setBrandPicker] = useState(false);
+  const loadVersion = useRef(0);
+  const lastFeed = useRef(0);
+  const [atLimit, setAtLimit] = useState(false);
+  const serverBrand = atLimit ? brand : '';
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MarketFilter>('all');
   const { attention, refresh: refreshAttention } = useMarketAttention();
 
   const load = useCallback(async () => {
+    const version = ++loadVersion.current;
     setError(null);
     try {
-      const res = await apiFetch<{ listings: Listing[] }>('/api/market/listings?limit=150');
-      setListings(res.listings ?? []);
+      const res = await apiFetch<{ listings: Listing[]; brands?: string[] }>('/api/market/listings?limit=150');
+      const feed = res.listings ?? [];
+      // Keep all the choices when a brand is selected. Fetch older pairs only
+      // when the latest feed hit the server's limit.
+      const extra =
+        serverBrand && feed.length === 150
+          ? await apiFetch<{ listings: Listing[] }>(
+              '/api/market/listings?limit=150&brand=' + encodeURIComponent(serverBrand)
+            )
+          : null;
+      if (version !== loadVersion.current) return;
+      const names = brandChoices(res.brands ?? [], [...feed, ...(extra?.listings ?? [])]);
+      lastFeed.current = Date.now();
+      setAtLimit(feed.length === 150);
+      setBrands([...names, 'Other']);
+      setListings(extra?.listings ?? feed);
       if (session) {
         // One-tap hearts on cards need the user's current follows.
         const mine = await apiFetch<{ watching?: { id: string }[] }>('/api/market/my').catch(() => ({
           watching: [],
         }));
+        if (version !== loadVersion.current) return;
         setHeartedIds(new Set((mine.watching ?? []).map((w) => w.id)));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load market');
+      if (version === loadVersion.current) setError(e instanceof Error ? e.message : 'Could not load market');
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
-  }, [session]);
+  }, [session, serverBrand]);
 
   const [reel, open] = useState<Reel | null>(null);
   const [post, setPost] = useState(false);
@@ -139,6 +163,7 @@ export default function MarketScreen() {
     const rank = (p: Listing) => (canBuy(p) ? 0 : takesOffers(p) ? 1 : canTrade(p) ? 2 : 3);
     return listings
       .filter((p) => {
+        if (!matchesBrand(p.brand, brand)) return false;
         if (!matches(p) || (size && Number(p.size) !== Number(size)) || (savedOnly && !heartedIds.has(p.id)))
           return false;
         const words = [p.title, p.brand, p.model, p.size, p.condition].join(' ').toLowerCase();
@@ -149,7 +174,7 @@ export default function MarketScreen() {
           .every((w) => words.includes(w));
       })
       .sort((a, b) => (filter === 'all' ? rank(a) - rank(b) : 0));
-  }, [listings, filter, size, savedOnly, heartedIds, query]);
+  }, [listings, filter, brand, size, savedOnly, heartedIds, query]);
   const reels = useMemo(() => storyReels(filtered), [filtered]);
   function show(p: Listing) {
     const index = filtered.findIndex((row) => row.id === p.id);
@@ -276,7 +301,21 @@ export default function MarketScreen() {
                 </Pressable>
               ))}
             </ScrollView>
-            {sizes.length > 0 && (
+            <View style={styles.filterRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={brand ? 'Filter by brand, ' + brand : 'Filter by brand'}
+                onPress={() => {
+                  setBrandPicker(true);
+                  if (Date.now() - lastFeed.current >= 30000) void load();
+                }}
+                style={styles.brandButton}
+              >
+                <Text numberOfLines={1} style={[styles.short, { flexShrink: 1 }, !!brand && styles.chosen]}>
+                  {brand || 'Brand'}
+                </Text>
+                <Ionicons name="chevron-down" size={14} color={brand ? colors.accent : colors.text} />
+              </Pressable>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -296,7 +335,7 @@ export default function MarketScreen() {
                   </Pressable>
                 ))}
               </ScrollView>
-            )}
+            </View>
             <View style={styles.row}>
               <Text style={styles.heading}>
                 {savedOnly ? 'Saved pairs' : filters.find((t) => t[0] === filter)?.[1] + ' pairs'} ·{' '}
@@ -372,6 +411,7 @@ export default function MarketScreen() {
               style={styles.empty}
               onPress={() => {
                 setFilter('all');
+                setBrand('');
                 setSize('');
                 setQuery('');
                 setSavedOnly(false);
@@ -391,6 +431,38 @@ export default function MarketScreen() {
           saved={heartedIds}
         />
       )}
+      <Modal
+        visible={brandPicker}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setBrandPicker(false)}
+      >
+        <ScrollView style={styles.screen} contentContainerStyle={styles.brandSheet}>
+          <View style={styles.row}>
+            <Text style={styles.title}>Brand</Text>
+            <Pressable accessibilityRole="button" style={styles.icon} onPress={() => setBrandPicker(false)}>
+              <Text style={styles.chosen}>Close</Text>
+            </Pressable>
+          </View>
+          {['', ...brands].map((name) => (
+            <Pressable
+              key={name}
+              accessibilityRole="button"
+              accessibilityState={{ selected: brand === name }}
+              style={styles.row}
+              onPress={() => {
+                setBrand(name);
+                setBrandPicker(false);
+              }}
+            >
+              <Text style={[styles.short, brand === name && styles.chosen, styles.brandName]}>
+                {name || 'All brands'}
+              </Text>
+              {brand === name && <Ionicons name="checkmark" color={colors.accent} size={20} />}
+            </Pressable>
+          ))}
+        </ScrollView>
+      </Modal>
       <Modal
         visible={post}
         animationType="slide"
@@ -475,6 +547,20 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   active: { backgroundColor: '#dbb570' },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  brandButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: '42%',
+    minHeight: 44,
+    paddingHorizontal: 10,
+    gap: 5,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 22,
+  },
+  brandSheet: { padding: 22, paddingBottom: 60 },
+  brandName: { flexShrink: 1, fontSize: 16 },
   sizes: { gap: 10 },
   chosen: { ...typography.bodyBold, fontSize: 13, color: '#e4c386' },
   heading: { ...typography.bodyBold, fontSize: 19, letterSpacing: -0.5, color: colors.text },

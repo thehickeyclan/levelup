@@ -32,7 +32,8 @@ import {
 } from '@/lib/market/color-family';
 import { shoeIdClientEnabled } from '@/lib/market/shoe-id/feature-flag';
 import type { ShoeIdResult } from '@/lib/market/shoe-id/schemas';
-import { MARKET_BRANDS, normalizeMarketBrand } from '@/lib/market/brands';
+import { catalogBrand } from '@/apps/mobile/lib/market-brand-filter';
+import { MARKET_BRANDS } from '@/lib/market/brands';
 import { MarketBrandSelect } from '@/components/market/market-brand-select';
 import { ListingRarityField } from '@/components/market/listing-rarity-field';
 import { normalizeMarketRarity, type MarketRarity } from '@/lib/market/rarity';
@@ -295,13 +296,13 @@ export default function EditListingPage() {
         };
       }
       return {
-        brand: normalizeMarketBrand(payload.brand),
+        brand: catalogBrand(payload.brand, brandOptions),
         model: payload.model?.trim() || '',
         colorway: cw,
         color_family: inferColorFamilyFromColorway(cw) || '',
       };
     },
-    []
+    [brandOptions]
   );
 
   const resolveColorFamily = (colorFamily: string, colorway: string) =>

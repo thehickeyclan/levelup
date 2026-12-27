@@ -13,7 +13,7 @@ export type MarketOrderRow = {
   status: string;
   amount_cents: number;
   shipping_cents: number;
-  seller_payout_cents: number;
+  seller_payout_cents: number | null;
   created_at: string;
   listing_id: string;
   listing_title: string;
@@ -65,9 +65,9 @@ function OrderRow({ order }: { order: MarketOrderRow }) {
             </span>
           </div>
           <p className="text-sm text-accent mt-1">
-            {orderAmountLabel(
+            {!order.is_buyer && order.seller_payout_cents == null ? 'Payout under review' : orderAmountLabel(
               order.status,
-              order.is_buyer ? totalPaid : order.seller_payout_cents,
+              order.is_buyer ? totalPaid : order.seller_payout_cents!,
               order.is_buyer
             )}
           </p>

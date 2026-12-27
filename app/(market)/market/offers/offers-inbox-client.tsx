@@ -151,7 +151,7 @@ function Card({
           </time>
         ) : pending && incoming && o.type === 'cash' ? (
           <span>
-            You get <b>{dollars(fee.payoutCents)}</b>
+            You get <b>{dollars(fee.payoutCents + o.pair.shipping_cents)}</b> incl. shipping
           </span>
         ) : o.type === 'cash_and_trade' ? (
           <span>{incoming ? 'You receive cash' : 'You add cash'}</span>
@@ -220,10 +220,10 @@ function Confirmation({ offer: o }: { offer: Offer }) {
               Seller fee <span>−{dollars(feeCents)}</span>
             </div>
             <div className="go-row">
-              Seller payout <strong>{dollars(payoutCents)}</strong>
+              Postage from buyer <span>+{dollars(o.pair.shipping_cents)}</span>
             </div>
             <div className="go-row">
-              Shipping paid by buyer <span>{dollars(o.pair.shipping_cents)}</span>
+              Seller payout <strong>{dollars(payoutCents + o.pair.shipping_cents)}</strong>
             </div>
           </>
         )}
@@ -234,7 +234,7 @@ function Confirmation({ offer: o }: { offer: Offer }) {
         )}
         {cash > 0 && !!tradeFee && (
           <div className="go-row">
-            After both fees{' '}
+            After fees, excluding postage{' '}
             <strong>
               {net < 0 ? '−' : ''}
               {dollars(Math.abs(net))}

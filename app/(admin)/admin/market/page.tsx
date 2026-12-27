@@ -1,3 +1,4 @@
+import { marketSellerPayout } from '@/lib/market/fees';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { headers } from 'next/headers';
@@ -80,11 +81,13 @@ export default async function AdminMarketPage() {
         .select(
           'id, order_ref, status, amount_cents, shipping_cents, platform_fee_cents, seller_payout_cents, created_at, updated_at, seller_paid_at, seller_payout_method, seller_payout_reference, seller_payout_note, buyer_id, seller_id, payout_recipient_id, shipping_carrier, tracking_number, shipped_at, delivered_at, market_listings(title, brand, model)'
         )
+        .eq('tenant_slug', tenant.slug)
         .order('created_at', { ascending: false })
         .limit(100),
       admin
         .from('market_trades')
         .select('id, boot_amount_cents, status, initiator_fee_paid, receiver_fee_paid, created_at, initiator_listing_id, receiver_listing_id')
+        .eq('tenant_slug', tenant.slug)
         .order('created_at', { ascending: false })
         .limit(100),
       admin
@@ -92,6 +95,7 @@ export default async function AdminMarketPage() {
         .select(
           'id, offer_type, amount_cents, status, expires_at, buyer_id, trade_listing_id, market_listings!listing_id(title, brand, model)'
         )
+        .eq('tenant_slug', tenant.slug)
         .order('created_at', { ascending: false })
         .limit(100),
       admin
@@ -135,7 +139,7 @@ export default async function AdminMarketPage() {
   }
 
   const { data: tradeListings } = listingIds.size
-    ? await admin.from('market_listings').select('id, title, brand, model').in('id', [...listingIds])
+    ? await admin.from('market_listings').select('id, title, brand, model').eq('tenant_slug', tenant.slug).in('id', [...listingIds])
     : { data: [] };
   const listingMap = new Map(
     (tradeListings ?? []).map((l) => [
@@ -149,10 +153,10 @@ export default async function AdminMarketPage() {
 
   const [{ data: orderThreadRows }, { data: tradeThreadRows }] = await Promise.all([
     orderIds.length
-      ? admin.from('guild_threads').select('id, order_id').eq('thread_type', 'order').in('order_id', orderIds)
+      ? admin.from('guild_threads').select('id, order_id').eq('tenant_slug', tenant.slug).eq('thread_type', 'order').in('order_id', orderIds)
       : Promise.resolve({ data: [] as { id: string; order_id: string }[] }),
     tradeIds.length
-      ? admin.from('guild_threads').select('id, trade_id').eq('thread_type', 'trade').in('trade_id', tradeIds)
+      ? admin.from('guild_threads').select('id, trade_id').eq('tenant_slug', tenant.slug).eq('thread_type', 'trade').in('trade_id', tradeIds)
       : Promise.resolve({ data: [] as { id: string; trade_id: string }[] }),
   ]);
 
@@ -184,7 +188,7 @@ export default async function AdminMarketPage() {
       amount_cents: o.amount_cents as number,
       shipping_cents: (o.shipping_cents as number) ?? 0,
       platform_fee_cents: (o.platform_fee_cents as number) ?? 0,
-      seller_payout_cents: (o.seller_payout_cents as number) ?? 0,
+      seller_payout_cents: marketSellerPayout(o) ?? 0,
       status: o.status as string,
       created_at: o.created_at as string,
       updated_at: o.updated_at as string,

@@ -135,6 +135,7 @@ export function MarketAdminClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           method,
+          amountCents: order.seller_payout_cents,
           reference,
           note: `Manual payout recorded from Market Ops for ${order.order_ref}`,
         }),
@@ -152,14 +153,30 @@ export function MarketAdminClient({
   };
 
   const copyPayout = async (order: AdminMarketOrder) => {
-    const text = [
-      `Order: ${order.order_ref}`,
-      `Listing: ${order.listing_title}`,
-      `Pay: ${order.payout_recipient_label}`,
-      `Amount: ${money(order.seller_payout_cents)}`,
-      `Contact: ${order.payout_contact}`,
-    ].join('\n');
-    await navigator.clipboard.writeText(text);
+    setActing(order.id);
+    try {
+      const res = await fetch(`/api/admin/market/${order.id}/payout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ verifyOnly: true, amountCents: order.seller_payout_cents }),
+      });
+      const result = await res.json();
+      if (!res.ok || result.amountCents !== order.seller_payout_cents)
+        throw new Error(result.error || 'Reload and verify the amount before paying.');
+      const text = [
+        `Order: ${order.order_ref}`,
+        `Listing: ${order.listing_title}`,
+        `Pay: ${order.payout_recipient_label}`,
+        `Amount: ${money(order.seller_payout_cents)}`,
+        `Contact: ${order.payout_contact}`,
+      ].join('\n');
+      await navigator.clipboard.writeText(text);
+      alert('Amount verified and copied. Confirm the recipient and check for a prior payment before sending funds.');
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Unable to verify payout.');
+    } finally {
+      setActing(null);
+    }
   };
 
   const cancelTrade = async (tradeId: string) => {
@@ -251,20 +268,23 @@ export function MarketAdminClient({
                   </p>
                   <p className="mt-2 text-sm">
                     Pay <span className="font-semibold text-accent">{o.payout_recipient_label}</span>{' '}
-                    <span className="font-semibold">{money(o.seller_payout_cents)}</span>
+                    <span className="font-semibold">{o.seller_payout_cents ? money(o.seller_payout_cents) : 'Review amounts'}</span>
+                  </p>
+                  <p className="text-sm">
+                    Pair {money(o.amount_cents)} − fee {money(o.platform_fee_cents)} + postage {money(o.shipping_cents)}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">{o.payout_contact}</p>
                 </div>
                 <div className="flex flex-wrap gap-2 lg:justify-end">
-                  <Button size="sm" variant="outline" onClick={() => copyPayout(o)}>
-                    Copy payout info
+                  <Button size="sm" variant="outline" disabled={!o.seller_payout_cents || !!acting} onClick={() => copyPayout(o)}>
+                    Verify &amp; copy before paying
                   </Button>
                   {o.thread_id ? (
                     <Button size="sm" variant="outline" onClick={() => setViewThreadId(o.thread_id)}>
                       Thread
                     </Button>
                   ) : null}
-                  <Button size="sm" disabled={acting === o.id} onClick={() => markPaid(o)}>
+                  <Button size="sm" disabled={!!acting || !o.seller_payout_cents} onClick={() => markPaid(o)}>
                     Mark paid
                   </Button>
                 </div>
@@ -353,7 +373,7 @@ export function MarketAdminClient({
                         ) : null}
                       </div>
                     ) : o.status === 'completed' ? (
-                      <Button size="sm" disabled={acting === o.id} onClick={() => markPaid(o)}>
+                      <Button size="sm" disabled={!!acting || !o.seller_payout_cents} onClick={() => markPaid(o)}>
                         Mark payout paid
                       </Button>
                     ) : (

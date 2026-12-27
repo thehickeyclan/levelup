@@ -20,6 +20,7 @@ import {
   FormMessage,
   FormDescription,
 } from '@/components/ui/form';
+import { isTocGiveawayOpen } from '@/lib/toc-giveaway';
 import { AccountAge } from '@/components/account-age';
 import Link from 'next/link';
 import { isValidUsZipCode } from '@/lib/us-zip';
@@ -61,7 +62,7 @@ export default function SignupPage() {
   /** True when signup URL had ?ref= or browser already stored a referral code from a prior visit. */
   const [referralLinkActive, setReferralLinkActive] = useState(false);
   const isYouthWrestlerSignup = roleParam === 'youth_wrestler' || roleParam === 'athlete' || roleParam === 'wrestler';
-  const isTocCampaign = campaign?.toLowerCase() === 'toc_2026';
+  const isTocCampaign = campaign?.toLowerCase() === 'toc_2026' && isTocGiveawayOpen();
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -85,7 +86,7 @@ export default function SignupPage() {
   }, [roleParam, router]);
 
   const form = useForm<SignupFormValues>({
-    resolver: zodResolver(signupSchema),
+    resolver: zodResolver(isYouthWrestlerSignup ? signupSchema.extend({ zipCode: z.string() }) : signupSchema),
     defaultValues: {
       firstName: '',
       lastName: '',
@@ -111,7 +112,7 @@ export default function SignupPage() {
         body: JSON.stringify({
           firstName: values.firstName.trim(),
           lastName: values.lastName.trim(),
-          zipCode: values.zipCode.trim(),
+          zipCode: isYouthWrestlerSignup ? undefined : values.zipCode.trim(),
           phone: values.phone.trim(),
           email: values.email,
           password: values.password,
@@ -233,6 +234,7 @@ export default function SignupPage() {
                   )}
                 />
               </div>
+              {!isYouthWrestlerSignup && (
               <FormField
                 control={form.control}
                 name="zipCode"
@@ -254,6 +256,7 @@ export default function SignupPage() {
                   </FormItem>
                 )}
               />
+              )}
               <FormField
                 control={form.control}
                 name="phone"

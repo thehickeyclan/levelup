@@ -59,7 +59,7 @@ export default function SignupScreen() {
     if (!firstName.trim() || !lastName.trim()) return setError('Enter your first and last name.');
     if (!email.trim()) return setError('Enter your email.');
     if (!phone.trim()) return setError('Enter your cell phone.');
-    if (!isCoach && !/^\d{5}(-\d{4})?$/.test(zipCode.trim())) {
+    if (role === 'parent' && !/^\d{5}(-\d{4})?$/.test(zipCode.trim())) {
       return setError('Enter a valid 5-digit home ZIP code.');
     }
     if (password.length < 8) return setError('Password must be at least 8 characters.');
@@ -105,7 +105,7 @@ export default function SignupScreen() {
             lastName: lastName.trim(),
             email: email.trim().toLowerCase(),
             phone: phone.trim(),
-            zipCode: zipCode.trim(),
+            zipCode: role === 'parent' ? zipCode.trim() : undefined,
             password,
             ...(role === 'parent' && referralCode.trim()
               ? { referralCode: referralCode.trim() }
@@ -182,7 +182,7 @@ export default function SignupScreen() {
         </View>
         <Input label="EMAIL" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" autoCapitalize="none" />
         <Input label="CELL PHONE" value={phone} onChangeText={setPhone} placeholder="(919) 555-1234" keyboardType="phone-pad" />
-        {!isCoach ? (
+        {role === 'parent' ? (
           <Input label="HOME ZIP CODE" value={zipCode} onChangeText={setZipCode} placeholder="27601" keyboardType="number-pad" />
         ) : null}
         {role === 'parent' ? (

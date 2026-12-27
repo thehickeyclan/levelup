@@ -105,7 +105,6 @@ export async function POST(req: NextRequest) {
     }
 
     let youthAthletePhone: string | undefined;
-    let youthZipNorm: string | undefined;
     if (role === 'youth_wrestler') {
       if (!firstName || !lastName) {
         return NextResponse.json(
@@ -113,23 +112,15 @@ export async function POST(req: NextRequest) {
           { status: 400 }
         );
       }
-      if(!marketOnly){
-      // The iPhone app sends the athlete's cell as `phone`; the web form sends
-      // `athletePhone`. Accept both — reading only athletePhone rejected every
-      // app athlete signup with "Cell phone is required".
-      const ph = validateRequiredYouthPhone(athletePhone ?? body.phone ?? body.cellPhone);
-      if (!ph.ok) {
-        return NextResponse.json({ error: ph.message }, { status: 400 });
-      }
-      youthAthletePhone = ph.phone;
-      const z = normalizeUsZipCode(typeof body.zipCode === 'string' ? body.zipCode : '');
-      if (!z) {
-        return NextResponse.json(
-          { error: 'A valid U.S. home ZIP code is required (5 digits or ZIP+4).' },
-          { status: 400 }
-        );
-      }
-      youthZipNorm = z;
+      if (!marketOnly) {
+        // The iPhone app sends the athlete's cell as `phone`; the web form sends
+        // `athletePhone`. Accept both — reading only athletePhone rejected every
+        // app athlete signup with "Cell phone is required".
+        const ph = validateRequiredYouthPhone(athletePhone ?? body.phone ?? body.cellPhone);
+        if (!ph.ok) {
+          return NextResponse.json({ error: ph.message }, { status: 400 });
+        }
+        youthAthletePhone = ph.phone;
       }
     }
 
@@ -230,7 +221,6 @@ export async function POST(req: NextRequest) {
       usersInsert.first_name = String(firstName).trim();
       usersInsert.last_name = String(lastName).trim();
       if(!marketOnly){
-        usersInsert.zip_code = youthZipNorm!;
         usersInsert.phone = youthAthletePhone!;
       }
     }
@@ -322,7 +312,7 @@ export async function POST(req: NextRequest) {
           parent_id: null, // Null for self-managed accounts, can be linked to parent later
           first_name: firstName,
           last_name: lastName,
-          ...(!marketOnly?{phone:youthAthletePhone!,zip_code:youthZipNorm!}:{}),
+          ...(!marketOnly?{phone:youthAthletePhone!}:{}),
           active: true,
         });
 
@@ -346,7 +336,6 @@ export async function POST(req: NextRequest) {
             first_name: String(firstName).trim(),
             last_name: String(lastName).trim(),
             phone: youthAthletePhone!,
-            zip_code: youthZipNorm!,
             eligible: true,
             source: 'signup',
           },

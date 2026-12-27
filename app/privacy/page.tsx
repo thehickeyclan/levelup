@@ -34,8 +34,9 @@ export default function PrivacyPage() {
           <Section title="What we collect">
             <ul className="list-disc pl-5 space-y-1">
               <li>
-                <span className="text-foreground">Account details</span> — name, email, cell phone,
-                home ZIP code, and a password you choose.
+                <span className="text-foreground">Account details</span> — name, email and a password you choose.
+                Training signup also asks for a cell phone. Parent accounts use a home ZIP code to find nearby sessions.
+                Athlete and Market signup ask for an age range.
               </li>
               <li>
                 <span className="text-foreground">Training details</span> — athlete name, age,

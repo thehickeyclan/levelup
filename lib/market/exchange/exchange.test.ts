@@ -2,7 +2,7 @@ import { stripeSandbox } from '../../stripe/sandbox';
 import { describe, it, expect, vi } from 'vitest';
 import type Stripe from 'stripe';
 import { inspect, shippingDeadline, inspectionMs, type ExchangeSale, type ParcelScan } from './inspection';
-import { settleTestSale } from './settlement';
+import { buyTestLabel, settleTestSale, testShippingOptions } from './settlement';
 import { testPostage } from './postage';
 
 const paidAt = Date.parse('2026-12-24T23:00:00Z');
@@ -49,6 +49,7 @@ const fixture = () => {
       market_order_id: 'order',
       fulfillment: 'prepaid',
       shipment_id: 'shp_1',
+      rate_id: 'rate',
     },
   };
   const transfer = vi.fn(async () => ({ id: 'tr_1' }));
@@ -136,6 +137,28 @@ describe('Carrier-confirmed exchange', () => {
       expect(store.claim).not.toHaveBeenCalled();
     },
   );
+  it('offers prepaid only for a matching quote and includes postage once for self shipping', () => {
+    const q = { order: order.id, cents: 800, shipment: order.shipment, rate: 'rate' };
+    const options = (quote?: typeof q) => testShippingOptions(order.id, order.price, order.shipping, quote);
+    expect(options(q).map((x) => [x.metadata.fulfillment, x.payout])).toEqual([
+      ['prepaid', 10580],
+      ['self', 11380],
+    ]);
+    for (const quote of [undefined, { ...q, cents: 900 }, { ...q, order: 'other' }]) {
+      expect(options(quote).map((x) => x.metadata.fulfillment)).toEqual(['self']);
+    }
+  });
+  it('blocks self shipping, changed rates and disputes before any postage request', async () => {
+    const { stripe, pi } = fixture();
+    const request = vi.fn();
+    const provider = testPostage('EZTK_fixture', request);
+    const q = { order: order.id, cents: 800, shipment: order.shipment, rate: 'rate' };
+    await expect(buyTestLabel(stripe, { ...order, disputed: true }, provider, q, paidAt)).rejects.toThrow();
+    await expect(buyTestLabel(stripe, order, provider, { ...q, rate: 'other' }, paidAt)).rejects.toThrow();
+    pi.metadata.fulfillment = 'self';
+    await expect(buyTestLabel(stripe, order, provider, q, paidAt)).rejects.toThrow();
+    expect(request).not.toHaveBeenCalled();
+  });
   it('quotes matching postage, buys once, reuses the label, verifies carrier delivery', async () => {
     const base = {
       id: 'shp_1',
@@ -161,9 +184,13 @@ describe('Carrier-confirmed exchange', () => {
     const addr = { name: 'Example', line1: 'Test', city: 'Test', state: 'NC', zip: '00000' };
     const parcel = { length: 14, width: 9, height: 5, weight: 32 };
     const quote = await provider.quote('order', addr, addr, parcel, 800);
-    const label = await provider.label(quote);
+    const { stripe, store, transfer } = fixture();
+    const label = await buyTestLabel(stripe, order, provider, quote, paidAt);
     expect(await provider.label(quote)).toEqual(label);
-    expect(await provider.scan('order', quote.shipment)).toEqual(scan);
+    const delivery = await provider.scan('order', quote.shipment);
+    expect(delivery).toEqual(scan);
+    await settleTestSale(stripe, store, order, delivery, now);
+    expect(transfer).toHaveBeenCalledWith(expect.objectContaining({ amount: 10580 }), expect.anything());
     expect(api.mock.calls.filter((c) => String(c[0]).endsWith('/buy'))).toHaveLength(1);
     await expect(provider.quote('order', addr, addr, parcel, 100)).rejects.toThrow(/Requote/);
   });

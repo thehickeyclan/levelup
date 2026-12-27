@@ -1,39 +1,4 @@
-export type MarketShippingCarrier = 'usps' | 'ups' | 'fedex' | 'other';
-
-export const SHIPPING_CARRIERS: readonly { value: MarketShippingCarrier; label: string }[] = [
-  { value: 'usps', label: 'USPS' },
-  { value: 'ups', label: 'UPS' },
-  { value: 'fedex', label: 'FedEx' },
-  { value: 'other', label: 'Other' },
-];
-
-export function normalizeCarrier(raw: string | null | undefined): MarketShippingCarrier {
-  const s = (raw ?? '').toLowerCase().trim();
-  if (s === 'usps' || s.includes('postal') || s.includes('post office')) return 'usps';
-  if (s === 'ups') return 'ups';
-  if (s === 'fedex' || s.includes('federal express')) return 'fedex';
-  return 'other';
-}
-
-/** Strip spaces/dashes for carrier lookup URLs where needed. */
-export function cleanTrackingNumber(raw: string): string {
-  return raw.replace(/\s+/g, '').trim();
-}
-
-export function trackingUrl(carrier: MarketShippingCarrier, trackingNumber: string): string | null {
-  const n = cleanTrackingNumber(trackingNumber);
-  if (!n) return null;
-  switch (carrier) {
-    case 'usps':
-      return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(n)}`;
-    case 'ups':
-      return `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}`;
-    case 'fedex':
-      return `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`;
-    default:
-      return null;
-  }
-}
+export * from '../../apps/mobile/lib/market-shipping';
 
 export function orderStatusLabel(status: string): string {
   switch (status) {

@@ -8,7 +8,15 @@ import { MessageThread } from '@/components/guild/message-thread';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SHIPPING_CARRIERS, type MarketShippingCarrier } from '@/lib/market/shipping';
+import {
+  canShip,
+  handoffGuide,
+  labelGuide,
+  pirateShipUrl,
+  trackingId,
+  SHIPPING_CARRIERS,
+  type MarketShippingCarrier,
+} from '@/lib/market/shipping';
 
 type OrderDetail = {
   fee_trade?: string | null;
@@ -60,15 +68,19 @@ type LabelScan = {
   tracking_number: string;
   carrier: MarketShippingCarrier;
   confidence: string;
-  note: string | null;
 };
 
 export default function MarketOrderDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const orderId = params.id as string;
+  // Late scan results and tracking drafts belong only to the order that started them.
+  return <OrderDetails key={orderId} orderId={orderId} />;
+}
+
+function OrderDetails({ orderId }: { orderId: string }) {
+  const router = useRouter();
   const [order, setOrder] = useState<OrderDetail | null>(null);
-  const [carrier, setCarrier] = useState<MarketShippingCarrier>('usps');
+  const [carrier, setCarrier] = useState<MarketShippingCarrier | ''>('');
   const [tracking, setTracking] = useState('');
   const [scanning, setScanning] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -89,8 +101,9 @@ export default function MarketOrderDetailPage() {
       if (!res.ok) throw new Error(d.error || 'Could not load order');
       if (!d.order) throw new Error('Order not found');
       setOrder(d.order);
-      if (d.order.tracking_number) setTracking(d.order.tracking_number);
-      if (d.order.shipping_carrier) setCarrier(d.order.shipping_carrier);
+      setTracking(d.order.tracking_number ?? '');
+      setCarrier(d.order.tracking_number ? d.order.shipping_carrier : '');
+      setScanNote(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load order');
     } finally {
@@ -131,6 +144,8 @@ export default function MarketOrderDetailPage() {
   const onLabelPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setCarrier('');
+    setTracking('');
     setScanning(true);
     setError(null);
     setScanNote(null);
@@ -142,17 +157,16 @@ export default function MarketOrderDetailPage() {
         body: fd,
       });
       const data = await res.json();
-      if (data.scan) {
+      if (res.ok && data.scan) {
         const s = data.scan as LabelScan;
         setTracking(s.tracking_number);
-        setCarrier(s.carrier);
-        setScanNote(s.note || `Detected (${s.confidence} confidence) — confirm before notifying buyer.`);
+        setCarrier(s.carrier === 'other' || s.confidence === 'low' ? '' : s.carrier);
+        setScanNote('Check the carrier and number against your label before sending.');
       } else {
-        setError(data.error || 'Could not read label');
+        setScanNote(data.error || 'Could not read the label. Enter tracking below.');
       }
-      void load();
     } catch {
-      setError('Upload failed');
+      setScanNote('Could not scan this photo. Enter tracking below.');
     } finally {
       setScanning(false);
       e.target.value = '';
@@ -160,7 +174,9 @@ export default function MarketOrderDetailPage() {
   };
 
   const confirmShip = async () => {
+    if (!order || !canShip(order) || scanning || confirming || !carrier || !trackingId(tracking)) return;
     setConfirming(true);
+    setScanNote(null);
     setError(null);
     try {
       const res = await fetch(`/api/market/orders/${orderId}/shipping/confirm`, {
@@ -170,9 +186,9 @@ export default function MarketOrderDetailPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
-      void load();
+      await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed');
+      setScanNote(e instanceof Error ? e.message : 'Could not send tracking.');
     } finally {
       setConfirming(false);
     }
@@ -305,7 +321,9 @@ export default function MarketOrderDetailPage() {
         <div className="rounded-lg border border-border p-4 space-y-1">
           <p className="text-sm font-medium">Your payout: ${(order.payout_cents / 100).toFixed(2)}</p>
           {order.payout_status !== 'paid' && order.shipping_cents > 0 && (
-            <p className="text-sm">Includes ${(order.shipping_cents / 100).toFixed(2)} for postage. You buy the label.</p>
+            <p className="text-sm">
+              Includes ${(order.shipping_cents / 100).toFixed(2)} for postage. You buy the label.
+            </p>
           )}
           <p className="text-sm text-muted-foreground">{payoutStatusLine(order)}</p>
         </div>
@@ -314,7 +332,7 @@ export default function MarketOrderDetailPage() {
       {order.role === 'seller' && order.shipping_address_formatted ? (
         <div className="rounded-lg border border-border p-4 space-y-2">
           <p className="text-sm font-medium">Ship to</p>
-          <p className="text-sm whitespace-pre-line text-muted-foreground">
+          <p className="text-sm whitespace-pre-line break-words text-muted-foreground">
             {order.shipping_address_formatted}
           </p>
         </div>
@@ -323,7 +341,7 @@ export default function MarketOrderDetailPage() {
       {order.tracking_number ? (
         <div className="rounded-lg border border-border p-4 space-y-2">
           <p className="text-sm font-medium">Tracking</p>
-          <p className="text-sm font-mono">{order.tracking_number}</p>
+          <p className="break-all text-sm font-mono">{order.tracking_number}</p>
           {order.tracking_url ? (
             <a
               href={order.tracking_url}
@@ -337,35 +355,54 @@ export default function MarketOrderDetailPage() {
         </div>
       ) : null}
 
-      {order.can_add_tracking ? (
-        <div className="rounded-lg border border-border bg-card/60 p-4 space-y-4">
+      {canShip(order) ? (
+        <section
+          aria-label="Ship on your own"
+          className="rounded-lg border border-border bg-card/60 p-4 space-y-4"
+        >
           <div>
-            <p className="text-sm font-medium">Add shipping</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Photo your label or receipt — we&apos;ll read the tracking number. Confirm before the buyer is
-              notified.
+            <h2 className="font-semibold">Ship on your own</h2>
+            <p className="mt-1 text-sm">{labelGuide}</p>
+            <a
+              href={pirateShipUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center font-medium text-accent underline"
+            >
+              Open Pirate Ship ↗
+            </a>
+            <p className="text-sm text-muted-foreground">
+              Ask a parent for help. Keep addresses out of chat.
             </p>
           </div>
-
-          <div>
-            <Label>Label photo</Label>
+          <details>
+            <summary className="min-h-11 py-2 cursor-pointer text-sm font-medium">
+              Scan a tracking photo
+            </summary>
+            <p className="mb-2 text-sm text-muted-foreground">
+              Crop to the tracking number before uploading for AI scanning. Leave out names and addresses.
+            </p>
             <Input
+              aria-label="Tracking photo"
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={onLabelPhoto}
-              disabled={scanning}
-              className="mt-1"
+              disabled={scanning || confirming}
+              className="min-h-11 min-w-0"
             />
-            {scanning ? <p className="text-xs text-muted-foreground mt-1">Reading label…</p> : null}
-          </div>
-
+          </details>
           <div>
-            <Label>Carrier</Label>
+            <Label htmlFor="carrier">Carrier on the label</Label>
             <select
-              className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm"
+              id="carrier"
+              disabled={scanning || confirming}
+              className="w-full mt-1 min-h-11 rounded-md border border-input bg-background px-3 py-2 text-base"
               value={carrier}
               onChange={(e) => setCarrier(e.target.value as MarketShippingCarrier)}
             >
+              <option value="" disabled>
+                Choose carrier
+              </option>
               {SHIPPING_CARRIERS.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label}
@@ -373,27 +410,35 @@ export default function MarketOrderDetailPage() {
               ))}
             </select>
           </div>
-
           <div>
-            <Label>Tracking number</Label>
+            <Label htmlFor="tracking">Tracking number</Label>
             <Input
+              id="tracking"
               value={tracking}
+              disabled={scanning || confirming}
               onChange={(e) => setTracking(e.target.value)}
-              placeholder="From label — edit if needed"
-              className="mt-1 font-mono text-sm"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Type or paste the number"
+              className="mt-1 min-h-11 font-mono text-base"
             />
+            {tracking && !trackingId(tracking) && (
+              <p className="mt-1 text-sm">Enter the number from the label without a link.</p>
+            )}
           </div>
-
-          {scanNote ? <p className="text-xs text-muted-foreground">{scanNote}</p> : null}
-
+          <p role="status" className="text-sm">
+            {scanning ? 'Reading photo…' : scanNote}
+          </p>
+          <p className="text-sm text-muted-foreground">{handoffGuide}</p>
           <Button
-            className="w-full bg-accent text-accent-foreground font-semibold"
+            className="min-h-12 w-full bg-accent text-accent-foreground font-semibold"
             onClick={confirmShip}
-            disabled={confirming || !tracking.trim()}
+            disabled={confirming || scanning || !carrier || !trackingId(tracking)}
           >
-            {confirming ? 'Saving…' : 'Confirm & notify buyer'}
+            {confirming ? 'Saving…' : 'Mark shipped & send tracking'}
           </Button>
-        </div>
+        </section>
       ) : null}
 
       {order.can_mark_received ? (

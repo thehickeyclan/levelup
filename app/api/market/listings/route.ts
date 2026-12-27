@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
       q = q.eq('status', 'active');
     }
 
-    if (brand) q = q.eq('brand', brand);
+    if (brand) q = /[%_*\\]/.test(brand) ? q.eq('brand', brand) : q.ilike('brand', brand.trim());
     if (listingType) q = q.eq('listing_type', listingType);
     if (size) q = q.eq('size', Number(size));
     if (excludeId) q = q.neq('id', excludeId);

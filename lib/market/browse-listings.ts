@@ -63,6 +63,7 @@ type ListingRow = {
 };
 
 export type BrowseListingQueryOptions = {
+  brand?: string;
   collectorsOnly?: boolean;
   /** Include sell, trade, vault, and collection in one feed (browse "All"). */
   allTypes?: boolean;
@@ -112,6 +113,11 @@ export async function fetchMarketBrowseListings(
       .eq('status', 'active')
       .order('created_at', { ascending: false })
       .limit(limit);
+
+    if (options?.brand) {
+      const name = options.brand;
+      q = /[%_*\\]/.test(name) ? q.eq('brand', name) : q.ilike('brand', name);
+    }
 
     if (collectorsOnly) {
       q = q.eq('listing_type', 'collection');

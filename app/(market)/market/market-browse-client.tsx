@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
 import { MarketListingCard } from '@/components/market/listing-card';
 import { CollectorCard } from '@/components/market/collector-card';
+import { matchesBrand } from '@/apps/mobile/lib/market-brand-filter';
 import { MarketFilters } from '@/components/market/market-filters';
 import { matchesBrowseConditionFilter, type BrowseConditionFilter } from '@/lib/market/wear-state';
 import { matchesBrowseColorFilter } from '@/lib/market/color-family';
@@ -59,9 +60,32 @@ export function MarketBrowseClient({
   const [savedOnly, setSavedOnly] = useState(false);
   const [notice, setNotice] = useState('');
   const pending = useRef(new Set<string>());
-  // One-tap hearts on browse cards: load the signed-in user's follows once;
-  // null means signed out (heart taps route to signup).
   const [heartedIds, setHeartedIds] = useState<Set<string> | null>(null);
+  // A seller can publish in another tab or return to a cached storefront.
+  const lastFeed = useRef(0);
+  useEffect(() => { lastFeed.current = Date.now(); }, [initialListings]);
+  const refreshBrands = useCallback(() => {
+    // Refresh a stale tab on demand without polling the marketplace.
+    if (Date.now() - lastFeed.current < 30000) return;
+    lastFeed.current = Date.now();
+    router.refresh();
+  }, [router]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshBrands();
+    };
+    const onRestore = (event: PageTransitionEvent) => {
+      if (event.persisted) router.refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('pageshow', onRestore);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('pageshow', onRestore);
+    };
+  }, [router, refreshBrands]);
+
+  // Load saved pairs once for signed-in shoppers.
   const heartsLoaded = useRef(false);
   useEffect(() => {
     if (!signedIn || heartsLoaded.current) return;
@@ -195,7 +219,7 @@ export function MarketBrowseClient({
 
     return collectionListings.filter((l) => {
       if ((savedOnly && !heartedIds?.has(l.id)) || !matchesText(l, query)) return false;
-      if (brand !== 'all' && l.brand !== brand) return false;
+      if (!matchesBrand(l.brand, brand)) return false;
       if (color !== 'all' && !matchesBrowseColorFilter(color, l.browse_colors)) return false;
       if (size && Number(l.size) !== Number(size)) return false;
       if (
@@ -228,7 +252,7 @@ export function MarketBrowseClient({
       if (type === 'rare' && !isRare(l)) return false;
       // Trade shows formal trade listings plus any pair whose owner is open to trades.
       if (type === 'trade' && !canTrade(l)) return false;
-      if (brand !== 'all' && l.brand !== brand) return false;
+      if (!matchesBrand(l.brand, brand)) return false;
       if (color !== 'all' && !matchesBrowseColorFilter(color, l.browse_colors)) return false;
       if (size && Number(l.size) !== Number(size)) return false;
       if (
@@ -334,6 +358,7 @@ export function MarketBrowseClient({
           minPrice={minPrice}
           maxPrice={maxPrice}
           browseBrands={browseBrands}
+          onOpenBrands={refreshBrands}
           setParam={setParam}
           setPriceRange={setPriceRange}
           clearAllFilters={clearAllFilters}

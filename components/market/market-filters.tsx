@@ -71,6 +71,7 @@ function FilterDropdown({
   value,
   options,
   onSelect,
+  onOpen,
   active,
 }: {
   icon: ReactNode;
@@ -78,6 +79,7 @@ function FilterDropdown({
   value: string;
   options: FilterOption[];
   onSelect: (id: string) => void;
+  onOpen?: () => void;
   active: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -103,7 +105,10 @@ function FilterDropdown({
     <div ref={rootRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen((v) => !v);
+        }}
         className={cn(
           'bg-card border rounded-full px-3 py-1.5 text-xs flex items-center gap-1.5 transition-colors',
           active
@@ -151,6 +156,7 @@ export type MarketFiltersProps = {
   minPrice: string;
   maxPrice: string;
   browseBrands?: string[];
+  onOpenBrands: () => void;
   setParam: (key: string, value: string) => void;
   setPriceRange: (min?: number, max?: number) => void;
   clearAllFilters: () => void;
@@ -165,6 +171,7 @@ export function MarketFilters({
   minPrice,
   maxPrice,
   browseBrands,
+  onOpenBrands,
   setParam,
   setPriceRange,
   clearAllFilters,
@@ -248,6 +255,7 @@ export function MarketFilters({
       label={brandLabel}
       value={brand}
       options={brandOptions}
+      onOpen={onOpenBrands}
       onSelect={(id) => setParam('brand', id)}
       active={brand !== 'all'}
     />
@@ -330,7 +338,10 @@ export function MarketFilters({
 
           <button
             type="button"
-            onClick={() => setMoreOpen(true)}
+            onClick={() => {
+              onOpenBrands();
+              setMoreOpen(true);
+            }}
             className="sm:hidden shrink-0 rounded-full border border-border px-3 text-sm font-semibold"
           >
             Filters

@@ -8,6 +8,8 @@ Web deployed via [#27](https://github.com/thehickeyclan/levelup/pull/27) at [a22
 
 ## Negotiations and trade receipts · held
 
+[#28](https://github.com/thehickeyclan/levelup/pull/28) · December 28. Matt reported zero duplicate pending groups in the production preflight. This clears the duplicate check at that instant only. The [web preview](https://levelup-2wwb6s10q-matthickey-gyaanais-projects.vercel.app/market) built at 77102565. The read-only [preflight](../../supabase/scripts/check-market-negotiations.sql) passed local PostgreSQL fixtures for clean and duplicate data, outstanding reservations, unpaid orders, open trades and installed objects. Remaining production checks are pending. No migration or customer transaction followed from this result.
+
 Separate development branch feat/guild-simple-offers includes the #24 exchange changes. Do not merge #24 independently. 392 Vitest tests, TypeScript for both clients, Next production build and iOS export passed. Local tests used synthetic actors and no live payment or outbound customer communications. PostgreSQL fixtures exercised migration, owner size replacement, stale settings, lock contention, duplicate rejection, counter turn, payout arithmetic, both trade types and receipt prerequisites. Local signed-in Next messaging round trip passed with a web buyer, bearer seller and excluded bystander. No hosted end-to-end purchase, physical iPhone or real carrier test. Simulator service unavailable.
 
 Production remains gated by coordinated owner SQL, effective privilege checks, approved shipping handoff, settlement policy and Stripe test-mode verification. No live migration performed. Verify new clients before distributing iOS. Older builds can still state the previous 48-hour deadline.

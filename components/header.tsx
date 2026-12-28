@@ -145,23 +145,21 @@ export function Header() {
     <>
       <header className="bg-primary text-white border-b border-accent/20 sticky top-0 z-50 pt-[env(safe-area-inset-top,0px)]">
       <div className="container mx-auto px-4">
-        <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <Link href="/" className="flex items-center group shrink-0">
-              <BrandLogo
-                src={tenant.logo}
-                alt={tenant.productName}
-                width={40}
-                height={40}
-                className="h-9 w-9 sm:h-10 sm:w-10 object-contain"
-                textFallback={tenant.productName}
-              />
-            </Link>
-          </div>
+        <div className="flex items-center justify-between min-h-14 sm:min-h-16 gap-2 md:gap-4">
+          <Link href="/" className="flex items-center group shrink-0">
+            <BrandLogo
+              src={tenant.logo}
+              alt={tenant.productName}
+              width={40}
+              height={40}
+              className="h-9 w-9 sm:h-10 sm:w-10 object-contain"
+              textFallback={tenant.productName}
+            />
+          </Link>
 
           {user ? (
             <>
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <div className="ml-auto flex shrink-0 items-center md:min-w-0 md:shrink">
               {effectiveRole === 'coach' && (
                 <div className="md:hidden">
                   <CoachHeaderMobile onSignOut={handleSignOut} />
@@ -184,7 +182,7 @@ export function Header() {
                 </div>
               )}
             {/* Post-login: nav aligned to profile (athlete = coach, parent, youth_wrestler, admin) */}
-            <nav className="hidden md:flex items-center gap-6">
+            <nav className="hidden md:flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1 text-sm lg:gap-x-3 lg:text-base xl:gap-x-5">
               {effectiveRole === 'coach' && (
                 <>
                   {isAdmin && (
@@ -192,7 +190,7 @@ export function Header() {
                       <button
                         type="button"
                         onClick={goToAdmin}
-                        className="text-accent font-semibold hover:text-accent/90 transition-colors"
+                        className="hidden min-[900px]:block text-accent font-semibold hover:text-accent/90 transition-colors"
                       >
                         Back to Admin
                       </button>
@@ -200,7 +198,7 @@ export function Header() {
                         value={viewAsRole ?? 'admin'}
                         onValueChange={handleViewAsChange}
                       >
-                        <SelectTrigger className="w-[120px] min-h-[44px] h-9 border-white/30 bg-white/10 text-white hover:bg-white/20 [&>span]:line-clamp-1">
+                        <SelectTrigger className="w-24 lg:w-[120px] min-h-[44px] h-9 border-white/30 bg-white/10 text-white hover:bg-white/20 [&>span]:line-clamp-1">
                           <SelectValue placeholder="Preview as" />
                         </SelectTrigger>
                         <SelectContent>
@@ -271,7 +269,7 @@ export function Header() {
                       <button
                         type="button"
                         onClick={goToAdmin}
-                        className="text-accent font-semibold hover:text-accent/90 transition-colors"
+                        className="hidden min-[900px]:block text-accent font-semibold hover:text-accent/90 transition-colors"
                       >
                         Back to Admin
                       </button>
@@ -279,7 +277,7 @@ export function Header() {
                         value={viewAsRole ?? 'admin'}
                         onValueChange={handleViewAsChange}
                       >
-                        <SelectTrigger className="w-[120px] min-h-[44px] h-9 border-white/30 bg-white/10 text-white hover:bg-white/20 [&>span]:line-clamp-1">
+                        <SelectTrigger className="w-24 lg:w-[120px] min-h-[44px] h-9 border-white/30 bg-white/10 text-white hover:bg-white/20 [&>span]:line-clamp-1">
                           <SelectValue placeholder="Preview as" />
                         </SelectTrigger>
                         <SelectContent>
@@ -397,7 +395,7 @@ export function Header() {
                       <button
                         type="button"
                         onClick={goToAdmin}
-                        className="text-accent font-semibold hover:text-accent/90 transition-colors"
+                        className="hidden min-[900px]:block text-accent font-semibold hover:text-accent/90 transition-colors"
                       >
                         Back to Admin
                       </button>
@@ -405,7 +403,7 @@ export function Header() {
                         value={viewAsRole ?? 'admin'}
                         onValueChange={handleViewAsChange}
                       >
-                        <SelectTrigger className="w-[120px] min-h-[44px] h-9 border-white/30 bg-white/10 text-white hover:bg-white/20 [&>span]:line-clamp-1">
+                        <SelectTrigger className="w-24 lg:w-[120px] min-h-[44px] h-9 border-white/30 bg-white/10 text-white hover:bg-white/20 [&>span]:line-clamp-1">
                           <SelectValue placeholder="Preview as" />
                         </SelectTrigger>
                         <SelectContent>
@@ -448,12 +446,12 @@ export function Header() {
                   <NotificationBell count={bellCount} onRefresh={refreshBell} />
                 </>
               )}
-              <div className="flex items-center gap-3 pl-4 border-l border-white/20">
-                <span className="text-white/80 text-sm">{user.email}</span>
+              <div className="flex min-w-0 items-center gap-3 pl-1 lg:pl-2 xl:pl-4 border-l border-white/20">
+                <span className="hidden xl:block max-w-44 truncate text-white/80 text-sm" title={user.email}>{user.email}</span>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-white hover:text-accent hover:bg-white/10"
+                  className="shrink-0 px-2 lg:px-3 text-white hover:text-accent hover:bg-white/10"
                   onClick={handleSignOut}
                 >
                   Sign Out
@@ -464,7 +462,7 @@ export function Header() {
 
             {/* Mobile logged-in admin: same “Preview as” as desktop (bottom nav doesn’t include role switch) */}
             {isAdmin && (
-              <div className="md:hidden flex items-center justify-end shrink-0 max-w-[min(100%,11rem)]">
+              <div className="md:hidden flex min-w-0 w-44 items-center justify-end">
                 <Select
                   value={viewAsRole ?? 'admin'}
                   onValueChange={(value) => {
@@ -473,7 +471,7 @@ export function Header() {
                 >
                   <SelectTrigger
                     aria-label="View site as"
-                    className="w-[min(100%,11rem)] min-h-[40px] h-9 border-white/30 bg-white/10 text-white text-xs hover:bg-white/20 [&>span]:line-clamp-1"
+                    className="w-full min-h-[44px] h-9 border-white/30 bg-white/10 text-white text-xs px-2 sm:px-3 hover:bg-white/20 [&>span]:line-clamp-1"
                   >
                     <SelectValue placeholder="View as" />
                   </SelectTrigger>
@@ -492,7 +490,7 @@ export function Header() {
           ) : (
             <>
             {/* Pre-login: public menu (matches signup flow: parent = Browse / Book; coach = For Coaches) */}
-            <nav className="hidden md:flex items-center gap-6">
+            <nav className="hidden md:flex flex-wrap items-center justify-end gap-x-3 text-sm lg:gap-x-6 lg:text-base">
               <Link
                 href="/training?tab=coaches"
                 className="text-white hover:text-accent transition-colors font-medium"

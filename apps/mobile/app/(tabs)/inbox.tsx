@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { apiFetch } from '@/lib/api';
 import { getHiddenThreadIds } from '@/lib/moderation';
 import { colors, typography } from '@/lib/theme';
@@ -74,7 +74,15 @@ export default function InboxScreen() {
   const [query, setQuery] = useState('');
   const request = useRef(0);
   const queryRef = useRef('');
+  const params = useLocalSearchParams<{ filter?: string }>();
   const [filter, setFilter] = useState<InboxFilter>('all');
+  useFocusEffect(useCallback(() => {
+    if (params.filter !== 'market') return;
+    setFilter(role === 'coach' ? 'all' : 'marketplace');
+    setQuery('');
+    queryRef.current = '';
+    router.setParams({ filter: undefined });
+  }, [params.filter, role, router]));
 
   const load = useCallback(async (search = '') => {
     const current = ++request.current;

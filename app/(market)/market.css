@@ -628,7 +628,7 @@
 .gv-head,.gv-info,.gv-status,.gv-choices strong { justify-content:space-between; }
 .gv-head { margin-bottom:15px; }
 .gv-head h1 {font:850 clamp(32px,6vw,48px)/1.1 system-ui;letter-spacing:-.055em;}
-.gv nav a { min-height:44px;display:flex;align-items:center; padding:8px clamp(7px,2vw,14px);font-size:clamp(12px,3vw,15px); }
+.gv nav a { min-height:44px;display:flex;align-items:center; padding:8px clamp(1px,0.5vw,8px);font-size:clamp(12px,3vw,15px); }
 .gv-primary,.gv-secondary,.gv-danger,.gv-status,.gv-strip button {min-height:44px; font-size:14px; font-weight:700; border-radius:12px; justify-content:center; padding:8px 12px;}
 .gv-primary {background:#dfbb78;color:#0b0b0b;}
 .gv-primary:disabled,.gv-choices button:disabled {opacity:.6;}

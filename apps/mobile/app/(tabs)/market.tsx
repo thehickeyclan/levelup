@@ -248,8 +248,16 @@ export default function MarketScreen() {
                     Activity {attention.total ? '(' + attention.total + ')' : ''}
                   </Text>
                 </Pressable>
+                <Pressable
+                  style={styles.icon}
+                  accessibilityRole="button"
+                  accessibilityLabel="Market messages"
+                  onPress={() => router.push('/(tabs)/inbox?filter=market')}
+                >
+                  <Text style={[styles.short, { color: colors.accentLight }]}>Messages</Text>
+                </Pressable>
                 <Pressable style={styles.icon} onPress={() => router.push('/shoe-scan')}>
-                  <Text style={styles.short}>Scan a pair</Text>
+                  <Text style={styles.short}>Scan</Text>
                 </Pressable>
               </View>
             )}

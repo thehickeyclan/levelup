@@ -1,3 +1,4 @@
+import { descriptionHint, descriptionExample } from '@/lib/shoe-wizard';
 import { VaultChoices } from '@/components/vault-choices';
 import { vaultSettings, saleCents, postageCents, type VaultMode } from '@/lib/vault';
 import { useEffect, useState } from 'react';
@@ -261,6 +262,7 @@ export default function ManageListingScreen() {
           brand: brand.trim(),
           model: model.trim(),
           colorway: colorway.trim() || null,
+          ...(colorway.trim() !== (listing.colorway ?? '') ? { color_family: null } : {}),
           size: numericSize,
           wear_state: wearState,
           condition: wearState === 'used' ? condition : 'new',
@@ -343,12 +345,13 @@ export default function ManageListingScreen() {
         </View>
       ) : null}
 
-      <Text style={styles.label}>DESCRIPTION</Text>
+      <Text style={styles.label}>ABOUT THIS PAIR (OPTIONAL)</Text>
+      <Text style={{ color: colors.textSecondary }}>{descriptionHint}</Text>
       <TextInput
         value={description}
         onChangeText={setDescription}
         multiline
-        placeholder="Describe the pair, fit, condition, history, and anything a buyer should know."
+        placeholder={descriptionExample}
         placeholderTextColor={colors.textSecondary}
         style={styles.description}
       />

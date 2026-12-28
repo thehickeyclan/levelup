@@ -121,6 +121,6 @@ export function step(pairs: StoryShoe[], cursor: Cursor, dir: -1 | 1, skip = fal
   };
 }
 export const safetyTip =
-  'Under 18? Get a parent involved before you pay, ship or trade. Keep deals on The Guild. Never share your phone number, address or school in a message.';
+  'Keep deals on The Guild. Never share your phone number, address or school in a message.';
 export const photoTip =
   'Show the sides, soles, heels and size tags. Keep faces, school names, mail and addresses out of the shot.';

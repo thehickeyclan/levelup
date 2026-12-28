@@ -8,7 +8,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Heart, Share2, ChevronLeft, ChevronRight, X, Expand } from 'lucide-react';
+import { ArrowLeft, MessageCircle, Heart, Share2, ChevronLeft, ChevronRight, X, Expand } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ListingSellerCard } from '@/components/market/listing-seller-card';
 import { listingConditionDisplay } from '@/lib/market/wear-state';
@@ -16,11 +16,8 @@ import { sanitizeBuyerListingDescription } from '@/lib/market/sanitize-listing-d
 import { listingHeroImageUrl, type MarketListingImageRow } from '@/lib/market/listing-images';
 import { resolveSellerDisplayName } from '@/lib/market/seller';
 import { formatListingColorLabel } from '@/lib/market/color-family';
-import { formatColorwayAlsoKnownAs } from '@/lib/market/shoe-id/colorway-profiles';
-import { RarityBadge } from '@/components/market/rarity-badge';
 import { VaultShare } from '@/components/market/vault-share';
 import { ListingTypeQuickActions } from '@/components/market/listing-type-quick-actions';
-import { normalizeMarketRarity } from '@/lib/market/rarity';
 import { normalizeDisclosureTags, disclosureTagByCode } from '@/lib/market/disclosure-tags';
 import type { ValueEvidence, ValueReference } from '@/lib/market/value-reference';
 import {
@@ -41,21 +38,12 @@ import {
 
 import { copyTextToClipboard } from '@/lib/copy-to-clipboard';
 
-import type { ShoeModelAbout } from '@/lib/market/shoe-model-content';
 import type { ListingConditionRead } from '@/lib/market/listing-condition-read';
 
 const ListingConditionReadSection = dynamic(
   () =>
     import('@/components/market/listing-condition-read-section').then((m) => ({
       default: m.ListingConditionReadSection,
-    })),
-  { ssr: false }
-);
-
-const ListingShoeAboutSections = dynamic(
-  () =>
-    import('@/components/market/listing-shoe-about-section').then((m) => ({
-      default: m.ListingShoeAboutSections,
     })),
   { ssr: false }
 );
@@ -136,7 +124,6 @@ export default function ListingDetailClient() {
     reprice_hint?: { ratio: number; message: string } | null;
     following?: boolean;
     follower_count?: number;
-    shoe_history_stale?: boolean;
     viewer?: {
       authenticated?: boolean;
       isSeller: boolean;
@@ -151,15 +138,12 @@ export default function ListingDetailClient() {
   const [selectedSizeUs, setSelectedSizeUs] = useState<number | null>(null);
   const [inventorySizes, setInventorySizes] = useState<ListingSizeRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [shoeAbout, setShoeAbout] = useState<ShoeModelAbout | null>(null);
   const [conditionRead, setConditionRead] = useState<ListingConditionRead | null>(null);
   const gallery = useRef<HTMLDivElement>(null);
   const zoom = useRef<HTMLDialogElement>(null);
   const [magnify, setMagnify] = useState(false);
-  const [colorwayAliases, setColorwayAliases] = useState<string[]>([]);
   const [storyOpen, setStoryOpen] = useState(false);
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'shared'>('idle');
-  const staleHistoryRepairRef = useRef<string | null>(null);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -186,8 +170,6 @@ export default function ListingDetailClient() {
           setStoryOpen(true);
           window.history.replaceState(window.history.state, '', location.pathname);
         }
-        setShoeAbout((d.shoe_about as ShoeModelAbout | null) ?? null);
-        setColorwayAliases((d.colorway_aliases as string[] | undefined) ?? []);
         setConditionRead((d.condition_read as ListingConditionRead | null) ?? null);
         setFollowing(Boolean(d.following));
         setActiveImage(0);
@@ -203,60 +185,6 @@ export default function ListingDetailClient() {
         setLoadError(err instanceof Error ? err.message : 'Could not load listing');
       });
   }, [id]);
-
-  useEffect(() => {
-    if (!data?.listing) return;
-    const l = data.listing;
-    if (normalizeMarketRarity(l.rarity as string | null)) return;
-    if (!String(l.brand ?? '').trim() || !String(l.model ?? '').trim()) return;
-
-    void fetch('/api/market/ai/rarity', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ listingId: id, persist: true }),
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        if (normalizeMarketRarity(d.rarity)) {
-          setData((prev) => (prev ? { ...prev, listing: { ...prev.listing, rarity: d.rarity } } : prev));
-        }
-      })
-      .catch(() => {});
-  }, [id, data?.listing]);
-
-  useEffect(() => {
-    staleHistoryRepairRef.current = null;
-  }, [id]);
-
-  useEffect(() => {
-    if (!data?.listing) return;
-    const brand = String(data.listing.brand ?? '').trim();
-    const model = String(data.listing.model ?? '').trim();
-    if (!brand || model.length < 2) return;
-
-    if (shoeAbout && !data.shoe_history_stale) return;
-
-    if (data.shoe_history_stale) {
-      if (staleHistoryRepairRef.current === id) return;
-      staleHistoryRepairRef.current = id;
-    } else if (shoeAbout) {
-      return;
-    }
-
-    void fetch('/api/market/ai/shoe-about', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        listingId: id,
-        modelYear: (data.listing.model_year as number | null) ?? null,
-      }),
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.shoe_about) setShoeAbout(d.shoe_about as ShoeModelAbout);
-      })
-      .catch(() => {});
-  }, [id, data?.listing, data?.shoe_history_stale, shoeAbout]);
 
   const toggleFollow = async () => {
     if (!data || data.viewer?.isSeller) return;
@@ -383,7 +311,6 @@ export default function ListingDetailClient() {
   );
 
   const colorLabel = formatListingColorLabel(l.color_family as string | null, l.colorway as string | null);
-  const colorwayAlsoKnownAs = formatColorwayAlsoKnownAs(colorwayAliases);
   const sizeLabel = (() => {
     if (supportsMultiSizeInventory(wearState)) {
       if (inventorySizes.length > 0) return formatListingSizesLabel(inventorySizes);
@@ -392,7 +319,6 @@ export default function ListingDetailClient() {
     return l.size != null ? formatMarketShoeSizeDual(Number(l.size)) : null;
   })();
   const displayTitle = (l.model as string)?.trim() || (l.title as string);
-  const listingRarity = normalizeMarketRarity(l.rarity as string | null);
   const disclosureTags = normalizeDisclosureTags((l as { disclosure_tags?: unknown }).disclosure_tags) ?? [];
   const isTradeOnly = listingType === 'trade';
   const showTradeOnlyCta = isActive && isTradeOnly && !isSeller;
@@ -498,9 +424,14 @@ export default function ListingDetailClient() {
       <div className="gp-wrap">
         <div className="gp-top">
           <Link href="/market">
-            <ArrowLeft size={19} /> Guild Market
+            <ArrowLeft size={19} /> <span><span className="hidden min-[380px]:inline">Guild </span>Market</span>
           </Link>
           <div>
+            {data.viewer?.authenticated && (
+              <Link href="/messages?filter=market" aria-label="Market messages" title="Market messages">
+                <MessageCircle size={21} />
+              </Link>
+            )}
             {canEdit && <Link href={`/market/listing/${id}/edit`}>Edit</Link>}
             {!isSeller && isActive && (
               <button
@@ -801,13 +732,10 @@ export default function ListingDetailClient() {
                 <ListingConditionReadSection read={conditionRead} sellerView={isSeller} />
               </details>
             )}
-            {(listingRarity || shoeAbout || colorwayAlsoKnownAs || !!l.collector_notes) && (
+            {!!l.collector_notes && (
               <details>
-                <summary>About this model</summary>
-                {listingRarity && <RarityBadge rarity={listingRarity} size="md" />}
-                {colorwayAlsoKnownAs && <p>{colorwayAlsoKnownAs}</p>}
-                {!!l.collector_notes && <p>{String(l.collector_notes)}</p>}
-                {shoeAbout && <ListingShoeAboutSections about={shoeAbout} />}
+                <summary>Collector notes</summary>
+                <p>{String(l.collector_notes)}</p>
               </details>
             )}
             {sellerId && (

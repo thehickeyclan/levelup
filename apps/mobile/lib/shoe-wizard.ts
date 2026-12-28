@@ -42,3 +42,10 @@ export function shoeSize(value: string) {
   const size = Number(value);
   return /^\d{1,2}(?:\.[05])?$/.test(value.trim()) && size >= 4 && size <= 16 ? size : null;
 }
+
+export const descriptionHint = 'Mention wear, repairs or custom work. Leave out contact details.';
+export const descriptionExample = 'Worn twice. Small scuff on the left toe.';
+
+export function pairDescription(note: string, wear: string) {
+  return [note.trim(), wear.trim() && 'Wear — ' + wear.trim() + '.'].filter(Boolean).join('\n');
+}

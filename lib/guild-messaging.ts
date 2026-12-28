@@ -341,7 +341,7 @@ export async function notifyGuildMessageRecipients(
   let smsRecipients = 0;
   for (const userId of recipients) {
     if (await isEitherUserBlocked(admin, opts.senderId, userId)) continue;
-    const { data: userRow } = await admin
+    const { data: userRow, error: preferencesError } = await admin
       .from('users')
       .select('phone, first_name, notification_preferences')
       .eq('id', userId)
@@ -358,7 +358,8 @@ export async function notifyGuildMessageRecipients(
         link: opts.link ?? `${MESSAGES_HOME_PATH}?thread=${opts.threadId}`,
         delivery_channel: opts.deliveryChannel ?? 'in_app',
       },
-      skipPush: opts.deliveryChannel === 'sms' || !preferences.messaging_push,
+      skipPush: opts.deliveryChannel === 'sms' || !preferences.messaging_push ||
+        (opts.threadType === 'listing_dm' && (!!preferencesError || !userRow)),
     });
 
     if (opts.deliveryChannel === 'sms') {

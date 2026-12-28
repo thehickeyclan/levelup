@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { MessageThread } from '@/components/guild/message-thread';
 import { Globe } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { ListingDMButton } from './listing-dm-button';
@@ -198,14 +199,13 @@ export function ListingQaSection({
               </div>
             ))}
           </div>
-          {isSeller && threadId ? (
-            <Link
-              href={'/messages?filter=market&thread=' + encodeURIComponent(threadId)}
-              className="flex min-h-11 items-center justify-center text-accent"
-            >
-              Reply publicly on this listing
-            </Link>
-          ) : null}
+          {isSeller && currentUserId && threadId && (
+            <details>
+              <summary className="min-h-11 cursor-pointer py-3 text-accent">Reply publicly on this listing</summary>
+              <MessageThread threadId={threadId} currentUserId={currentUserId} isPublic
+                maxHeight="260px" scrollOnLoad={false} onMessageSent={() => void loadQa()} />
+            </details>
+          )}
         </details>
       )}
     </section>

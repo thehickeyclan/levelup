@@ -117,10 +117,13 @@
   min-width: 0;
   flex: 1;
   font-size: 16px;
-  outline: none;
 }
-.gm-search:focus-within {
-  outline: 2px solid #966a20;
+/* Focus the field as a unit. Camera and clear keep their own focus rings. */
+.gm-search:has(> input:focus) {
+  outline: 2px solid #bc8332;
+}
+.gm-search:has(> input:focus) > input {
+  outline: none;
 }
 .gm-search input::-webkit-search-cancel-button {
   display: none;

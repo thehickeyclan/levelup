@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { dealGuide } from '@/lib/market-terms';
 import { VaultSharePanel } from '@/components/vault-share-panel';
 import { Modal as StoryModal } from 'react-native';
@@ -94,6 +95,8 @@ export default function ListingDetailScreen() {
   const [savingFollow, setSavingFollow] = useState(false);
   const [storyOpen, setStoryOpen] = useState(published === '1');
   const [isOwner, setIsOwner] = useState(false);
+  const [openingDM, setOpeningDM] = useState(false);
+  const [askPublicly, setAskPublicly] = useState(false);
   const [question, setQuestion] = useState('');
   const [sendingQuestion, setSendingQuestion] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
@@ -193,6 +196,22 @@ export default function ListingDetailScreen() {
     }
   }
 
+  async function messageSeller() {
+    if (!session) return promptSignIn(router, 'message the seller');
+    if (openingDM) return;
+    setOpeningDM(true);
+    try {
+      const chat = await apiFetch<{id: string}>('/api/guild/messages/threads', {
+        method:'POST', body: JSON.stringify({listingId: id}),
+      });
+      router.push(`/thread/${chat.id}`);
+    } catch {
+      Alert.alert('DM unavailable', 'Nothing was posted.');
+    } finally {
+      setOpeningDM(false);
+    }
+  }
+
   async function askSeller() {
     if (!session) return promptSignIn(router, 'post a public question');
     const text = question.trim();
@@ -205,6 +224,7 @@ export default function ListingDetailScreen() {
         body: JSON.stringify({ question: text }),
       });
       setQuestion('');
+      setAskPublicly(false);
       if (result.thread_id) {
         router.push(`/thread/${result.thread_id}`);
       } else {
@@ -473,6 +493,47 @@ export default function ListingDetailScreen() {
             {isCollection && !canMakeOffer ? (
               <Text style={styles.actionHint}>Vault only. This pair is on display and closed to offers.</Text>
             ) : null}
+            {active && !askPublicly && <View style={styles.actionGridCompact}>
+              {(!isCollection || listing.accepts_offers !== false) &&
+                <Pressable onPress={() => void messageSeller()} disabled={openingDM}
+                  style={[styles.actionButton, styles.actionButtonSecondary]}>
+                  <Text style={styles.actionButtonSecondaryText}><Ionicons name="lock-closed-outline" size={14} /> {openingDM ? 'Opening…' : 'Private DM'}</Text>
+                  <Text style={styles.audience}>To the seller</Text>
+                </Pressable>}
+              <Pressable style={[styles.actionButton, styles.actionButtonSecondary]}
+                onPress={() => session ? setAskPublicly(!askPublicly) : promptSignIn(router, 'ask publicly')}>
+                <Text style={styles.actionButtonSecondaryText}><Ionicons name="globe-outline" size={14} /> Ask publicly</Text>
+                <Text style={styles.audience}>Visible on listing</Text>
+              </Pressable>
+            </View>}
+            {askPublicly && <View style={styles.askCard}>
+            <Text style={styles.askHelp}>Anyone viewing this listing can read your question. Keep contact details private.</Text>
+            <TextInput
+              value={question}
+              onChangeText={setQuestion}
+              accessibilityLabel="Public question"
+              placeholder="How much wear is on the soles?"
+              maxLength={500}
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              style={styles.askInput}
+            />
+            <Pressable
+              style={[styles.askButton, (!question.trim() || sendingQuestion) && styles.disabled]}
+              onPress={() => void askSeller()}
+              disabled={!question.trim() || sendingQuestion}
+            >
+              {sendingQuestion ? (
+                <ActivityIndicator color={colors.black} />
+              ) : (
+                <Text style={styles.buttonText}>Post public question</Text>
+              )}
+            </Pressable>
+            <Pressable accessibilityRole="button" disabled={sendingQuestion} style={styles.utilityButton}
+              onPress={() => { setQuestion(''); setAskPublicly(false); }}>
+              <Text style={styles.utilityButtonText}>Cancel</Text>
+            </Pressable>
+            </View>}
             <View style={styles.utilityGrid}>
               <Pressable
                 style={styles.utilityButton}
@@ -559,33 +620,6 @@ export default function ListingDetailScreen() {
           <Text style={styles.body}>{listing.description}</Text>
         </View>
       ) : null}
-      {isOwner ? null : (
-        <>
-          <View style={styles.askCard}>
-            <Text style={styles.sectionLabel}>ASK THE SELLER</Text>
-            <Text style={styles.askHelp}>Questions are public. Leave out contact details.</Text>
-            <TextInput
-              value={question}
-              onChangeText={setQuestion}
-              placeholder="Example: Would you trade for size 9 Rulons?"
-              placeholderTextColor={colors.textSecondary}
-              multiline
-              style={styles.askInput}
-            />
-            <Pressable
-              style={[styles.askButton, (!question.trim() || sendingQuestion) && styles.disabled]}
-              onPress={() => void askSeller()}
-              disabled={!question.trim() || sendingQuestion}
-            >
-              {sendingQuestion ? (
-                <ActivityIndicator color={colors.black} />
-              ) : (
-                <Text style={styles.buttonText}>Post public question</Text>
-              )}
-            </Pressable>
-          </View>
-        </>
-      )}
     </ScrollView>
   );
 }
@@ -840,6 +874,7 @@ const styles = StyleSheet.create({
   actionButtonPrimary: { backgroundColor: colors.accent },
   actionButtonSecondary: { borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.background },
   actionButtonSecondaryText: { ...typography.bodyBold, color: colors.accent, fontSize: 14 },
+  audience: { ...typography.body, fontSize: 12, color: colors.text, marginVertical: 3 },
   actionHint: { ...typography.body, color: colors.textMuted, fontSize: 12, lineHeight: 16 },
   utilityGrid: { flexDirection: 'row', gap: 10 },
   utilityButton: {

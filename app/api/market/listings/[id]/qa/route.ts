@@ -15,6 +15,7 @@ export async function GET(
   const { data: listing } = await supabase
     .from('market_listings')
     .select('id, seller_id, brand, model, title')
+    .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
     .maybeSingle();
 
@@ -59,6 +60,7 @@ export async function POST(
   const { data: listing } = await supabase
     .from('market_listings')
     .select('id, seller_id, brand, model, title, status')
+    .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
     .maybeSingle();
 

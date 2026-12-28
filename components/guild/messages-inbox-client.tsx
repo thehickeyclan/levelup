@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ArrowLeft, ChevronRight, MessageCircle, Plus, Search, ShoppingBag } from 'lucide-react';
 import { BackLink } from '@/components/back-link';
+import { ListingDMButton } from '@/components/market/listing-dm-button';
 import { MessageThread } from '@/components/guild/message-thread';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -94,7 +95,11 @@ export function InboxConversation({ row, currentUserId }: { row: InboxRow; curre
         {row.thread_type === 'offer' ? 'View offers' : row.thread_type === 'order' ? 'View order' :
           row.thread_type === 'trade' ? 'View trade' : 'View session'}
       </Link>}
+      {row.thread_type === 'listing_qa' && row.listing_id && row.market_role === 'buying' &&
+        <ListingDMButton compact listingId={row.listing_id} />}
       <MessageThread
+        replyListingId={row.market_role === 'selling' && row.thread_type === 'listing_qa' ? row.listing_id ?? undefined : undefined}
+        privateListing={row.thread_type === 'listing_dm'}
         threadId={row.id}
         currentUserId={currentUserId}
         isPublic={row.is_public || row.thread_type === 'listing_qa'}
@@ -115,13 +120,13 @@ export function MessagesInboxClient({
 }) {
   const isCoach = userRole === 'coach' || showCoachSessionHub;
   const params = useSearchParams();
-  const fromMarket = params.get('filter') === 'market' && !isCoach;
+  const fromMarket = params.get('filter') === 'market';
   const threadId = params.get('thread')?.trim() || null;
   const [threads, setThreads] = useState<InboxRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [filter, setFilter] = useState<FilterTab>(isCoach ? 'coaching' : fromMarket ? 'market' : 'all');
+  const [filter, setFilter] = useState<FilterTab>(fromMarket ? 'market' : 'all');
   useEffect(() => {
     if (fromMarket) setFilter('market');
   }, [fromMarket]);
@@ -173,7 +178,7 @@ export function MessagesInboxClient({
         <button type="button" onClick={closeThread} className="inline-flex min-h-11 items-center gap-2 text-sm text-accent">
           <ArrowLeft className="h-4 w-4" /> Inbox
         </button>
-        {active && (!isCoach || active.category === 'training' || active.category === 'direct') ?
+        {active && (!isCoach || active.thread_type === 'listing_dm' || active.category === 'training' || active.category === 'direct') ?
           <InboxConversation row={active} currentUserId={currentUserId} /> :
           failed ? error : loading ? pending : <p role="alert">This conversation is unavailable.</p>}
       </div>
@@ -185,6 +190,7 @@ export function MessagesInboxClient({
     { id: 'market', label: 'Market' }, { id: 'coaching', label: 'Training' },
   ];
   const sections = inboxSections(threads.filter((row) => {
+    if (isCoach && row.category === 'marketplace' && row.thread_type !== 'listing_dm') return false;
     if (filter === 'unread') return row.unread > 0;
     if (filter === 'market') return row.category === 'marketplace';
     if (filter === 'coaching') return row.category === 'training' || row.category === 'direct';
@@ -209,7 +215,7 @@ export function MessagesInboxClient({
         <Input type="search" value={query} onChange={e => setQuery(e.target.value)}
           placeholder="Search messages" className="pl-9" aria-label="Search messages" />
       </div>
-      {!isCoach && <div className="flex border-b border-border">
+      {(!isCoach || threads.some(row => row.thread_type === 'listing_dm') || filter !== 'all') && <div className="flex border-b border-border">
         {tabs.map(({ id, label }) => (
           <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}
             className={cn('min-h-11 flex-1 text-sm font-medium border-b-2',

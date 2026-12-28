@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { formatDistanceToNow } from 'date-fns';
 import { MessageThread } from '@/components/guild/message-thread';
+import { Globe } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
+import { ListingDMButton } from './listing-dm-button';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { GuildMessageRow } from '@/lib/guild-messaging';
@@ -32,8 +34,7 @@ function buildQaPairs(messages: GuildMessageRow[], sellerId: string): QaPair[] {
       i += 1;
       continue;
     }
-    const answer =
-      messages[i + 1]?.sender_id === sellerId ? messages[i + 1] : null;
+    const answer = messages[i + 1]?.sender_id === sellerId ? messages[i + 1] : null;
     pairs.push({ question: msg, answer });
     i += answer ? 2 : 1;
   }
@@ -48,10 +49,12 @@ function senderHandle(name: string): string {
 
 export function ListingQaSection({
   listingId,
+  allowDM,
   sellerId,
   currentUserId,
 }: {
   listingId: string;
+  allowDM: boolean;
   sellerId: string;
   currentUserId: string | null;
 }) {
@@ -107,53 +110,34 @@ export function ListingQaSection({
   };
 
   return (
-    <section className="border-t border-accent/20 pt-6 space-y-4">
-      <h3 className="text-[10px] font-medium uppercase tracking-[0.15em] text-accent">Questions</h3>
-
-      {qaPairs.length ? (
-        <div className="space-y-3">
-          {qaPairs.map(({ question: q, answer }) => (
-            <div key={q.id} className="rounded-xl border border-border bg-card p-4 space-y-2">
-              <p className="text-sm text-foreground leading-relaxed">&ldquo;{q.body}&rdquo;</p>
-              <p className="text-xs text-muted-foreground">
-                {senderHandle(q.sender_name ?? 'Member')} · {formatAskedAt(q.created_at)}
-              </p>
-              {answer ? (
-                <div className="border-t border-border/60 pt-2 mt-2">
-                  <p className="text-xs font-medium text-muted-foreground mb-1">Seller reply</p>
-                  <p className="text-sm text-foreground/90 leading-relaxed">{answer.body}</p>
-                </div>
-              ) : null}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="space-y-1">
-          <p className="text-sm text-muted-foreground">No questions yet.</p>
-          <p className="text-xs text-muted-foreground">Be the first to ask about this shoe.</p>
-        </div>
-      )}
-
+    <section className="space-y-3">
       {!isSeller && currentUserId ? (
         <div className="space-y-3">
-          {!showAskForm ? (
+          {!showAskForm && <div className={allowDM ? 'grid grid-cols-2 gap-2' : ''}>
+            {allowDM && <ListingDMButton listingId={listingId} />}
             <Button
               type="button"
               variant="outline"
-              className="min-h-[44px] rounded-full border-accent text-accent hover:bg-accent/10 hover:text-accent"
+              aria-expanded={showAskForm}
+              className="min-h-16 w-full flex-col gap-0.5 rounded-xl border border-border px-1 text-foreground"
               onClick={() => setShowAskForm(true)}
             >
-              Ask a public question
+              <span className="inline-flex items-center gap-1.5"><Globe size={16} aria-hidden />Ask publicly</span>
+              <span className="text-xs font-normal">Visible on listing</span>
             </Button>
-          ) : (
+          </div>}
+          {showAskForm ? (
             <div className="space-y-2">
-              <p className="text-sm text-muted-foreground">Questions are public. Leave out contact details.</p>
+              <p className="text-sm text-muted-foreground">
+                Anyone viewing this listing can read your question. Keep contact details private.
+              </p>
               <Textarea
                 value={question}
                 onChange={(e) => setQuestion(e.target.value.slice(0, 500))}
-                placeholder="Ask the seller anything about this shoe..."
+                aria-label="Public question"
+                placeholder="How much wear is on the soles?"
                 rows={3}
-                className="text-sm resize-none"
+                className="resize-none text-base"
                 autoFocus
               />
               <div className="flex gap-2">
@@ -169,7 +153,9 @@ export function ListingQaSection({
                   type="button"
                   variant="ghost"
                   className="min-h-[44px]"
+                  disabled={asking}
                   onClick={() => {
+                    setQuestion('');
                     setShowAskForm(false);
                     setAskError(null);
                   }}
@@ -178,35 +164,50 @@ export function ListingQaSection({
                 </Button>
               </div>
             </div>
-          )}
+          ) : null}
           {askError ? <p className="text-xs text-destructive">{askError}</p> : null}
         </div>
       ) : null}
 
-      {!currentUserId ? (
-        <p className="text-sm text-muted-foreground">
-          <Link href={`/login?redirect=/market/listing/${listingId}`} className="text-accent hover:underline">
-            Sign in
-          </Link>{' '}
-          to post a public question.
-        </p>
-      ) : null}
-
-      {isSeller && threadId ? (
-        <div className="space-y-2 pt-1">
-          <p className="text-xs text-muted-foreground">Reply to buyers</p>
-          <MessageThread
-            threadId={threadId}
-            currentUserId={currentUserId ?? ''}
-            isPublic
-            showSenderName
-            placeholder="Reply to buyers…"
-            maxHeight="220px"
-            scrollOnLoad={false}
-            onMessageSent={() => void loadQa()}
-          />
-        </div>
-      ) : null}
+      {!currentUserId && (
+        <Link
+          href={`/login?redirect=/market/listing/${listingId}`}
+          className="flex min-h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold"
+        >
+          {allowDM ? 'Sign in to send a private DM or ask publicly' : 'Sign in to ask publicly'}
+        </Link>
+      )}
+      {qaPairs.length > 0 && (
+        <details className="border-t border-border">
+          <summary className="cursor-pointer py-3 text-sm font-medium">
+            Public questions ({qaPairs.length})
+          </summary>
+          <div className="space-y-3">
+            {qaPairs.map(({ question: q, answer }) => (
+              <div key={q.id} className="rounded-xl border border-border bg-card p-4 space-y-2">
+                <p className="text-sm text-foreground leading-relaxed">{q.body}</p>
+                <p className="text-xs text-muted-foreground">
+                  {senderHandle(q.sender_name ?? 'Member')} · {formatAskedAt(q.created_at)}
+                </p>
+                {answer && (
+                  <div className="border-t border-border/60 pt-2">
+                    <p className="text-xs font-medium text-muted-foreground">Seller reply</p>
+                    <p className="text-sm text-foreground/90 leading-relaxed">{answer.body}</p>
+                  </div>
+                )}
+                {isSeller && allowDM && <ListingDMButton compact listingId={listingId} questionId={q.id} />}
+              </div>
+            ))}
+          </div>
+          {isSeller && currentUserId && threadId && (
+            <details>
+              <summary className="min-h-11 cursor-pointer py-3 text-accent">Reply publicly on this listing</summary>
+              <MessageThread threadId={threadId} currentUserId={currentUserId} isPublic
+                maxHeight="260px" scrollOnLoad={false} onMessageSent={() => void loadQa()} />
+            </details>
+          )}
+        </details>
+      )}
     </section>
   );
 }

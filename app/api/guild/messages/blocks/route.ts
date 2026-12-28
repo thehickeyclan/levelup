@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const { error } = await supabase.from('guild_message_blocks').upsert({
     blocker_id: user.id,
     blocked_id: body.blockedUserId,
-  });
+  }, { ignoreDuplicates: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ success: true });
 }

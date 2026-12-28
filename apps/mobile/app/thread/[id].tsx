@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -62,6 +63,7 @@ export default function ThreadScreen() {
 function Conversation({ id, initialDraft }: { id: string; initialDraft?: string }) {
   const router = useRouter();
   const [kind, setKind] = useState<string>();
+  const [isSeller, setIsSeller] = useState(false);
   const [isGroup, setIsGroup] = useState(false);
   const isInquiry = kind === 'coach_inquiry';
   const isPublic = kind === 'listing_qa';
@@ -93,11 +95,13 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
         messages: Message[];
         thread_type?: string;
         is_public?: boolean;
+        is_seller?: boolean;
         is_group?: boolean;
         unread?: number;
         listing?: ThreadListing | null;
       }>(`/api/guild/messages/threads/${id}`);
       const nextMessages = (res.messages ?? []).filter(m => m.thread_id === id);
+      setIsSeller(!!res.is_seller);
       setIsGroup(!!res.is_group);
       setKind(res.is_public ? 'listing_qa' : res.thread_type);
       setListing(res.listing ?? null);
@@ -118,6 +122,37 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
       setLoading(false);
     }
   }, [firstUnreadId, id, markRead, user?.id]);
+
+  const otherSender = messages.find(m => m.sender_id && m.sender_id !== user?.id)?.sender_id;
+  async function moderateDM(block: boolean) {
+    if (!otherSender || !user?.id) return;
+    try {
+      if (block) {
+        await apiFetch('/api/guild/messages/blocks', {
+          method: 'POST', body: JSON.stringify({ threadId: id, blockedUserId: otherSender }),
+        });
+        Alert.alert('Blocked', 'Direct messages between you have stopped. You can still report this chat.');
+      } else {
+        await apiFetch('/api/mobile/report', {
+          method: 'POST', body: JSON.stringify({ listingDM: true, targetType: 'thread', targetId: id }),
+        });
+        Alert.alert('Report sent to Guild staff');
+      }
+    } catch {
+      Alert.alert(block ? 'Could not block' : 'Could not send report', 'Please try again.');
+    }
+  }
+  async function openDM(questionId?: string) {
+    if (!listing) return;
+    try {
+      const chat = await apiFetch<{id:string}>('/api/guild/messages/threads', {
+        method:'POST', body:JSON.stringify({listingId:listing.id,questionId}),
+      });
+      router.push(`/thread/${chat.id}`);
+    } catch {
+      Alert.alert('DM unavailable', 'Nothing was posted.');
+    }
+  }
 
   const send = useCallback(async () => {
     const body = draft.trim();
@@ -210,7 +245,18 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
           <Text style={styles.listingChevron}>›</Text>
         </Pressable>
       ) : null}
-      {messages.length > 0 ? (
+      {kind === 'listing_dm' ? (otherSender && user?.id ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24 }}>
+          <Pressable style={{ minHeight: 44, justifyContent: 'center' }} onPress={() =>
+            Alert.alert('Report this chat to Guild staff?', undefined, [
+              { text: 'Cancel', style: 'cancel' }, { text: 'Report', onPress: () => void moderateDM(false) },
+            ])}><Text style={moderationStyles.reportText}>Report chat</Text></Pressable>
+          <Pressable style={{ minHeight: 44, justifyContent: 'center' }} onPress={() =>
+            Alert.alert('Stop direct messages with this person?', undefined, [
+              { text: 'Cancel', style: 'cancel' }, { text: 'Block', onPress: () => void moderateDM(true) },
+            ])}><Text style={moderationStyles.reportText}>Block</Text></Pressable>
+        </View>
+      ) : null) : messages.length > 0 ? (
         // No report link on an empty thread — there is nothing to report yet,
         // and the bare link at the top invited accidental taps (a real Sep 11
         // "report" turned out to be a zero-message thread).
@@ -289,6 +335,11 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
                     </Pressable>
                   ) : null}
                 </View>
+                {isPublic && isSeller && !own && listing && (
+                  <Pressable onPress={() => void openDM(item.id)} style={styles.offerButton}>
+                    <Text style={styles.offerButtonText}>Reply privately</Text>
+                  </Pressable>
+                )}
                 <Text style={styles.meta}>
                   {new Date(item.created_at).toLocaleString(undefined, {
                     month: 'short',
@@ -313,14 +364,19 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
             <Text style={styles.offerRowText}>⚡ Offer a session</Text>
           </Pressable>
         ) : null}
+        {isPublic && !isSeller && listing && (
+          <Pressable onPress={() => void openDM()} style={styles.offerRow}>
+            <Text style={styles.offerRowText}>Private DM to seller</Text>
+          </Pressable>
+        )}
         <Text style={styles.channelHint}>
-          {isPublic ? 'Public on this listing. Leave out contact and payment details.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
+          {isPublic ? 'Public on this listing. Keep contact details private.' : kind === 'listing_dm' ? 'Private DM · Off the listing. Guild staff can review reports.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
         </Text>
         <View style={styles.inputRow}>
           <TextInput
             value={draft}
             onChangeText={(value) => setDraft(value.slice(0, 1000))}
-            placeholder={isPublic ? 'Write a public reply…' : 'Write a message…'}
+            placeholder={isPublic ? 'Public reply…' : kind === 'listing_dm' ? 'Private DM…' : 'Write a message…'}
             placeholderTextColor={colors.textSecondary}
             multiline
             style={styles.input}
@@ -331,12 +387,12 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
             onPress={() => void send()}
             disabled={!draft.trim() || sending}
             accessibilityRole="button"
-            accessibilityLabel={isPublic ? 'Post public reply' : 'Send Guild message'}
+            accessibilityLabel={isPublic ? 'Post public reply' : kind === 'listing_dm' ? 'Send DM' : 'Send Guild message'}
           >
             {sending ? (
               <ActivityIndicator size="small" color={colors.background} />
             ) : (
-              <Text style={styles.sendText}>{isPublic ? 'Post' : 'Send'}</Text>
+              <Text style={styles.sendText}>{isPublic ? 'Post publicly' : kind === 'listing_dm' ? 'Send DM' : 'Send'}</Text>
             )}
           </Pressable>
         </View>
@@ -427,7 +483,8 @@ const styles = StyleSheet.create({
   },
   sendButton: {
     minWidth: 64,
-    height: 44,
+    paddingHorizontal: 10,
+    minHeight: 44,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

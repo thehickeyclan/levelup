@@ -1,0 +1,225 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { validListingDMIdentity, isListingDM, openListingDM, verifyListingDM } from './listing-dm';
+import { threadKind } from '@/apps/mobile/lib/inbox-display';
+
+import { NextRequest } from 'next/server';
+import { POST as compose } from '@/app/api/guild/messages/threads/route';
+import { POST as send } from '@/app/api/guild/messages/threads/[id]/messages/route';
+import { GET as read } from '@/app/api/guild/messages/threads/[id]/route';
+import { createNotification } from '@/lib/notifications';
+import { sendSms } from '@/lib/twilio';
+
+let viewer: string;
+let client: SupabaseClient;
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
+vi.mock('@/lib/market/auth', () => ({
+  requireMarketUser: async () => ({ tenant: { slug: tenant }, user: { id: viewer } }),
+}));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => client }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => client }));
+vi.mock('@/config/tenants', () => ({ getTenantFromRequestHeaders: () => ({ slug: tenant }) }));
+vi.mock('@/lib/notifications', () => ({ createNotification: vi.fn() }));
+vi.mock('@/lib/twilio', () => ({ sendSms: vi.fn(), normalizePhone: vi.fn() }));
+
+const listing = '12345678-0000-4000-9000-000000000001';
+const listing2 = '12345678-0000-4000-9000-000000000002';
+const question = 'fedcba98-0000-4000-9000-000000000003';
+const tenant = 'guild';
+
+function fixture() {
+  const rows: Record<string, Record<string, any>[]> = {
+    market_listings: [listing, listing2].map((id) => ({
+      id,
+      tenant_slug: tenant,
+      status: 'active',
+      seller_id: 'seller',
+    })),
+    users: ['seller', 'a', 'b'].map((id) => ({ id, role: id === 'a' ? 'youth_wrestler' : 'parent' })),
+    guild_threads: [
+      {
+        id: 'public',
+        thread_type: 'listing_qa',
+        is_public: true,
+        listing_id: listing,
+        participant_ids: ['seller', 'a', 'b'],
+        tenant_slug: tenant,
+      },
+    ],
+    guild_messages: [{ id: question, thread_id: 'public', sender_id: 'a' }],
+    athletes: [],
+    guild_message_blocks: [],
+  };
+  const db = {
+    auth: { getUser: async () => ({ data: { user: { id: viewer } } }) },
+    from(name: string) {
+      let data = rows[name];
+      return {
+        get data() {
+          return data;
+        },
+        single() {
+          return this.maybeSingle();
+        },
+        order() {
+          return this;
+        },
+        neq(key: string, v: unknown) {
+          data = data.filter((row) => row[key] !== v);
+          return this;
+        },
+        filter(key: string, op: string, value: string) {
+          if (op !== 'not.cs') throw new Error('Unexpected operator');
+          return { count: data.filter((row) => !row[key]?.includes(value.slice(1, -1))).length };
+        },
+        select() {
+          return this;
+        },
+        eq(key: string, v: unknown) {
+          data = data.filter((row) => row[key] === v);
+          return this;
+        },
+        in(key: string, values: string[]) {
+          data = data.filter((row) => values.includes(row[key]));
+          return this;
+        },
+        limit(n: number) {
+          return { data: data.slice(0, n) };
+        },
+        maybeSingle() {
+          return { data: data[0] };
+        },
+        insert(row: Record<string, unknown>) {
+          if (name === 'guild_messages') {
+            const message = { ...row, id: String(data.length), read_by: [] };
+            data.push(message);
+            data = [message];
+            return this;
+          }
+          if (name !== 'guild_threads') throw new Error('Unexpected write');
+          if (data.some((r) => r.id === row.id)) return { error: { code: '23505' } };
+          data.push(row);
+          return { error: null };
+        },
+      };
+    },
+  } as unknown as SupabaseClient;
+  const open = (actor: string, id = listing, q?: string) => openListingDM(db, tenant, actor, id, q);
+  return { db, rows, open };
+}
+
+describe('private messages about a pair', () => {
+  it('keeps every listing, buyer, public question and offer separate and sends nothing on open', async () => {
+    const { rows, open } = fixture();
+    const [a, b, c, d] = await Promise.all([open('a'), open('b'), open('a', listing2), open('a')]);
+    expect(new Set([a, b, c]).size).toBe(3);
+    expect(d).toBe(a);
+    expect(await open('seller', listing, question)).toBe(a);
+    const chat = rows.guild_threads.find((t) => t.id === a)!;
+    expect(chat.participant_ids).toEqual(['a', 'seller']);
+    expect(chat.is_public).toBe(false);
+    expect(chat.offer_id).toBeNull();
+    expect(isListingDM({ ...chat, offer_id: 'actual-offer' } as any)).toBe(false);
+    expect(threadKind({ id: a, thread_type: 'listing_dm' })).toContain('Private DM');
+    expect(rows.guild_threads).toHaveLength(4);
+    expect(rows.guild_threads[0].participant_ids).toEqual(['seller', 'a', 'b']);
+    expect(rows.guild_messages).toHaveLength(1);
+  });
+  it('cannot redirect a seller reply to a different shoe, private thread or supplied buyer', async () => {
+    const { open, rows } = fixture();
+    await expect(open('seller', listing2, question)).rejects.toThrow();
+    await expect(open('b', listing, question)).rejects.toThrow();
+    await expect(open('seller')).rejects.toThrow();
+    rows.guild_threads[0].is_public = false;
+    await expect(open('seller', listing, question)).rejects.toThrow();
+  });
+  it('rejects a wrong audience on reopen or send', async () => {
+    const { open, rows, db } = fixture();
+    await open('a');
+    const chat = rows.guild_threads[1] as Parameters<typeof verifyListingDM>[1];
+    await verifyListingDM(db, chat, 'seller');
+    expect(await validListingDMIdentity(chat, 'seller')).toBe(true);
+    expect(await validListingDMIdentity(chat, 'b')).toBe(false);
+    expect(await validListingDMIdentity({ ...chat, is_public: true }, 'seller')).toBe(false);
+    expect(await validListingDMIdentity({ ...chat, thread_type: 'offer' }, 'seller')).toBe(false);
+    expect(await validListingDMIdentity({ ...chat, listing_id: listing2 }, 'seller')).toBe(false);
+    await expect(verifyListingDM(db, chat, 'b')).rejects.toThrow();
+    chat.participant_ids.push('b');
+    await expect(open('a')).rejects.toThrow();
+    await expect(verifyListingDM(db, chat, 'seller')).rejects.toThrow();
+  });
+  it.each([
+    ['seller', 'a'],
+    ['a', 'seller'],
+  ])('checks blocks again at send time (%s blocks %s)', async (blocker_id, blocked_id) => {
+    const { open, rows, db } = fixture();
+    await open('a');
+    rows.guild_message_blocks.push({ blocker_id, blocked_id });
+    await expect(open('a')).rejects.toThrow();
+    await expect(
+      verifyListingDM(db, rows.guild_threads[1] as Parameters<typeof verifyListingDM>[1], 'a'),
+    ).rejects.toThrow();
+  });
+  it('respects the active listing, collection opt-out, account and tenant', async () => {
+    const { open, rows, db } = fixture();
+    await expect(open('unknown')).rejects.toThrow();
+    await expect(openListingDM(db, 'elsewhere', 'a', listing)).rejects.toThrow();
+    rows.market_listings[0].status = 'sold';
+    await expect(open('a')).rejects.toThrow();
+    Object.assign(rows.market_listings[0], {
+      status: 'active',
+      listing_type: 'collection',
+      accepts_offers: false,
+    });
+    await expect(open('a')).rejects.toThrow();
+  });
+});
+
+it('routes buyer and seller replies to the same pair while excluding a third account and public Q&A', async () => {
+  const { db, rows } = fixture();
+  client = db;
+  rows.market_listings[0].model = 'Combat Speed 4';
+  rows.users.push({ id: 'staff', role: 'admin' });
+  const request = (body: Record<string, unknown>) =>
+    new NextRequest('https://example.test/', { method: 'POST', body: JSON.stringify(body) });
+  viewer = 'a';
+  const result = await compose(request({ listingId: listing }));
+  expect(result.status).toBe(200);
+  const { id } = await result.json();
+  const params = { params: Promise.resolve({ id }) };
+  const load = () => read(new NextRequest('https://example.test/'), params);
+  const post = (body: string, deliveryChannel = 'in_app') => send(request({ body, deliveryChannel }), params);
+  expect(createNotification).not.toHaveBeenCalled();
+  expect((await post('Buyer question')).status).toBe(200);
+  viewer = 'seller';
+  expect(await (await compose(request({ listingId: listing, questionId: question }))).json()).toEqual({ id });
+  expect(await (await load()).json()).toMatchObject({
+    listing: { id: listing, title: 'Combat Speed 4' },
+    is_seller: true,
+    unread: 1,
+    is_public: false,
+    messages: [{ body: 'Buyer question' }],
+  });
+  expect((await post('Seller answer')).status).toBe(200);
+  viewer = 'a';
+  expect(await (await load()).json()).toMatchObject({
+    is_seller: false,
+    unread: 1,
+    messages: [{ body: 'Buyer question' }, { body: 'Seller answer' }],
+  });
+  expect((await post('No SMS', 'sms')).status).toBe(403);
+  for (const outsider of ['b', 'staff']) {
+    viewer = outsider;
+    expect((await load()).status).toBe(403);
+    expect((await post('Uninvited')).status).toBe(403);
+  }
+  viewer = 'a';
+  rows.guild_message_blocks.push({ blocker_id: 'seller', blocked_id: 'a' });
+  expect((await post('Blocked')).ok).toBe(false);
+  expect(rows.guild_messages.map((m) => m.thread_id)).toEqual(['public', id, id]);
+  expect(vi.mocked(createNotification).mock.calls.map(([, n]) => n.user_id)).toEqual(['seller', 'a']);
+  expect(JSON.stringify(vi.mocked(createNotification).mock.calls.map(([, n]) => n))).not.toMatch(
+    /Buyer question|Seller answer/,
+  );
+  expect(sendSms).not.toHaveBeenCalled();
+});

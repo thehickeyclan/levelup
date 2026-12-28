@@ -1,3 +1,4 @@
+import { validListingDMIdentity } from '@/lib/market/listing-dm';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -46,18 +47,17 @@ export async function GET(
 
   const { loadThreadMessages } = await import('@/lib/guild-messaging');
   const admin = createAdminClient(tenant.slug);
-  const messages = await loadThreadMessages(supabase, threadId, { nameClient: admin });
-  const unread = await getThreadUnreadCount(supabase, threadId, user.id);
-
   // Marketplace threads: surface which shoe the conversation is about, so
   // clients can pin a listing card above the messages.
   const { data: threadRow } = await admin
     .from('guild_threads')
-    .select('thread_type, is_public, participant_ids, listing_id, offer_id, order_id')
+    .select('id, tenant_slug, thread_type, is_public, participant_ids, listing_id, offer_id, order_id')
     .eq('id', threadId)
     .eq('tenant_slug', tenant.slug)
     .maybeSingle();
   if (!threadRow?.thread_type) return NextResponse.json({ error: 'Conversation unavailable' }, { status: 404 });
+  let isSeller = false;
+  let sellerId: string | undefined;
   let listing: { id: string; size: number | null; color: string | null; title: string; image_url: string | null } | null = null;
   try {
     let listingId = threadRow?.listing_id as string | null;
@@ -81,11 +81,14 @@ export async function GET(
       const { data: l } = await admin
         .from('market_listings')
         .select(
-          'id, title, brand, model, size, color_family, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
+          'id, seller_id, title, brand, model, size, colorway, color_family, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
         )
+        .eq('tenant_slug', tenant.slug)
         .eq('id', listingId)
         .maybeSingle();
       if (l) {
+        sellerId = l.seller_id;
+        isSeller = l.seller_id === user.id;
         const images = (l.market_listing_images ?? []) as {
           public_url: string | null;
           clean_public_url: string | null;
@@ -98,7 +101,7 @@ export async function GET(
         listing = {
           id: l.id as string,
           size: l.size ?? null,
-          color: l.color_family ?? null,
+          color: l.colorway?.trim() || l.color_family || null,
           title: [l.brand, l.model].filter(Boolean).join(' ') || (l.title as string),
           image_url:
             (primary?.use_clean && primary?.clean_public_url
@@ -111,6 +114,13 @@ export async function GET(
     console.warn('Thread listing context failed (non-fatal):', e);
   }
 
+  if (threadRow.thread_type === 'listing_dm' &&
+      (!threadRow.participant_ids?.includes(user.id) || !(await validListingDMIdentity(threadRow, sellerId)))) {
+    return NextResponse.json({ error: 'Conversation unavailable' }, { status: 403 });
+  }
+  const messages = await loadThreadMessages(supabase, threadId, { nameClient: admin });
+  const unread = await getThreadUnreadCount(supabase, threadId, user.id);
+
   return NextResponse.json({ messages, unread, listing, thread_type: threadRow.thread_type, is_public: threadRow.is_public,
-    is_group: (threadRow.participant_ids?.length ?? 0) > 2 });
+    is_seller: isSeller, is_group: (threadRow.participant_ids?.length ?? 0) > 2 });
 }

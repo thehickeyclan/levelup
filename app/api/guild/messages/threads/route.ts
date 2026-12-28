@@ -3,6 +3,8 @@ import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantFromRequestHeaders } from '@/config/tenants';
+import { openListingDM } from '@/lib/market/listing-dm';
+import { requireMarketUser } from '@/lib/market/auth';
 import { ensureSessionGuildThreadForParticipants } from '@/lib/guild-messaging';
 
 /**
@@ -55,4 +57,21 @@ export async function GET(req: Request) {
   if (!threadId) return NextResponse.json({ error: 'Could not open thread' }, { status: 500 });
 
   return NextResponse.json({ id: threadId });
+}
+
+// Opening a composer never posts a message or notifies the other party.
+export async function POST(req: Request) {
+  const ctx = await requireMarketUser();
+  if (ctx.error) return ctx.error;
+  const body = await req.json().catch(() => null);
+  if (typeof body?.listingId !== 'string' || (body.questionId !== undefined && typeof body.questionId !== 'string')) {
+    return NextResponse.json({ error: 'Choose a listing.' }, { status: 400 });
+  }
+  try {
+    const id = await openListingDM(createAdminClient(ctx.tenant.slug), ctx.tenant.slug,
+      ctx.user.id, body.listingId, body.questionId);
+    return NextResponse.json({ id });
+  } catch {
+    return NextResponse.json({ error: 'Private messaging is unavailable for this pair.' }, { status: 403 });
+  }
 }

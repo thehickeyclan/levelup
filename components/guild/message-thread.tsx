@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { ListingDMButton } from '@/components/market/listing-dm-button';
 import { ProfileImage } from '@/components/profile-image';
 import { useGuildThreadMessages } from '@/lib/hooks/use-guild-thread-messages';
 import { cn } from '@/lib/utils';
@@ -12,6 +13,8 @@ export type MessageThreadProps = {
   threadId: string;
   currentUserId: string;
   isPublic?: boolean;
+  privateListing?: boolean;
+  replyListingId?: string;
   placeholder?: string;
   maxHeight?: string;
   showSenderName?: boolean;
@@ -76,6 +79,8 @@ export function MessageThread(props: MessageThreadProps) {
 
 function ThreadBody({
   isPublic = false,
+  privateListing,
+  replyListingId,
   threadId,
   currentUserId,
   placeholder = 'Write a message…',
@@ -129,7 +134,7 @@ function ThreadBody({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !initialDraft && !isPublic && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !initialDraft && !isPublic && !privateListing && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send();
     }
@@ -138,10 +143,12 @@ function ThreadBody({
   const reportMessage = async (messageId: string) => {
     const details = window.prompt('Briefly describe the concern. This is sent privately to Guild staff.');
     if (details === null) return;
-    const res = await fetch('/api/guild/messages/reports', {
+    const res = await fetch(privateListing ? '/api/mobile/report' : '/api/guild/messages/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: JSON.stringify(privateListing ? {
+        listingDM: true, targetType: 'message', targetId: messageId, reason: details,
+      } : {
         threadId,
         messageId,
         reason: 'other',
@@ -237,6 +244,9 @@ function ThreadBody({
                   <p className={cn('text-[10px] text-muted-foreground mt-1 px-0.5', own && 'text-right')}>
                     {formatMessageTime(m.created_at)}{seen ? ' · Read' : ''}
                   </p>
+                  {!own && isPublic && replyListingId && (
+                    <ListingDMButton compact listingId={replyListingId} questionId={m.id} />
+                  )}
                   {!own ? (
                     <div className="flex gap-2 mt-1 px-0.5">
                       <button
@@ -265,28 +275,28 @@ function ThreadBody({
       {!readOnly ? (
         <div className="border-t border-border p-2 bg-background space-y-2">
           <p className="text-[11px] text-muted-foreground">
-            {isPublic ? 'Public on this listing. Leave out contact and payment details.' : 'Sent in The Guild.'}
+            {isPublic ? 'Public on this listing. Keep contact details private.' : privateListing ? 'Private DM · Off the listing. Guild staff can review reports.' : 'Sent in The Guild.'}
           </p>
           <div className="flex gap-2 items-end">
             <Textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
               onKeyDown={onKeyDown}
-              placeholder={isPublic ? 'Write a public reply…' : placeholder}
-              aria-label={isPublic ? 'Public reply' : 'Message'}
+              placeholder={isPublic ? 'Public reply…' : privateListing ? 'Private DM…' : placeholder}
+              aria-label={isPublic ? 'Public reply' : privateListing ? 'Private DM' : 'Message'}
               disabled={loading || !!error || sending}
               rows={1}
-              className="min-h-[44px] max-h-[72px] resize-none"
+              className="min-h-[44px] min-w-0 max-h-[88px] resize-none text-base"
             />
             <Button
               type="button"
-              size={isPublic ? 'sm' : 'icon'}
+              size={isPublic || privateListing ? 'sm' : 'icon'}
               className="shrink-0 bg-accent text-accent-foreground"
               disabled={loading || !!error || !draft.trim() || sending}
               onClick={() => void send()}
-              aria-label={isPublic ? 'Post public reply' : 'Send Guild message'}
+              aria-label={isPublic ? 'Post public reply' : privateListing ? 'Send DM' : 'Send Guild message'}
             >
-              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : isPublic ? 'Post' : <Send className="h-4 w-4" />}
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : isPublic ? 'Post publicly' : privateListing ? 'Send DM' : <Send className="h-4 w-4" />}
             </Button>
           </div>
         </div>

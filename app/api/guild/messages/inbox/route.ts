@@ -1,3 +1,4 @@
+import { isListingDM, validListingDMIdentity } from '@/lib/market/listing-dm';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -70,18 +71,22 @@ export async function GET(req: Request) {
   const inbox = admin
     .from('guild_threads')
     .select(`
-      id, thread_type, is_public, listing_id, offer_id, trade_id, order_id, session_id,
+      id, tenant_slug, thread_type, is_public, listing_id, offer_id, trade_id, order_id, session_id,
       participant_ids, inquiry_parent_id, inquiry_coach_id, created_at,
       market_listings(brand, model, title, size, colorway, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
       market_offers(id),
       market_trades(id),
-      market_orders(order_ref)
+      market_orders(order_ref), sent:guild_messages()
     `)
     .eq('tenant_slug', tenant.slug)
     .contains('participant_ids', [user.id])
     .order('created_at', { ascending: false })
+    .order('id')
     .limit(80);
-  const { data: threads, error: threadsError } = await (requested ? inbox.eq('id', requested) : inbox);
+  // Opening a composer creates a thread. Empty DMs must not consume the inbox limit.
+  const { data: threads, error: threadsError } = await (requested
+    ? inbox.eq('id', requested)
+    : inbox.or('thread_type.neq.listing_dm,sent.not.is.null'));
 
   if (threadsError) {
     console.error('guild inbox threads error:', threadsError);
@@ -90,7 +95,7 @@ export async function GET(req: Request) {
 
   const visibleThreads = (threads ?? []).filter((t) => {
     const type = t.thread_type as string;
-    if (isCoach && MARKET_THREAD_TYPES.has(type as never)) return false;
+    if (isCoach && MARKET_THREAD_TYPES.has(type as never) && !isListingDM(t)) return false;
     return true;
   });
 
@@ -124,6 +129,8 @@ export async function GET(req: Request) {
   const rows = await Promise.all(
     (visibleThreads).map(async (t) => {
       const listing = t.market_listings as InboxListing | null;
+      if (t.thread_type === 'listing_dm' &&
+          !(await validListingDMIdentity(t, listing?.seller_id))) return null;
       let listingId = t.listing_id as string | null;
       let details = listing;
       let listingTitle =
@@ -261,10 +268,11 @@ export async function GET(req: Request) {
       // represent a live transaction even before the first message.
       // An explicitly opened DM can be brand new. Keep it out of the recipient's
       // normal inbox until a message exists. Never return an email as its title.
-      const startingChat = !lastMsg && t.thread_type === 'coach_inquiry' && requested === t.id;
+      const dm = isListingDM(t);
+      const startingChat = !lastMsg && (dm || t.thread_type === 'coach_inquiry') && requested === t.id;
       if (
         !lastMsg && !startingChat &&
-        (t.thread_type === 'session' ||
+        (dm || t.thread_type === 'session' ||
           t.thread_type === 'group_session' ||
           t.thread_type === 'coach_inquiry')
       ) {

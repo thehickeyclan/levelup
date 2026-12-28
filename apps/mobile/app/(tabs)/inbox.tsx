@@ -40,7 +40,7 @@ type Thread = {
 
 type InboxFilter = 'all' | 'unread' | 'training' | 'marketplace';
 
-const MARKET_TYPES = new Set(['trade', 'order', 'dispute', 'offer', 'listing_qa']);
+const MARKET_TYPES = new Set(['trade', 'order', 'dispute', 'offer', 'listing_qa', 'listing_dm']);
 
 function getCategory(thread: Thread): NonNullable<Thread['category']> {
   if (thread.category) return thread.category;

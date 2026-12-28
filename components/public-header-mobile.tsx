@@ -60,6 +60,11 @@ export function PublicHeaderMobile({ variant = 'public' }: Props) {
             <Link href="/how-it-works" className={linkClass} onClick={close}>
               How It Works
             </Link>
+            {variant === 'public' && (
+              <Link href="/signup" className={linkClass} onClick={close}>
+                Sign up
+              </Link>
+            )}
             {variant === 'logged-in' ? (
               <Link href="/signup/coach" className={`${linkClass} text-accent font-semibold`} onClick={close}>
                 Create Coach Account

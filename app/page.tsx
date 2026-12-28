@@ -2,8 +2,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTenantByDomain, resolveHostnameFromHeaders } from '@/config/tenants';
 import { createClient } from '@/lib/supabase/server';
-import { CoachesLanding } from '@/components/coaches/coaches-landing';
-import { CoachesStickyCtaWrapper } from '@/components/coaches/coaches-sticky-cta-wrapper';
+import { MarketHome } from '@/components/home/market-home';
 
 export const metadata = {
   title: 'Wrestling Shoes, Private Lessons & Coaching Software | The Wrestling Guild',
@@ -27,10 +26,5 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     }
   }
 
-  return (
-    <>
-      <CoachesLanding tenant={tenant.slug} home />
-      <CoachesStickyCtaWrapper />
-    </>
-  );
+  return <MarketHome tenant={tenant.slug} />;
 }

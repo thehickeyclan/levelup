@@ -1,4 +1,4 @@
-import { type StoryShoe, canTrade, canBuy, takesOffers, shoeName } from './market-stories';
+import { type StoryShoe, canTrade, canBuy, takesOffers, pairLabel, shoeName } from './market-stories';
 export type Choice = { brand: string; model: string; size: number; budget?: number; trade?: boolean };
 export type RecordKind = 'want' | 'private' | 'pin' | 'size';
 export type Entry = { id: string; kind: RecordKind; key: string; details: Choice };
@@ -75,4 +75,22 @@ export function memberBadge(ids: string | undefined, id: string) {
       .map((x) => x.trim())
       .includes(id)
   );
+}
+
+// Keep fallbacks within this listing's gallery, already returned by /market/my.
+export type FavoritePair = StoryShoe & {
+  market_listing_images?: { public_url: string; display_order: number }[] | null;
+};
+
+export function favoritePhotos(pair: FavoritePair) {
+  const gallery = [...(pair.market_listing_images ?? [])].sort((a, b) => a.display_order - b.display_order);
+  const urls = [pair.primary_image_url, ...gallery.map(p => p.public_url)];
+  return [...new Set(urls.filter((url): url is string => !!url?.trim()))];
+}
+
+export function favoriteLabel(pair: FavoritePair) {
+  if (pair.status === 'active') return pairLabel(pair);
+  if (pair.status === 'sold') return 'Sold';
+  if (pair.status === 'traded') return 'Traded';
+  return 'Unavailable';
 }

@@ -78,3 +78,9 @@ December 28 · PR #30 release candidate replaces the signup role picker with a s
 [PR 30](https://github.com/thehickeyclan/levelup/pull/30) merged at 42f16314. Production Vercel succeeded. Verified guest navigation, coach preview, Create Free Account and the age step on the public domain. Existing family roles and waiver rules remain. Native distribution is blocked by Expo project access.
 
 Listing candidate replaces the homepage lineup, removes the size selector, hides public grades and trades' AI commentary, adds seller aliases and allows a description-only correction. Local checks passed 386 tests and both type checks. The iOS export is a bundle check only. Verify deployment separately. No database migration.
+
+## December 28 · Saved favorites
+
+[PR 31](https://github.com/thehickeyclan/levelup/pull/31) deployed at 728041c7. Verified four homepage photos and the two-photo description correction on production with price, shipping and offers preserved.
+
+Favorites candidate adds the actual listing cover, shoe name, size and current price or status to each tappable row on web and iPhone. The existing signed-in response supplies the cover and gallery. If an image fails, try another photo of that pair only. No change to saved items, permissions or schema. All 389 tests passed. Native distribution is separate.

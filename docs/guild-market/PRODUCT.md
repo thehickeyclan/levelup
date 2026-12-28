@@ -55,3 +55,7 @@ Keep browsing public. Ask birth month and year before contact information, with 
 Show the four selected launch photos in campaign order with live listing links. Keep the two homepage actions, Shop shoes and List a pair. Sizes can be filtered inside Market. Keep Training immediately below the Market feature.
 
 Buyers see the seller's chosen condition, photos and description. Photo scores, wear suggestions and missing views belong in the seller tools. Show a stable Market alias once. Let owners correct descriptions without changing other settings or supplying extra photos.
+
+### Saved favorites
+
+Show the listing cover beside the model, size and price or availability. The whole row opens that pair. Keep sold and traded favorites recognizable with a clear status. Never substitute a different shoe when a photo is unavailable.

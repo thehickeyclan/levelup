@@ -32,10 +32,11 @@ type Wrestler = {
 };
 
 export default function WrestlerEditScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, photoRetry } = useLocalSearchParams<{ id: string; photoRetry?: string }>();
   const router = useRouter();
   const isNew = id === 'new';
   const [record, setRecord] = useState<Wrestler | null>(isNew ? { id: 'new' } : null);
+  const [pendingPhoto, setPendingPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
   const [school, setSchool] = useState('');
@@ -69,35 +70,46 @@ export default function WrestlerEditScreen() {
   }, [id, isNew]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
+  async function uploadPhoto(wrestlerId: string, asset: ImagePicker.ImagePickerAsset) {
+    const form = new FormData();
+    form.append('youthWrestlerId', wrestlerId);
+    form.append('file', {
+      uri: asset.uri,
+      name: asset.fileName || 'wrestler.jpg',
+      type: asset.mimeType || 'image/jpeg',
+    } as unknown as Blob);
+    return apiFetch<{ photoUrl: string }>('/api/youth-wrestlers/upload-photo', { method: 'POST', body: form });
+  }
+
   async function changePhoto() {
-    if (!record || record.id === 'new') {
-      setError('Save the wrestler profile before adding a photo.');
-      return;
-    }
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) return;
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85 });
-    if (result.canceled) return;
+    if (!record || saving) return;
     setSaving(true);
+    setError(null);
     try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.85,
+      });
+      if (result.canceled) return;
       const asset = result.assets[0];
-      const form = new FormData();
-      form.append('youthWrestlerId', record.id);
-      form.append('file', {
-        uri: asset.uri,
-        name: asset.fileName || 'wrestler.jpg',
-        type: asset.mimeType || 'image/jpeg',
-      } as unknown as Blob);
-      const uploaded = await apiFetch<{ photoUrl: string }>('/api/youth-wrestlers/upload-photo', { method: 'POST', body: form });
-      setRecord((current) => current ? { ...current, photo_url: uploaded.photoUrl } : current);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not upload photo');
+      if ((asset.fileSize ?? 0) > 5 * 1024 * 1024) {
+        setError('Choose a photo under 5 MB.');
+        return;
+      }
+      if (isNew) {
+        setPendingPhoto(asset);
+        return;
+      }
+      const uploaded = await uploadPhoto(record.id, asset);
+      setRecord(current => current ? { ...current, photo_url: uploaded.photoUrl } : current);
+    } catch {
+      setError('Could not add the photo. Try a different image or continue without one.');
     } finally {
       setSaving(false);
     }
   }
 
   async function save() {
+    if (saving || !record) return;
     if (!first.trim() || !last.trim() || !graduationYear.trim() || !phone.trim() || !zip.trim()) {
       setError('First name, last name, graduation year, phone, and ZIP are required.');
       return;
@@ -122,7 +134,17 @@ export default function WrestlerEditScreen() {
       };
       if (isNew) {
         const created = await apiFetch<{ youthWrestler: Wrestler }>('/api/youth-wrestlers', { method: 'POST', body: JSON.stringify(body) });
-        router.replace(`/wrestler-edit/${created.youthWrestler.id}`);
+        const createdId = created.youthWrestler.id;
+        if (pendingPhoto) {
+          try {
+            await uploadPhoto(createdId, pendingPhoto);
+          } catch {
+            // The athlete already exists. Retry on the saved record, never POST twice.
+            router.replace({ pathname: '/wrestler-edit/[id]', params: { id: createdId, photoRetry: '1' } });
+            return;
+          }
+        }
+        router.replace(`/wrestler-edit/${createdId}`);
       } else {
         await apiFetch(`/api/youth-wrestlers/${id}`, { method: 'PUT', body: JSON.stringify(body) });
         router.back();
@@ -134,18 +156,24 @@ export default function WrestlerEditScreen() {
     }
   }
 
+  const photoUri = isNew ? pendingPhoto?.uri : record?.photo_url;
   if (!record && !error) return <View style={styles.center}><ActivityIndicator color={colors.accent} /></View>;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.kicker}>WRESTLER PROFILE</Text>
       <Text style={styles.heading}>{isNew ? 'Add a wrestler' : `${first} ${last}`.trim()}</Text>
-      {!isNew ? (
-        <Pressable style={styles.photoWrap} onPress={() => void changePhoto()}>
-          {record?.photo_url ? <Image source={{ uri: record.photo_url }} style={styles.photo} /> : <View style={styles.photo} />}
-          <Text style={styles.changePhoto}>Change photo</Text>
+      <Pressable accessibilityRole="button" disabled={saving} style={styles.photoWrap} onPress={() => void changePhoto()}>
+        {photoUri ? <Image source={{ uri: photoUri }} style={styles.photo} /> : null}
+        <Text style={styles.changePhoto}>{photoUri ? 'Change photo' : 'Add athlete photo (optional)'}</Text>
+      </Pressable>
+      {isNew && pendingPhoto && (
+        <Pressable accessibilityRole="button" disabled={saving} style={styles.photoAction} onPress={() => setPendingPhoto(null)}>
+          <Text style={styles.changePhoto}>Remove selection</Text>
         </Pressable>
-      ) : null}
+      )}
+      {photoRetry === '1' && !photoUri && <Text style={styles.error}>Wrestler saved. Tap Add athlete photo to try again.</Text>}
+      <Text style={styles.photoNote}>A photo helps coaches recognize your wrestler. Anyone with the image link can view it.</Text>
       <Field label="FIRST NAME" value={first} onChangeText={setFirst} />
       <Field label="LAST NAME" value={last} onChangeText={setLast} />
       <Field label="SCHOOL" value={school} onChangeText={setSchool} />
@@ -174,7 +202,9 @@ const styles = StyleSheet.create({
   content: { padding: 20, paddingBottom: 48 },
   kicker: { ...typography.brand, color: colors.accent, fontSize: 11 },
   heading: { ...typography.display, color: colors.text, fontSize: 32, marginTop: 6 },
-  photoWrap: { alignSelf: 'center', alignItems: 'center', marginVertical: 20 },
+  photoAction: { alignSelf: 'center', minHeight: 44, justifyContent: 'center' },
+  photoNote: { ...typography.body, fontSize: 12, textAlign: 'center', color: colors.textSecondary, marginTop: 4 },
+  photoWrap: { minHeight: 44, justifyContent: 'center', alignSelf: 'center', alignItems: 'center', marginVertical: 20 },
   photo: { width: 130, height: 130, borderRadius: 65, backgroundColor: colors.surface },
   changePhoto: { ...typography.bodyBold, color: colors.accent, marginTop: 8 },
   label: { ...typography.brand, color: colors.accent, fontSize: 10, marginTop: 16, marginBottom: 6 },

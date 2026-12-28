@@ -22,3 +22,10 @@ December 28, 2026 through January 26, 2027, inclusive. [Product](PRODUCT.md) · 
 2. Validate the production-compatible schema without changing production. Have Matt apply any additional migration. Keep evidence of denied access as well as successful reads.
 3. Exercise real app routes with isolated test accounts and test-mode payments. Confirm address delivery, error recovery, support resolution and payouts. Never use customer accounts for testing.
 4. Merge in dependency order. Verify main, Vercel production and the public route. Track installed iOS build and device validation separately. Preserve disputes and receipts across rollback.
+
+### Follow-up · PR #30 · December 28
+
+1. Support a minimum-data Market membership without a training role. Verify web and native authentication, youth transactions and existing account compatibility before activation.
+2. Collect missing training data at booking, including selecting an existing athlete or adding one from the parent account. Verify optional photo, cancellation, failed upload and retry without duplicate athletes.
+3. Confirm signer authority, approved waiver text, acceptance persistence, and web and native enforcement before payment, including credit and zero-cost bookings. Test failed writes and older mobile builds.
+4. Require independent review and explicit approval for any access change. The owner released the navigation and signup hold separately. Existing roster lookup and native feed policies stay unchanged per Matt.

@@ -1,3 +1,6 @@
+import { TrainingPreview } from '@/components/home/training-preview';
+import { coachPreview } from '@/lib/home/coach-preview';
+import { GuestSessions } from './guest-sessions';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { addDays, parseISO } from 'date-fns';
@@ -77,6 +80,12 @@ export default async function TrainingPage({
   const supabase = await createClient(tenant.slug);
   const admin = createAdminClient(tenant.slug);
   const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) {
+    if (tab === 'sessions') return <GuestSessions client={admin} filters={sp} />;
+    if (tab === 'mine') redirect('/login?redirect=%2Ftraining%3Ftab%3Dmine');
+    return <TrainingPreview preview={await coachPreview(supabase)} directory guest />;
+  }
 
   let userData: { role: string } | null = null;
   if (user) {

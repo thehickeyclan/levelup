@@ -22,8 +22,6 @@ export default function Index() {
     );
   }
 
-  // Signed-out users land on the Login tab: the branded sign-in / signup page
-  // with the guest tab bar (Training / Market / Login) underneath.
-  if (!session) return <Redirect href="/(tabs)/join" />;
+  if (!session) return <Redirect href="/(tabs)/market" />;
   return <Redirect href="/(tabs)" />;
 }

@@ -64,3 +64,11 @@ The local exchange below supersedes the isolated test hold. Preserve the restric
 ### December 28 · Market search focus
 
 The web search field uses one rounded gold outline while typing. Keyboard focus moves separately to photo search and Clear. Browsers without CSS :has support retain the normal field indicator. No changes to search requests, inventory, native code or access. Local verification passed 362 tests, TypeScript, production build and independent CSS review.
+
+### December 28 · Guest signup and training preview
+
+Web and iPhone source changes include visible guest signup and a three-coach preview. Web keeps shopping first with Training underneath. The public web schedule uses counts and skips the roster request. Access policies and the existing mobile feed are unchanged at Matt’s direction. No migration or new sender. The guest navigation is a presentation change. Existing participant lookup access and the mobile feed’s inclusion of invite-only sessions remain for owner review. Verify the merge commit on Vercel before calling it live. iPhone requires a separate release and device test.
+
+**Historical preview · The original hold was superseded by Matt’s request to publish the simplified signup now.** At d7b5d4af, guest homepage and signup navigation rendered at 320, 375, 390, 430, 1000 and 1440 pixels without horizontal overflow. The preview showed three of 32 coaches and a working empty state for open sessions. These are preview observations. No account, booking, photo upload or payment was submitted. The follow-up adds an optional athlete photo at initial setup and a retry path. It does not introduce private image storage.
+
+December 28 · PR #30 release candidate replaces the signup role picker with a shared web and iPhone age screen. Local validation passed 380 tests, both type checks, the Next build and an iOS export. No SQL, pricing or payout changes. Native distribution is separate. Verify the production Vercel deployment after merge.

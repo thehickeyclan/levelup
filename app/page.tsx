@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getTenantByDomain, resolveHostnameFromHeaders } from '@/config/tenants';
 import { createClient } from '@/lib/supabase/server';
+import { coachPreview } from '@/lib/home/coach-preview';
 import { MarketHome } from '@/components/home/market-home';
 
 export const metadata = {
@@ -26,5 +27,5 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     }
   }
 
-  return <MarketHome tenant={tenant.slug} />;
+  return <MarketHome tenant={tenant.slug} preview={coachPreview(supabase)} guest={!user} />;
 }

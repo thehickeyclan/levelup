@@ -58,6 +58,7 @@ type SessionRow = {
 type CoachOption = { id: string; first_name?: string; last_name?: string; school?: string };
 
 export function FindTrainingClient({
+  guest = false,
   facilities,
   initialSessions,
   initialDate,
@@ -70,6 +71,7 @@ export function FindTrainingClient({
   parentWrestlerIds = [],
   initialSessionType = 'all',
 }: {
+  guest?: boolean;
   facilities: Facility[];
   initialSessions: SessionRow[];
   initialDate: string;
@@ -100,6 +102,7 @@ export function FindTrainingClient({
 
   // Fetch participant rosters from API (bypasses RLS)
   useEffect(() => {
+    if (guest) return;
     const sessionIds = initialSessions.map((s) => s.id);
     if (sessionIds.length === 0) return;
 
@@ -115,7 +118,7 @@ export function FindTrainingClient({
         }
       })
       .catch(() => {});
-  }, [initialSessions]);
+  }, [guest, initialSessions]);
 
   useEffect(() => {
     setDate(initialDate || '');
@@ -215,7 +218,7 @@ export function FindTrainingClient({
     setSessionType('all');
     setDowFilter('all');
     setDurationFilter('any');
-    router.push(searchBasePath);
+    router.push(guest ? '/training?tab=sessions' : searchBasePath);
   };
 
   const hasActiveFilters =

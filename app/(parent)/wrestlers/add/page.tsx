@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { localReturn } from '@/lib/auth/guest-navigation';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -88,15 +89,48 @@ export default function AddYouthWrestlerPage() {
     },
   });
 
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setPhotoFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => setPhotoPreview(reader.result as string);
-      reader.readAsDataURL(file);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const destination = localReturn(searchParams.get('redirect')) ?? '/dashboard';
+
+  useEffect(() => {
+    if (!photoFile) {
+      setPhotoPreview(null);
+      return;
     }
+    const url = URL.createObjectURL(photoFile);
+    setPhotoPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [photoFile]);
+
+  const handlePhotoChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      setError('Choose an image up to 5 MB.');
+      return;
+    }
+    setError(null);
+    setPhotoFile(file);
   };
+
+  async function finish(wrestlerId: string) {
+    setLoading(true);
+    if (photoFile) {
+      const body = new FormData();
+      body.append('file', photoFile);
+      body.append('youthWrestlerId', wrestlerId);
+      try {
+        const upload = await fetch('/api/youth-wrestlers/upload-photo', { method: 'POST', body });
+        if (!upload.ok) throw new Error('Upload failed');
+      } catch {
+        setSavedId(wrestlerId);
+        setLoading(false);
+        return;
+      }
+    }
+    router.push(destination);
+    router.refresh();
+  }
 
   const handleNext = async () => {
     setError(null);
@@ -161,33 +195,7 @@ export default function AddYouthWrestlerPage() {
       }
 
       const { youthWrestler } = await createResponse.json();
-
-      if (photoFile) {
-        const formData = new FormData();
-        formData.append('file', photoFile);
-        formData.append('youthWrestlerId', youthWrestler.id);
-        const uploadResponse = await fetch('/api/youth-wrestlers/upload-photo', {
-          method: 'POST',
-          body: formData,
-        });
-        if (uploadResponse.ok) {
-          const uploadData = await uploadResponse.json();
-          await fetch(`/api/youth-wrestlers/${youthWrestler.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...values, photoUrl: uploadData.photoUrl }),
-          });
-        }
-      }
-
-      const redirectTo = searchParams.get('redirect');
-      const safeRedirect =
-        redirectTo &&
-        redirectTo.startsWith('/') &&
-        !redirectTo.startsWith('//') &&
-        !redirectTo.includes(':');
-      router.push(safeRedirect ? redirectTo : '/dashboard');
-      router.refresh();
+      await finish(youthWrestler.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred');
       setLoading(false);
@@ -211,31 +219,7 @@ export default function AddYouthWrestlerPage() {
         throw new Error(data.error || 'Failed to create youth wrestler');
       }
       const { youthWrestler } = await createResponse.json();
-      if (photoFile) {
-        const formData = new FormData();
-        formData.append('file', photoFile);
-        formData.append('youthWrestlerId', youthWrestler.id);
-        const uploadResponse = await fetch('/api/youth-wrestlers/upload-photo', {
-          method: 'POST',
-          body: formData,
-        });
-        if (uploadResponse.ok) {
-          const uploadData = await uploadResponse.json();
-          await fetch(`/api/youth-wrestlers/${youthWrestler.id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...values, photoUrl: uploadData.photoUrl }),
-          });
-        }
-      }
-      const redirectTo = searchParams.get('redirect');
-      const safeRedirect =
-        redirectTo &&
-        redirectTo.startsWith('/') &&
-        !redirectTo.startsWith('//') &&
-        !redirectTo.includes(':');
-      router.push(safeRedirect ? redirectTo : '/dashboard');
-      router.refresh();
+      await finish(youthWrestler.id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'An unexpected error occurred');
       setLoading(false);
@@ -245,6 +229,7 @@ export default function AddYouthWrestlerPage() {
   const handleBack = () => setStep((s) => Math.max(0, s - 1));
 
   const handleSkip = () => {
+    if (step === 1) setPhotoFile(null);
     if (step < TOTAL_STEPS - 1) setStep((s) => s + 1);
   };
 
@@ -256,12 +241,18 @@ export default function AddYouthWrestlerPage() {
     return true;
   })();
 
-  const redirectTo = searchParams.get('redirect');
-  const safeRedirect =
-    redirectTo &&
-    redirectTo.startsWith('/') &&
-    !redirectTo.startsWith('//') &&
-    !redirectTo.includes(':');
+  if (savedId) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 px-4 py-8">
+        <h1 className="text-xl font-bold">Wrestler saved</h1>
+        <p role="status">The photo didn’t upload. Try again or add it later.</p>
+        <div className="flex gap-3">
+          <Button type="button" disabled={loading} onClick={() => void finish(savedId)}>Retry photo</Button>
+          <Button type="button" variant="outline" disabled={loading} onClick={() => router.push(destination)}>Continue</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="container mx-auto px-4 py-6 sm:py-8">
@@ -362,7 +353,7 @@ export default function AddYouthWrestlerPage() {
             <Card className="border-0 shadow-none">
               <CardContent className="p-0">
                 <p className="text-muted-foreground mb-4">
-                  Add a photo so coaches recognize them.
+                  A photo helps coaches recognize your wrestler. Anyone with the image link can view it.
                 </p>
                 <div className="flex flex-col sm:flex-row items-center gap-6">
                   <label className="relative cursor-pointer group">
@@ -376,13 +367,20 @@ export default function AddYouthWrestlerPage() {
                     <input
                       type="file"
                       accept="image/*"
+                      key={photoFile ? "selected" : "empty"}
+                      aria-label="Add athlete photo (optional)"
                       onChange={handlePhotoChange}
                       className="absolute inset-0 w-full h-full opacity-0"
                     />
                   </label>
                   <div className="text-center sm:text-left">
-                    <p className="text-sm font-medium mb-1">Profile Photo</p>
-                    <p className="text-xs text-muted-foreground">Tap to upload (max 5MB)</p>
+                    <p className="text-sm font-medium mb-1">Athlete photo (optional)</p>
+                    <p className="text-xs text-muted-foreground">Tap to choose a photo up to 5 MB.</p>
+                    {photoFile && (
+                      <button type="button" className="min-h-11 text-sm text-accent" onClick={() => { setPhotoFile(null); setPhotoPreview(null); }}>
+                        Remove selection
+                      </button>
+                    )}
                   </div>
                 </div>
               </CardContent>

@@ -1,5 +1,10 @@
 'use client';
 
+import { MarketSignupForm } from '@/components/market-signup-form';
+import { SignupAgeScreen } from '@/components/signup-age-screen';
+import type { BirthInput } from '@/apps/mobile/lib/signup-age';
+import { localReturn, isMarketReturn } from '@/lib/auth/guest-navigation';
+
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -49,17 +54,11 @@ export default function SignupPage() {
   const searchParams = useSearchParams();
   const inviteToken = searchParams?.get('invite')?.trim() || undefined;
   const refFromUrl = searchParams?.get('ref')?.trim() || undefined;
+  const [birth, setBirth] = useState<BirthInput | null>(null);
   const roleParam = searchParams?.get('role')?.toLowerCase();
   const campaign = searchParams?.get('campaign')?.trim() || undefined;
-  const redirectTo = searchParams?.get('redirect')?.trim();
-  const safeRedirect: string | null =
-    redirectTo &&
-    redirectTo.startsWith('/') &&
-    !redirectTo.startsWith('//') &&
-    !redirectTo.includes(':')
-      ? redirectTo
-      : null;
-  const marketSignup=safeRedirect?.startsWith('/market/');
+  const safeRedirect = localReturn(searchParams?.get('redirect'));
+  const marketSignup = isMarketReturn(safeRedirect);
   const tenant = useTenant();
   const supabase = createClient(tenant.slug);
   const [loading, setLoading] = useState(false);
@@ -115,6 +114,7 @@ export default function SignupPage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          birth,
           firstName: values.firstName.trim(),
           lastName: values.lastName.trim(),
           zipCode: values.zipCode.trim(),
@@ -150,7 +150,7 @@ export default function SignupPage() {
       });
 
       if (authError || !authData.user) {
-        router.push('/login?message=signup_success'+(marketSignup?'&redirect='+encodeURIComponent(safeRedirect!):''));
+        router.push('/login?message=signup_success' + (safeRedirect ? '&redirect=' + encodeURIComponent(safeRedirect) : ''));
         return;
       }
 
@@ -173,22 +173,27 @@ export default function SignupPage() {
   // If role=coach, show loading while redirecting
   if (roleParam === 'coach') {
     return (
-      <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-screen">
+      <div className="container mx-auto px-4 py-8 flex items-center justify-center">
         <p className="text-muted-foreground">Redirecting to coach signup...</p>
       </div>
     );
   }
 
+  if (!inviteToken && !isYouthWrestlerSignup && roleParam !== 'parent') {
+    return <MarketSignupForm />;
+  }
+  if (!birth) return <SignupAgeScreen adultOnly={!isYouthWrestlerSignup} onContinue={setBirth} />;
+
   return (
-    <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-screen">
+    <div className="container mx-auto px-4 py-8 flex items-center justify-center">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-foreground font-serif">
-            {isYouthWrestlerSignup ? 'Wrestler Sign Up' : marketSignup?'Guild Market · Parent account':'Parent Sign Up'}
+            {isYouthWrestlerSignup ? 'Create your wrestler account' : 'Create your account'}
           </CardTitle>
           <CardDescription>
             {isYouthWrestlerSignup
-              ? 'Create your free wrestler account to follow coaches and book training.'
+              ? marketSignup ? 'Save shoes and manage your own Vault.' : 'Create your free wrestler account to follow coaches and book training.'
               : marketSignup?'Create a free family account to make offers, buy shoes and track orders.':'Create your account to book training sessions for your wrestler'}
           </CardDescription>
         </CardHeader>

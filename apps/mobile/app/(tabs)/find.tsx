@@ -12,6 +12,7 @@ import {
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   fetchActiveCoaches,
+  fetchGuestCoaches,
   fetchFamilyBookings,
   fetchOpenSmallGroupSessions,
   sessionTypeLabel,
@@ -86,6 +87,7 @@ export default function FindScreen() {
   const params = useLocalSearchParams<{ tab?: string; coachId?: string; coachName?: string }>();
   const [tab, setTab] = useState<Tab>(() => parseTab(params.tab));
   const [sessions, setSessions] = useState<OpenSmallGroupSession[]>([]);
+  const [coachTotal, setCoachTotal] = useState<number | null>(null);
   const [coaches, setCoaches] = useState<MobileCoach[]>([]);
   const [pins, setPins] = useState<CoachMapPin[]>([]);
   const [coachView, setCoachView] = useState<'list' | 'map'>('list');
@@ -100,12 +102,13 @@ export default function FindScreen() {
     try {
       const [groupList, coachList, bookingList, mapData] = await Promise.all([
         fetchOpenSmallGroupSessions(),
-        fetchActiveCoaches(),
+        user ? fetchActiveCoaches().then(rows => ({ rows, total: null })) : fetchGuestCoaches(),
         user ? fetchFamilyBookings(user.id) : Promise.resolve([]),
-        apiFetch<{ pins: CoachMapPin[] }>('/api/map/coach-pins').catch(() => ({ pins: [] })),
+        user ? apiFetch<{ pins: CoachMapPin[] }>('/api/map/coach-pins').catch(() => ({ pins: [] })) : Promise.resolve({ pins: [] }),
       ]);
       setSessions(groupList);
-      setCoaches(coachList);
+      setCoaches(coachList.rows);
+      setCoachTotal(coachList.total);
       setBookings(bookingList);
       setPins(mapData.pins ?? []);
     } catch (e) {
@@ -239,7 +242,7 @@ export default function FindScreen() {
             </Text>
           </Pressable>
         </View>
-        {tab === 'request' ? (
+        {user && tab === 'request' ? (
           <View style={styles.viewToggle}>
             <Pressable
               style={[styles.viewToggleBtn, coachView === 'list' && styles.viewToggleBtnActive]}
@@ -378,7 +381,7 @@ export default function FindScreen() {
             </View>
           }
         />
-      ) : tab === 'request' && coachView === 'map' ? (
+      ) : tab === 'request' && user && coachView === 'map' ? (
         <View style={styles.mapFull}>
           <MapView style={StyleSheet.absoluteFill} initialRegion={NC_REGION} userInterfaceStyle="dark">
             {pins.map((pin) => (
@@ -406,7 +409,15 @@ export default function FindScreen() {
         </View>
       ) : tab === 'request' ? (
         <FlatList
-          data={visibleCoaches}
+          data={user ? visibleCoaches : visibleCoaches.slice(0, 3)}
+          ListFooterComponent={!user && coachTotal != null && coachTotal > 3 ? (
+            <View style={styles.coachListIntro}>
+              <Text style={styles.coachListIntroText}>Join free to see all {coachTotal} coaches and request training.</Text>
+              <Pressable accessibilityRole="button" style={styles.emptyButton} onPress={() => router.push('/(tabs)/signup')}>
+                <Text style={styles.emptyButtonText}>Create Free Account</Text>
+              </Pressable>
+            </View>
+          ) : null}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
           ListHeaderComponent={

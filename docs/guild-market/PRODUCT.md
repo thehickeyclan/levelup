@@ -34,3 +34,18 @@ The initial December 28 application baseline was [#22](https://github.com/thehic
 ## Ownership and change process
 
 The CPO owns priorities, customer outcomes and product decisions. Engineering owns architecture, implementation, testing, operational risk and release evidence. Matt retains production SQL, access changes, pricing, activation and customer communications. Include changes to these six files in the same PR as relevant behavior changes. Cite the commit and environment. Move a row to deployed only after verification. Record remaining gaps even when a build passes. Never commit private customer data or secret values.
+
+### December 28 · Guest navigation
+
+Market leads the homepage and stays open to browse. Training shows three active coaches, a live directory count and open sessions. Full directory discovery starts with free signup. This is a browsing preview, not an access-policy change. Public profile links remain available. Coaches opens the business page. The intermediate preview starts with a role picker. Matt rejected that as the final signup experience. Keep the shopping or training destination through family registration and login. Existing parent invitation links remain specific to the invite.
+
+### Follow-up · Market-first accounts
+
+- Start with first name, last name, email and cell, plus secure authentication. No training role or athlete setup during Market signup. Support browsing, listing and permitted transactions, with youth safeguards intact. Do not default to a parent or give an unclassified seller adult payout privileges.
+- On a first booking, ask who is training. A parent or guardian selects an existing linked athlete or supplies the athlete’s details. The parent’s account contact is separate. A wrestler supplies personal training details. Reuse known data and request only missing fields, including age, weight, experience, graduation year, athlete cell and club when applicable.
+- A photo is optional during training setup. Keep the athlete image out of Market. Existing uploads use a public URL. Resolve photo visibility before describing it as private.
+- Preserve the intended coach, session, athletes and cart across setup. Collect the applicable waiver from the correct signer before a booking or payment. A youth account cannot attest to being its own legal guardian. Keep Market signup independent of participation waivers.
+
+### Approved signup for PR #30
+
+Keep browsing public. Ask birth month and year before contact information, with day only for a boundary month. Below 13, direct the visitor to a guardian. General signup asks for first and last name, email, cell and password. Use existing youth and adult family roles internally. No new payout restrictions. Booking and waiver changes remain separate.

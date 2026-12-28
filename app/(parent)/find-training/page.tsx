@@ -1,3 +1,4 @@
+import { GuestSessions } from '../training/guest-sessions';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { toZonedTime } from 'date-fns-tz';
@@ -31,6 +32,8 @@ export default async function FindTrainingPage({
   const supabase = await createClient(tenant.slug);
   const admin = createAdminClient(tenant.slug);
   const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) return <GuestSessions client={admin} filters={sp} />;
 
   let userData: { role: string } | null = null;
   if (user) {

@@ -1,3 +1,4 @@
+import { signupEligibility } from '@/lib/auth/signup-age';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest) {
     const {
       email,
       password,
-      role,
+      role: requestedRole,
       coachType,
       firstName,
       lastName,
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
     const tocCampaign = normalizeTocCampaign(campaign);
 
     // Validate required fields
-    if (!email || !password || !role) {
+    if (!email || !password || !requestedRole) {
       return NextResponse.json(
         { error: 'Email, password, and role are required' },
         { status: 400 }
@@ -48,13 +49,20 @@ export async function POST(req: NextRequest) {
     }
 
     // Validate role (admin cannot be self-assigned via signup)
-    if (!['parent', 'coach', 'youth_wrestler'].includes(role)) {
+    if (!['market', 'parent', 'coach', 'youth_wrestler'].includes(requestedRole)) {
       return NextResponse.json(
         { error: 'Invalid role' },
         { status: 400 }
       );
     }
-    if (inviteToken && role !== 'parent') {
+    const market = requestedRole === 'market';
+    const eligibility = signupEligibility(requestedRole, body.birth);
+    if (eligibility.error) return NextResponse.json({ error: eligibility.error }, { status: 400 });
+    const role = eligibility.role;
+    if (body.marketOnly && !market) {
+      return NextResponse.json({ error: 'Refresh the page to continue signup.' }, { status: 400 });
+    }
+    if (inviteToken && (market || role !== 'parent')) {
       return NextResponse.json(
         { error: 'Invite links are for parent accounts. Please sign up as Parent.' },
         { status: 400 }
@@ -62,34 +70,18 @@ export async function POST(req: NextRequest) {
     }
     const invitePayload = typeof inviteToken === 'string' && inviteToken.trim() ? verifyInviteToken(inviteToken.trim()) : null;
 
-    // Market-only signups (shoe buyers/sellers) skip phone and ZIP; those are
-    // collected later at the first booking or sale, where they actually matter.
-    const marketOnly = role === 'parent' && body.marketOnly === true;
-
-    let parentSignupPhone: string | undefined;
+    // Use existing family roles. No booking details or ZIP required for a Market signup.
+    let contactPhone: string | undefined;
     if (role === 'parent') {
-      const fn = typeof firstName === 'string' ? firstName.trim() : '';
-      const ln = typeof lastName === 'string' ? lastName.trim() : '';
-      if (!fn || !ln) {
-        return NextResponse.json(
-          { error: 'First name and last name are required.' },
-          { status: 400 }
-        );
+      if (typeof firstName !== 'string' || !firstName.trim() || typeof lastName !== 'string' || !lastName.trim()) {
+        return NextResponse.json({ error: 'First and last name are required.' }, { status: 400 });
       }
-      if (!marketOnly) {
-        const zipNorm = normalizeUsZipCode(typeof body.zipCode === 'string' ? body.zipCode : '');
-        if (!zipNorm) {
-          return NextResponse.json(
-            { error: 'A valid U.S. home ZIP code is required (5 digits, or ZIP+4).' },
-            { status: 400 }
-          );
-        }
-        const pp = validateRequiredCellPhone(body.phone ?? body.cellPhone);
-        if (!pp.ok) {
-          return NextResponse.json({ error: pp.message }, { status: 400 });
-        }
-        parentSignupPhone = pp.phone;
+      if (!market && role === 'parent' && !normalizeUsZipCode(typeof body.zipCode === 'string' ? body.zipCode : '')) {
+        return NextResponse.json({ error: 'Enter a valid U.S. ZIP code.' }, { status: 400 });
       }
+      const phone = validateRequiredCellPhone(body.phone ?? body.cellPhone);
+      if (!phone.ok) return NextResponse.json({ error: phone.message }, { status: 400 });
+      contactPhone = phone.phone;
     }
 
     // For athletes (coaches), require additional fields and coach type
@@ -111,7 +103,7 @@ export async function POST(req: NextRequest) {
     let youthAthletePhone: string | undefined;
     let youthZipNorm: string | undefined;
     if (role === 'youth_wrestler') {
-      if (!firstName || !lastName) {
+      if (typeof firstName !== 'string' || !firstName.trim() || typeof lastName !== 'string' || !lastName.trim()) {
         return NextResponse.json(
           { error: 'First name and last name are required for youth wrestlers' },
           { status: 400 }
@@ -126,20 +118,20 @@ export async function POST(req: NextRequest) {
       }
       youthAthletePhone = ph.phone;
       const z = normalizeUsZipCode(typeof body.zipCode === 'string' ? body.zipCode : '');
-      if (!z) {
+      if (!market && !z) {
         return NextResponse.json(
           { error: 'A valid U.S. home ZIP code is required (5 digits or ZIP+4).' },
           { status: 400 }
         );
       }
-      youthZipNorm = z;
+      youthZipNorm = z || undefined;
     }
 
     const supabaseAdmin = createAdminClient(tenant.slug);
 
     // Discount code: only for parents; percent-off codes only (early-adopter free sessions disabled)
     let discountCodeValid: { id: string; code: string; redemptions: number; percent_off?: number | null } | null = null;
-    if (role === 'parent' && typeof discountCode === 'string' && discountCode.trim()) {
+    if (!market && role === 'parent' && typeof discountCode === 'string' && discountCode.trim()) {
       const codeNormalized = discountCode.trim().toUpperCase();
       const { data: row, error: codeErr } = await supabaseAdmin
         .from('discount_codes')
@@ -194,7 +186,7 @@ export async function POST(req: NextRequest) {
       email_confirm: true, // Auto-confirm for now (can change later)
       user_metadata: {
         signup_intent:
-          signupIntent === 'market'
+          market || signupIntent === 'market'
             ? 'market'
             : role === 'youth_wrestler'
               ? 'athlete'
@@ -222,15 +214,15 @@ export async function POST(req: NextRequest) {
     if (role === 'parent') {
       usersInsert.first_name = String(firstName).trim();
       usersInsert.last_name = String(lastName).trim();
-      if (!marketOnly) {
+      usersInsert.phone = contactPhone!;
+      if (!market) {
         usersInsert.zip_code = normalizeUsZipCode(String(body.zipCode ?? ''))!;
-        usersInsert.phone = parentSignupPhone!;
       }
     }
     if (role === 'youth_wrestler') {
       usersInsert.first_name = String(firstName).trim();
       usersInsert.last_name = String(lastName).trim();
-      usersInsert.zip_code = youthZipNorm!;
+      if (youthZipNorm) usersInsert.zip_code = youthZipNorm;
       usersInsert.phone = youthAthletePhone!;
     }
 
@@ -333,7 +325,7 @@ export async function POST(req: NextRequest) {
           first_name: firstName,
           last_name: lastName,
           phone: youthAthletePhone!,
-          zip_code: youthZipNorm!,
+          ...(youthZipNorm ? { zip_code: youthZipNorm } : {}),
           active: true,
         });
 
@@ -347,7 +339,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (tocCampaign && isTocGiveawayOpen()) {
+      if (!market && tocCampaign && isTocGiveawayOpen()) {
         const { error: tocErr } = await supabaseAdmin.from('toc_giveaway_entries').upsert(
           {
             campaign: tocCampaign,

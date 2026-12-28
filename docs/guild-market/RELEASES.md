@@ -35,3 +35,7 @@ As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) 
 Built means the code exists. Tested identifies the actual checks run. Pushed means the remote head was verified. Previewed means a named test deployment was exercised. Deployed requires production deployment evidence and a live smoke check. Native distribution additionally requires a build/version, distribution record and physical-device verification. A green preview or successful export alone never establishes production delivery.
 
 For every release append the date, owner, PR, exact commit, verification environment, outstanding risks, rollback plan and next action. Keep old evidence tied to the tested SHA. Recheck dependent branches after changes to the base.
+
+### #23 follow-up · December 28
+
+[5365bc8c](https://github.com/thehickeyclan/levelup/commit/5365bc8ce48dcd53fdc413d36476d3404ebb3342) includes public listing replies, draft filtering before the inbox limit, push suppression when preferences are missing and a supplemental participant-only read policy. Local results were 349 tests, web and iPhone type checks, Next.js build and independent security and notification reviews passed. The isolated database test allowed both participants and denied an unrelated admin. Report review remained available through the server. No production application of the third migration has been verified. Keep the release in draft until that policy and a two-account check are verified.

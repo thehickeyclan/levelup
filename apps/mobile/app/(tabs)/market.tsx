@@ -217,7 +217,7 @@ export default function MarketScreen() {
               style={{ alignItems: 'center', padding: 18, minHeight: 48 }}
               onPress={stock.next}
             >
-              <Text style={styles.chosen}>{stock.failed ? 'Retry full search' : 'Load more pairs'}</Text>
+              <Text style={styles.chosen}>{stock.failed ? 'Some pairs may be missing · Retry search' : 'Load more pairs'}</Text>
             </Pressable>
           ) : null
         }
@@ -475,7 +475,7 @@ export default function MarketScreen() {
           </View>
         )}
         ListEmptyComponent={
-          !loading && !error ? (
+          !loading && !error && !stock.failed && !stock.busy ? (
             <Pressable
               style={styles.empty}
               onPress={() => {

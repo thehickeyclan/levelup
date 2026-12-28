@@ -13,7 +13,17 @@ export function useStock<T extends { id: string }>(
     loading(true);
     fail(false);
     try {
-      const data = await read('/api/market/discover?' + params + '&offset=' + offset);
+      const path = '/api/market/discover?' + params + '&offset=' + offset;
+      let data: StockPage<T>;
+      try {
+        data = await read(path);
+      } catch (error) {
+        const status = (error as { status?: number } | null)?.status;
+        if (status ? status < 500 : !(error instanceof TypeError)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        if (version !== generation.current) return;
+        data = await read(path);
+      }
       if (version !== generation.current) return;
       const rows = [...(offset ? current?.page.listings || [] : []), ...data.listings];
       set({

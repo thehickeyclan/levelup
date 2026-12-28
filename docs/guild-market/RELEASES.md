@@ -39,3 +39,12 @@ For every release append the date, owner, PR, exact commit, verification environ
 ### #23 follow-up · December 28
 
 [5365bc8c](https://github.com/thehickeyclan/levelup/commit/5365bc8ce48dcd53fdc413d36476d3404ebb3342) includes public listing replies, draft filtering before the inbox limit, push suppression when preferences are missing and a supplemental participant-only read policy. Local results were 349 tests, web and iPhone type checks, Next.js build and independent security and notification reviews passed. The isolated database test allowed both participants and denied an unrelated admin. Report review remained available through the server. No production application of the third migration has been verified. Keep the release in draft until that policy and a two-account check are verified.
+
+### #24 follow-up · December 28
+
+The combined branch includes #23 at c7aa255e. [#25](https://github.com/thehickeyclan/levelup/pull/25) merged only the six shared documents into main at e6783760. The customer application baseline remains #22.
+
+- 370 tests in 63 files, web and native type checks, Next.js production build and iOS bundle export passed. No hardware test or App Store release.
+- Synthetic route tests exercised outsider rejection, wrong-side confirmation, stale revision, unpaid trade, dispute freeze, both receipts, seller-only sale address access, Stripe amount and dispute mismatches, missing receipts and repeat payout recording. These are mocked dependencies. They do not establish real payment, carrier or two-account behavior.
+- Search now preserves numeric model names, retries a transient read once and distinguishes failed inventory or listing fetches from zero results. Tests cover errors in both stages, search miss counting failure and model/size parsing. Recheck on the deployed preview.
+- Still on hold for participant-read policy verification, private two-way shipping, cash settlement and a full test-mode exchange. Keep founder supply separate from independent uptake.

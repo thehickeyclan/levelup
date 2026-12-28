@@ -57,12 +57,14 @@ export function stockTerms(query: string) {
     .split(/ +/)
     .filter(Boolean)
     .slice(0, 8);
-  const size = terms.find((s) => /^\d{1,2}(\.5)?m?$/.test(s) && validSize(parseFloat(s)));
-  // A model such as Combat Speed 4 should not silently turn into a size filter.
-  const explicit = size && (terms.length === 1 || size.endsWith('m') || terms.includes('size'));
+  const isSize = (s: string) => /^\d{1,2}(\.0|\.5)?m?$/.test(s) && validSize(parseFloat(s));
+  // Only remove the size token and its marker. Model numbers can equal the shoe size.
+  const marked = terms.findIndex((s, i) => i > 0 && terms[i - 1] === 'size' && isSize(s));
+  const index =
+    marked >= 0 ? marked : terms.findIndex((s) => isSize(s) && (terms.length === 1 || s.endsWith('m')));
   return {
-    words: terms.filter((s) => !explicit || (s !== size && s !== 'size')),
-    size: explicit ? parseFloat(size) : null,
+    words: terms.filter((_, i) => i !== index && i !== marked - 1),
+    size: index < 0 ? null : parseFloat(terms[index]),
   };
 }
 export function memberBadge(ids: string | undefined, id: string) {

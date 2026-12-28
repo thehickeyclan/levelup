@@ -231,7 +231,7 @@ export function MarketBrowseClient({
     !savedOnly && !isCollectors ? params.toString() : '',
     async (path) => {
       const res = await fetch(path);
-      if (!res.ok) throw Error();
+      if (!res.ok) throw Object.assign(Error(), { status: res.status });
       return res.json();
     },
   );
@@ -472,7 +472,7 @@ export function MarketBrowseClient({
           <p role="status" className="py-10 text-center">
             Checking available pairs…
           </p>
-        ) : filtered.length === 0 ? (
+        ) : stock.failed && filtered.length === 0 ? null : filtered.length === 0 ? (
           <div className="py-16 text-center">
             <p className="text-sm text-muted-foreground">
               {sourceListings.length === 0
@@ -518,7 +518,7 @@ export function MarketBrowseClient({
         )}
         {(stock.more || stock.failed) && (
           <button disabled={stock.busy} onClick={stock.next} className="block py-5 mx-auto text-accent">
-            {stock.failed ? 'Full search unavailable · Retry' : stock.busy ? 'Loading…' : 'Load more pairs'}
+            {stock.failed ? 'Some pairs may be missing · Retry search' : stock.busy ? 'Loading…' : 'Load more pairs'}
           </button>
         )}
       </div>

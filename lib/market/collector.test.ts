@@ -44,6 +44,14 @@ describe('Guild Market collection', () => {
     expect(stockTerms('Combat Speed 4')).toEqual({ words: ['combat', 'speed', '4'], size: null });
     expect(stockTerms('Freek size 9.5')).toEqual({ words: ['freek'], size: 9.5 });
     expect(stockTerms('11M').size).toBe(11);
+    for (const [term, size] of [
+      ['size 11', 11],
+      ['size 4', 4],
+      ['10.5M', 10.5],
+      ['size 11.0', 11],
+    ]) {
+      expect(stockTerms('Combat Speed 4 ' + term)).toEqual({ words: ['combat', 'speed', '4'], size });
+    }
   });
   it('rejects bad input', () => {
     for (const change of [

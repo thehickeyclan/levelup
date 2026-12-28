@@ -56,3 +56,7 @@ The server compares the trade revision and side on participant fulfillment updat
 Use Node 22 and npm. Run `npx vitest run > /tmp/vitest.txt 2>&1` and inspect failures before proceeding. Run `npx tsc --noEmit`, `npm run build`, then `npm run typecheck` and `npx expo export --platform ios` in `apps/mobile`. Run isolated database and route tests with buyer, seller, unrelated member and admin identities. Avoid production writes, customer alerts and real charges.
 
 On release failure preserve reservations and receipts, stop the affected rollout, compare the deployed SHA with the last known good build, and reconcile open paid deals before reverting application code. Never drop collector records or recreate payments during recovery. Review compatibility with the earlier webhook before changing a deployment.
+
+## Search recovery in the #24 follow-up
+
+The shared parser gives an explicit size marker priority over model numbers. “Combat Speed 4 size 11” searches the model including 4 and requires size 11. Failed stock or listing reads yield a non-cacheable 503 with a one-second retry hint and stage-only warning. Web and iPhone retry a transient read once and discard stale responses after a filter change. The fallback only has previously loaded inventory. It must not claim a definitive empty result. Failed optional miss counting does not invalidate an empty search.

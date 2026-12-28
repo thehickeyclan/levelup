@@ -13,7 +13,7 @@ export type MobileActivityPost = {
 
 function first<T>(value: T | T[] | null | undefined): T | null {
   if (!value) return null;
-  return Array.isArray(value) ? value[0] ?? null : value;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
 function personName(person: MobileActivityPerson | null, fallback: string): string {
@@ -47,7 +47,7 @@ export function mobileActivityTitle(post: MobileActivityPost): string {
     case 'market_listing_sold':
       return 'A pair sold in Guild Market';
     case 'market_trade_completed':
-      return 'A Guild Market trade was completed';
+      return 'Guild Market trade update';
     case 'market_purchase':
       return 'A Guild Market purchase was completed';
     default:

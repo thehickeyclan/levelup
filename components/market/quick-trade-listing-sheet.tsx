@@ -136,7 +136,7 @@ export function QuickTradeListingSheet({
           id: img.id!,
           public_url: img.public_url,
           display_order: img.display_order,
-        }))
+        })),
       );
 
       if (!refreshed.length) {
@@ -219,11 +219,14 @@ export function QuickTradeListingSheet({
     onClose();
   };
 
-  const detailsComplete =
-    Boolean(brand) && Boolean(model.trim()) && Boolean(size) && Boolean(condition);
+  const detailsComplete = Boolean(brand) && Boolean(model.trim()) && Boolean(size) && Boolean(condition);
 
   const handleConfirm = async () => {
-    if (!draftId || images.length === 0 || !detailsComplete) return;
+    if (!draftId || !detailsComplete) return;
+    if (images.length < 3) {
+      setPublishError('Add three photos. Show both shoes, both soles and the size tag.');
+      return;
+    }
     setPublishing(true);
     setPublishError(null);
     try {
@@ -271,11 +274,7 @@ export function QuickTradeListingSheet({
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-50 bg-foreground/75"
-        onClick={() => void handleCancel()}
-        aria-hidden
-      />
+      <div className="fixed inset-0 z-50 bg-foreground/75" onClick={() => void handleCancel()} aria-hidden />
       <div className="fixed inset-x-0 bottom-0 z-50 max-h-[92vh] overflow-y-auto rounded-t-2xl bg-muted border-t border-border">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-muted px-4 py-3">
           <button
@@ -294,7 +293,9 @@ export function QuickTradeListingSheet({
           {/* Step 1 — Photos */}
           <section className="space-y-3">
             <div>
-              <p className="text-sm font-medium text-foreground">Upload photos of what you&apos;re offering</p>
+              <p className="text-sm font-medium text-foreground">
+                Add three photos. Show both shoes, both soles and the size tag.
+              </p>
               <p className="text-xs text-muted-foreground mt-1">
                 Use a light background so your pair is easy to see
               </p>
@@ -327,7 +328,7 @@ export function QuickTradeListingSheet({
                 'w-full rounded-xl border border-dashed py-8 flex flex-col items-center justify-center gap-2 transition-colors',
                 uploadError
                   ? 'border-red-500/50 text-red-400'
-                  : 'border-border text-muted-foreground hover:border-accent hover:text-accent'
+                  : 'border-border text-muted-foreground hover:border-accent hover:text-accent',
               )}
             >
               {uploading ? (

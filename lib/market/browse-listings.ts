@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchSellerPublicMetaBatch, sellerFallbackDisplayName } from '@/lib/market/seller';
-import { MARKET_LISTING_IMAGE_FIELDS, primaryListingImageUrl, storyImages } from '@/lib/market/listing-images';
+import {
+  MARKET_LISTING_IMAGE_FIELDS,
+  primaryListingImageUrl,
+  storyImages,
+} from '@/lib/market/listing-images';
 import { BROWSE_BRANDS } from '@/lib/market/brands';
 import {
   effectiveListingColorFamily,
@@ -13,6 +17,7 @@ import { normalizeMarketRarity, type MarketRarity } from '@/lib/market/rarity';
 export { BROWSE_BRANDS };
 
 export type MarketBrowseListing = {
+  available_sizes?: number[];
   id: string;
   title: string;
   brand: string;
@@ -58,11 +63,14 @@ type ListingRow = {
   created_at: string;
   views_count: number;
   rarity?: string | null;
-  market_listing_images: { public_url: string; clean_public_url?: string | null; use_clean?: boolean; display_order: number }[] | null;
+  market_listing_images:
+    | { public_url: string; clean_public_url?: string | null; use_clean?: boolean; display_order: number }[]
+    | null;
   market_ai_analysis: { analyzed_at?: string } | { analyzed_at?: string }[] | null;
 };
 
 export type BrowseListingQueryOptions = {
+  stockIds?: string[];
   brand?: string;
   collectorsOnly?: boolean;
   /** Include sell, trade, vault, and collection in one feed (browse "All"). */
@@ -98,12 +106,11 @@ const BROWSE_SELECT_LEGACY = `
 export async function fetchMarketBrowseListings(
   supabase: SupabaseClient,
   tenantSlug: string,
-  options?: BrowseListingQueryOptions
+  options?: BrowseListingQueryOptions,
 ): Promise<MarketBrowseListing[]> {
   const collectorsOnly = options?.collectorsOnly === true;
   const allTypes = options?.allTypes === true;
-  const limit =
-    options?.limit ?? (collectorsOnly ? 500 : allTypes ? 150 : 48);
+  const limit = options?.limit ?? (collectorsOnly ? 500 : allTypes ? 150 : 48);
 
   const runQuery = async (select: string) => {
     let q = supabase
@@ -111,9 +118,12 @@ export async function fetchMarketBrowseListings(
       .select(select)
       .eq('tenant_slug', tenantSlug)
       .eq('status', 'active')
+      .is('locked_buyer_id', null)
       .order('created_at', { ascending: false })
+      .order('id')
       .limit(limit);
 
+    if (options?.stockIds) q = q.in('id', options.stockIds);
     if (options?.brand) {
       const name = options.brand;
       q = /[%_*\\]/.test(name) ? q.eq('brand', name) : q.ilike('brand', name);
@@ -154,6 +164,7 @@ export async function fetchMarketBrowseListings(
   const { data, error } = result;
 
   if (error) {
+    if (options?.stockIds) throw error;
     console.error('fetchMarketBrowseListings:', error);
     return [];
   }
@@ -214,9 +225,7 @@ export async function fetchMarketBrowseListings(
       listing_type: row.listing_type as 'sell' | 'trade' | 'vault' | 'collection',
       open_to_trade: row.open_to_trade,
       accepts_offers:
-        row.listing_type === 'sell' ||
-        row.listing_type === 'collection' ||
-        row.listing_type === 'vault'
+        row.listing_type === 'sell' || row.listing_type === 'collection' || row.listing_type === 'vault'
           ? row.accepts_offers !== false
           : Boolean(row.accepts_offers),
       ai_assisted: Boolean(aiRow?.analyzed_at),
@@ -232,7 +241,6 @@ export async function fetchMarketBrowseListings(
     };
   });
 }
-
 
 export const BROWSE_US_SIZES: number[] = (() => {
   const sizes: number[] = [];

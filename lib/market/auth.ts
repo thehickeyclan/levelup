@@ -4,6 +4,8 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantFromRequestHeaders } from '@/config/tenants';
 
+// Server-only. Caller must bind every read/write to the resolved tenant and owner.
+export const marketServer = (slug: string) => createAdminClient(slug);
 export async function requireMarketUser() {
   const headersList = await headers();
   const tenant = getTenantFromRequestHeaders(headersList);
@@ -12,7 +14,9 @@ export async function requireMarketUser() {
   }
 
   const supabase = await createClient(tenant.slug);
-  const { data: { user } } = await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) {
     return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
   }
@@ -40,7 +44,9 @@ export async function optionalMarketUser() {
     return { error: NextResponse.json({ error: 'Tenant not found' }, { status: 404 }) } as const;
   }
   const supabase = await createClient(tenant.slug);
-  const { data: { user } } = await supabase.auth.getUser();
-  const db = user ? supabase : createAdminClient(tenant.slug);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const db = user ? supabase : marketServer(tenant.slug);
   return { tenant, user: user ?? null, supabase, db } as const;
 }

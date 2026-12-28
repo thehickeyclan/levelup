@@ -10,14 +10,20 @@ export type CollectionValuation = {
 /** Sum AI mid-price estimates for a seller's active collection listings. */
 export async function fetchCollectionValuation(
   supabase: SupabaseClient,
-  sellerId: string
+  sellerId: string,
+  tenant: string,
 ): Promise<CollectionValuation | null> {
   const { data: listings } = await supabase
     .from('market_listings')
     .select('id')
+    .eq('tenant_slug', tenant)
+    .is('locked_buyer_id', null)
     .eq('seller_id', sellerId)
     .eq('listing_type', 'collection')
-    .eq('status', 'active');
+    .eq('status', 'active')
+    .order('id')
+    .limit(251);
+  if (listings && listings.length > 250) return null;
 
   const ids = (listings ?? []).map((l) => l.id as string);
   if (!ids.length) return null;

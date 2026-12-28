@@ -14,12 +14,12 @@ Launched December 27, 2026. Updated December 28, 2026. Guild Market is the digit
 
 ## Current customer experience
 
-The December 28 production baseline is [#22](https://github.com/thehickeyclan/levelup/pull/22). The Market is public to browse. It has listing photos and stories, brand and size controls, guided posting, collection/showcase listings, seller pages, saved pairs, questions, offers, trades, order tracking and a shared inbox. An existing public showcase and a private inventory record have different audiences. The current order flow uses seller-purchased postage. Payment processor availability is a separate deployment setting.
+The initial December 28 application baseline was [#22](https://github.com/thehickeyclan/levelup/pull/22). The Market is public to browse. It has listing photos and stories, brand and size controls, guided posting, collection/showcase listings, seller pages, saved pairs, questions, offers, trades, order tracking and a shared inbox. An existing public showcase and a private inventory record have different audiences. The current order flow uses seller-purchased postage. Payment processor availability is a separate deployment setting.
 
 | Work | Customer-visible change | State |
 | --- | --- | --- |
-| [#23](https://github.com/thehickeyclan/levelup/pull/23) | Choose a public question or private listing DM before typing. One buyer, one seller, one listing. Report or block in context. | Draft preview. Database policies observed. |
-| [#24](https://github.com/thehickeyclan/levelup/pull/24) | Scanner connects to Find, Wanted, Private Vault and Sell or Trade. Saved includes private records, matches and favorites. Share Wanted artwork and pin storefront pairs. | Draft preview. Includes #23. |
+| [#23](https://github.com/thehickeyclan/levelup/pull/23) | Choose a public question or private listing DM before typing. One buyer, one seller, one listing. Report or block in context. | Merged at a3f0ccf0. Database policies verified. Native distribution separate. |
+| [#24](https://github.com/thehickeyclan/levelup/pull/24) | Scanner connects to Find, Wanted, Private Vault and Sell or Trade. Saved includes private records, matches and favorites. Share Wanted artwork and pin storefront pairs. | Separate collector release from #24. See Releases for current verification. |
 | #24 transaction changes | Three photos for new deals, two shipment records, two confirmations, dispute pause and conditional manual payout recording | Hold for the shipping and payout decisions in [Decisions](DECISIONS.md). |
 
 ## Design commitments

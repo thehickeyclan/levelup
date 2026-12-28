@@ -1,4 +1,4 @@
-import { isListingDM } from '@/lib/market/listing-dm';
+import { isListingDM, validListingDMIdentity } from '@/lib/market/listing-dm';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -71,7 +71,7 @@ export async function GET(req: Request) {
   const inbox = admin
     .from('guild_threads')
     .select(`
-      id, thread_type, is_public, listing_id, offer_id, trade_id, order_id, session_id,
+      id, tenant_slug, thread_type, is_public, listing_id, offer_id, trade_id, order_id, session_id,
       participant_ids, inquiry_parent_id, inquiry_coach_id, created_at,
       market_listings(brand, model, title, size, colorway, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
       market_offers(id),
@@ -125,6 +125,8 @@ export async function GET(req: Request) {
   const rows = await Promise.all(
     (visibleThreads).map(async (t) => {
       const listing = t.market_listings as InboxListing | null;
+      if (t.thread_type === 'listing_dm' &&
+          !(await validListingDMIdentity(t, listing?.seller_id))) return null;
       let listingId = t.listing_id as string | null;
       let details = listing;
       let listingTitle =
@@ -278,7 +280,7 @@ export async function GET(req: Request) {
       let href = `${MESSAGES_HOME_PATH}?thread=${t.id}`;
       if (t.thread_type === 'trade') href = `/market/trade/${t.trade_id}`;
       else if (t.thread_type === 'order') href = `/market/orders/${t.order_id}`;
-      else if (!dm && t.thread_type === 'offer') href = `/market/offers`;
+      else if (t.thread_type === 'offer') href = `/market/offers`;
       else if (t.thread_type === 'listing_qa' && t.listing_id) {
         href = `/market/listing/${t.listing_id}`;
       } else if (t.thread_type === 'session' && t.session_id) {
@@ -287,7 +289,7 @@ export async function GET(req: Request) {
 
       return {
         id: t.id as string,
-        thread_type: dm ? 'listing_dm' : t.thread_type as string,
+        thread_type: t.thread_type as string,
         title:
           t.thread_type === 'order' && order?.order_ref
             ? listingTitle

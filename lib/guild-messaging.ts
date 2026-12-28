@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isListingDM, verifyListingDM } from '@/lib/market/listing-dm';
+import { verifyListingDM } from '@/lib/market/listing-dm';
 import { createNotification } from '@/lib/notifications';
 import { formatSellerDisplayName } from '@/lib/market/seller';
 import { normalizePhone, sendSms } from '@/lib/twilio';
@@ -9,6 +9,7 @@ import { parseNotificationPreferences } from '@/lib/notification-preferences';
 export type GuildMessageDeliveryChannel = 'in_app' | 'sms';
 
 export type GuildThreadType =
+  | 'listing_dm'
   | 'listing_qa'
   | 'offer'
   | 'trade'
@@ -38,6 +39,7 @@ export const COACHING_THREAD_TYPES = new Set<GuildThreadType>([
 ]);
 
 export const MARKET_THREAD_TYPES = new Set<GuildThreadType>([
+  'listing_dm',
   'listing_qa',
   'offer',
   'trade',
@@ -108,7 +110,7 @@ async function resolveSenderProfiles(
 }
 
 type FindOrCreateParams = {
-  threadType: GuildThreadType;
+  threadType: Exclude<GuildThreadType, 'listing_dm'>;
   tenantSlug: string;
   participantIds: string[];
   isPublic?: boolean;
@@ -407,7 +409,7 @@ export async function sendGuildMessage(
     throw new Error('Forbidden');
   }
 
-  const dm = isListingDM(thread);
+  const dm = thread.thread_type === 'listing_dm';
   if (dm) {
     if (thread.tenant_slug !== opts.tenantSlug || opts.deliveryChannel === 'sms' || opts.link) throw new Error('Forbidden');
     await verifyListingDM(admin, thread, opts.senderId);
@@ -421,7 +423,9 @@ export async function sendGuildMessage(
     }
   }
 
-  const { data: inserted, error } = await supabase
+  // Direct client inserts into listing DMs are denied by RLS. Only the
+  // authenticated participant checked against the listing and blocks above can send.
+  const { data: inserted, error } = await (dm ? admin : supabase)
     .from('guild_messages')
     .insert({
       thread_id: opts.threadId,

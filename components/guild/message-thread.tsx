@@ -143,10 +143,12 @@ function ThreadBody({
   const reportMessage = async (messageId: string) => {
     const details = window.prompt('Briefly describe the concern. This is sent privately to Guild staff.');
     if (details === null) return;
-    const res = await fetch('/api/guild/messages/reports', {
+    const res = await fetch(privateListing ? '/api/mobile/report' : '/api/guild/messages/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body: JSON.stringify(privateListing ? {
+        listingDM: true, targetType: 'message', targetId: messageId, reason: details,
+      } : {
         threadId,
         messageId,
         reason: 'other',
@@ -273,7 +275,7 @@ function ThreadBody({
       {!readOnly ? (
         <div className="border-t border-border p-2 bg-background space-y-2">
           <p className="text-[11px] text-muted-foreground">
-            {isPublic ? 'Public on this listing. Leave out contact and payment details.' : privateListing ? 'Private DM. This stays off the listing.' : 'Sent in The Guild.'}
+            {isPublic ? 'Public on this listing. Leave out contact and payment details.' : privateListing ? 'Private DM. Guild staff can review reports.' : 'Sent in The Guild.'}
           </p>
           <div className="flex gap-2 items-end">
             <Textarea

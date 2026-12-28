@@ -8,8 +8,7 @@ import { createNotification } from '@/lib/notifications';
 const TARGET_TYPES = new Set(['listing', 'thread', 'message', 'user', 'activity']);
 
 /**
- * UGC report intake (App Store 1.2). Every report alerts all admins so
- * objectionable content is reviewed within 24 hours.
+ * Private chat reports go directly to the staff queue, without an alert containing user details.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -24,6 +23,7 @@ export async function POST(req: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = (await req.json().catch(() => ({}))) as {
+      listingDM?: boolean;
       targetType?: string;
       targetId?: string;
       reason?: string;
@@ -36,6 +36,41 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = createAdminClient(tenant.slug);
+    if (targetType === 'thread' || targetType === 'message') {
+      // Older iOS clients have no listingDM flag. Classify by the actual target.
+      let threadId = targetId;
+      if (targetType === 'message') {
+        const { data: message } = await supabase.from('guild_messages').select('thread_id')
+          .eq('id', targetId).maybeSingle();
+        if (!message) return NextResponse.json({ error: 'Message unavailable' }, { status: 404 });
+        threadId = message.thread_id;
+      }
+      const { data: thread } = await supabase.from('guild_threads')
+        .select('id,thread_type,is_public,participant_ids')
+        .eq('tenant_slug', tenant.slug).eq('id', threadId).maybeSingle();
+      if (!thread) return NextResponse.json({ error: 'Thread unavailable' }, { status: 404 });
+      if (thread.thread_type === 'listing_dm') {
+        const members = thread.participant_ids as string[];
+        const other = members?.find(id => id && id !== user.id);
+        if (thread.is_public || !other || members.length !== 2 || !members.includes(user.id)) {
+          return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+        }
+        const block = reason === 'Blocked by user';
+        if (block) {
+          const { error } = await supabase.from('guild_message_blocks').upsert(
+            { blocker_id: user.id, blocked_id: other }, { ignoreDuplicates: true }
+          );
+          if (error) return NextResponse.json({ error: 'Could not block' }, { status: 500 });
+        }
+        const { error } = await admin.from('content_reports').insert({
+          tenant_slug: tenant.slug, target_type: targetType, target_id: targetId,
+          reason: reason || 'Market DM reported', is_block: block, reported_by: user.id, reporter_email: '',
+        });
+        if (error) return NextResponse.json({ error: 'Could not submit report' }, { status: 500 });
+        return NextResponse.json({ ok: true });
+      }
+    }
+    if (body.listingDM) return NextResponse.json({ error: 'Invalid chat' }, { status: 400 });
     const { data: admins } = await admin.from('users').select('id').eq('role', 'admin');
     const reporter = user.email ?? user.id;
     // A block is a preference, not an incident: keep admin visibility but skip

@@ -123,6 +123,25 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
     }
   }, [firstUnreadId, id, markRead, user?.id]);
 
+  const otherSender = messages.find(m => m.sender_id && m.sender_id !== user?.id)?.sender_id;
+  async function moderateDM(block: boolean) {
+    if (!otherSender || !user?.id) return;
+    try {
+      if (block) {
+        await apiFetch('/api/guild/messages/blocks', {
+          method: 'POST', body: JSON.stringify({ threadId: id, blockedUserId: otherSender }),
+        });
+        Alert.alert('Blocked', 'Direct messages between you have stopped. You can still report this chat.');
+      } else {
+        await apiFetch('/api/mobile/report', {
+          method: 'POST', body: JSON.stringify({ listingDM: true, targetType: 'thread', targetId: id }),
+        });
+        Alert.alert('Report sent to Guild staff');
+      }
+    } catch {
+      Alert.alert(block ? 'Could not block' : 'Could not send report', 'Please try again.');
+    }
+  }
   async function openDM(questionId?: string) {
     if (!listing) return;
     try {
@@ -226,7 +245,18 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
           <Text style={styles.listingChevron}>›</Text>
         </Pressable>
       ) : null}
-      {messages.length > 0 ? (
+      {kind === 'listing_dm' ? (otherSender && user?.id ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24 }}>
+          <Pressable style={{ minHeight: 44, justifyContent: 'center' }} onPress={() =>
+            Alert.alert('Report this chat to Guild staff?', undefined, [
+              { text: 'Cancel', style: 'cancel' }, { text: 'Report', onPress: () => void moderateDM(false) },
+            ])}><Text style={moderationStyles.reportText}>Report chat</Text></Pressable>
+          <Pressable style={{ minHeight: 44, justifyContent: 'center' }} onPress={() =>
+            Alert.alert('Stop direct messages with this person?', undefined, [
+              { text: 'Cancel', style: 'cancel' }, { text: 'Block', onPress: () => void moderateDM(true) },
+            ])}><Text style={moderationStyles.reportText}>Block</Text></Pressable>
+        </View>
+      ) : null) : messages.length > 0 ? (
         // No report link on an empty thread — there is nothing to report yet,
         // and the bare link at the top invited accidental taps (a real Sep 11
         // "report" turned out to be a zero-message thread).
@@ -340,7 +370,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
           </Pressable>
         )}
         <Text style={styles.channelHint}>
-          {isPublic ? 'Public on this listing. Leave out contact and payment details.' : kind === 'listing_dm' ? 'Private DM. This stays off the listing.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
+          {isPublic ? 'Public on this listing. Leave out contact and payment details.' : kind === 'listing_dm' ? 'Private DM. Guild staff can review reports.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
         </Text>
         <View style={styles.inputRow}>
           <TextInput

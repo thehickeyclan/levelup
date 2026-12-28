@@ -63,25 +63,15 @@ export async function POST(req: NextRequest) {
 
     // Upload photo (reuse athlete photo storage, but with youth wrestler ID)
     const fileExt = file.name.split('.').pop();
-    const fileName = `${Date.now()}.${fileExt}`;
+    const fileName = `${crypto.randomUUID()}.${fileExt}`;
     const filePath = `youth-wrestlers/${youthWrestlerId}/${fileName}`;
 
-    // Delete old photo if exists
+    // Keep the previous image in place until the new URL is saved.
     const { data: oldData } = await db
       .from('youth_wrestlers')
       .select('photo_url')
       .eq('id', youthWrestlerId)
       .single();
-
-    if (oldData?.photo_url) {
-      const oldUrl = oldData.photo_url;
-      const oldPathMatch = oldUrl.match(/\/storage\/v1\/object\/public\/athlete-photos\/(.+)/);
-      if (oldPathMatch) {
-        await db.storage
-          .from('athlete-photos')
-          .remove([oldPathMatch[1]]);
-      }
-    }
 
     const { data, error: uploadError } = await db.storage
       .from('athlete-photos')
@@ -104,14 +94,20 @@ export async function POST(req: NextRequest) {
       .getPublicUrl(data.path);
 
     // Persist to DB immediately so the photo shows even if form save fails or is skipped
-    const { error: updateError } = await db
+    const { data: saved, error: updateError } = await db
       .from('youth_wrestlers')
       .update({ photo_url: urlData.publicUrl })
-      .eq('id', youthWrestlerId);
+      .eq('id', youthWrestlerId)
+      .select('id')
+      .maybeSingle();
 
-    if (updateError) {
-      console.error('Failed to save photo_url to youth_wrestlers:', updateError);
-      // Still return the URL so the client can retry update with it
+    if (updateError || !saved) {
+      await db.storage.from('athlete-photos').remove([data.path]);
+      return NextResponse.json({ error: 'Could not save athlete photo' }, { status: 500 });
+    }
+    const oldPath = oldData?.photo_url?.split('/storage/v1/object/public/athlete-photos/')[1];
+    if (oldPath?.startsWith(`youth-wrestlers/${youthWrestlerId}/`) && /^[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+$/.test(oldPath.split('/').slice(2).join('/'))) {
+      await db.storage.from('athlete-photos').remove([oldPath]);
     }
 
     return NextResponse.json({ photoUrl: urlData.publicUrl });

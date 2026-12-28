@@ -37,4 +37,11 @@ The CPO owns priorities, customer outcomes and product decisions. Engineering ow
 
 ### December 28 · Guest navigation
 
-Market leads the homepage and stays open to browse. Training shows three active coaches, a live directory count and open sessions. Full directory discovery starts with free signup. This is a browsing preview, not an access-policy change. Public profile links remain available. Coaches opens the business page. General registration starts with an explicit choice of wrestler, parent or guardian, or coach. Keep the shopping or training destination through family registration and login. Existing parent invitation links remain specific to the invite.
+Market leads the homepage and stays open to browse. Training shows three active coaches, a live directory count and open sessions. Full directory discovery starts with free signup. This is a browsing preview, not an access-policy change. Public profile links remain available. Coaches opens the business page. The intermediate preview starts with a role picker. Matt rejected that as the final signup experience. Keep the shopping or training destination through family registration and login. Existing parent invitation links remain specific to the invite.
+
+### Release hold · Market-first accounts
+
+- Start with first name, last name, email and cell, plus secure authentication. No training role or athlete setup during Market signup. Support browsing, listing and permitted transactions, with youth safeguards intact. Do not default to a parent or give an unclassified seller adult payout privileges.
+- On a first booking, ask who is training. A parent or guardian selects an existing linked athlete or supplies the athlete’s details. The parent’s account contact is separate. A wrestler supplies personal training details. Reuse known data and request only missing fields, including age, weight, experience, graduation year, athlete cell and club when applicable.
+- A photo is optional during training setup. Keep the athlete image out of Market. Existing uploads use a public URL. Resolve photo visibility before describing it as private.
+- Preserve the intended coach, session, athletes and cart across setup. Collect the applicable waiver from the correct signer before a booking or payment. A youth account cannot attest to being its own legal guardian. Keep Market signup independent of participation waivers.

@@ -60,3 +60,9 @@ On release failure preserve reservations and receipts, stop the affected rollout
 ## Search recovery in the #24 follow-up
 
 The shared parser gives an explicit size marker priority over model numbers. “Combat Speed 4 size 11” searches the model including 4 and requires size 11. Failed stock or listing reads yield a non-cacheable 503 with a one-second retry hint and stage-only warning. Web and iPhone retry a transient read once and discard stale responses after a filter change. The fallback only has previously loaded inventory. It must not claim a definitive empty result. Failed optional miss counting does not invalidate an empty search.
+
+### Account and waiver dependencies · December 28
+
+The checked-in users role constraint has no neutral Market member. The short signup posts parent with marketOnly, which skips phone and ZIP. Both clients currently authenticate with email and password. Market authorization, listing DMs and payout recipient routing use role. A new membership model requires scoped access review, data compatibility checks, a migration plan and a way to authenticate with the proposed fields. Never convert every shopper to a parent. No production SQL was executed.
+
+The waiver is marked draft. Booking and registration check acceptance in some paths. Cart accepts missing consent, and the writer logs failures without stopping checkout. The current iPhone cart lacks the web checkbox. Require a verifiable signer and persist the approved version, athlete, session and timestamp before confirming. Reconcile older app clients before enforcing. Keep the separate guest roster access issue open.

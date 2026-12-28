@@ -17,7 +17,13 @@ import { colors, typography } from '@/lib/theme';
 import { useAuth } from '@/lib/auth';
 import { MIN_TOUCH_TARGET } from '@/lib/accessibility';
 
+import { inboxSections, shoeDetails, threadKind } from '@/lib/inbox-display';
+
 type Thread = {
+  has_messages?: boolean;
+  listing_size?: number | null;
+  listing_color?: string | null;
+  is_group?: boolean;
   id: string;
   label?: string;
   title?: string | null;
@@ -32,10 +38,6 @@ type Thread = {
   market_role?: 'buying' | 'selling' | null;
 };
 
-type InboxSection = {
-  title: string;
-  data: Thread[];
-};
 type InboxFilter = 'all' | 'unread' | 'training' | 'marketplace';
 
 const MARKET_TYPES = new Set(['trade', 'order', 'dispute', 'offer', 'listing_qa']);
@@ -45,18 +47,6 @@ function getCategory(thread: Thread): NonNullable<Thread['category']> {
   if (MARKET_TYPES.has(thread.thread_type ?? '')) return 'marketplace';
   if (thread.thread_type === 'coach_inquiry') return 'direct';
   return 'training';
-}
-
-function categoryLabel(thread: Thread) {
-  const category = getCategory(thread);
-  if (category === 'marketplace') {
-    // Say which side of the deal this thread is, not just "marketplace".
-    if (thread.market_role === 'selling') return 'SELLING';
-    if (thread.market_role === 'buying') return 'BUYING';
-    return 'MARKETPLACE';
-  }
-  if (category === 'direct') return 'DIRECT MESSAGE';
-  return 'TRAINING';
 }
 
 function cleanTitle(thread: Thread) {
@@ -82,21 +72,25 @@ export default function InboxScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const request = useRef(0);
   const queryRef = useRef('');
   const [filter, setFilter] = useState<InboxFilter>('all');
 
   const load = useCallback(async (search = '') => {
+    const current = ++request.current;
     setError(null);
     try {
       const res = await apiFetch<{ threads?: Thread[]; inbox?: Thread[] }>(
         `/api/guild/messages/inbox${search.trim() ? `?q=${encodeURIComponent(search.trim())}` : ''}`
       );
       const hidden = await getHiddenThreadIds();
+      if (current !== request.current) return;
       setThreads((res.threads ?? res.inbox ?? []).filter((thread) => !hidden.has(thread.id)));
     } catch (e) {
+      if (current !== request.current) return;
       setError(e instanceof Error ? e.message : 'Could not load inbox');
     } finally {
-      setLoading(false);
+      if (current === request.current) setLoading(false);
     }
   }, []);
 
@@ -132,16 +126,7 @@ export default function InboxScreen() {
     );
   }
 
-  const sections: InboxSection[] = [
-    {
-      title: 'Training & coaches',
-      data: visibleThreads.filter((thread) => getCategory(thread) !== 'marketplace'),
-    },
-    {
-      title: 'Marketplace',
-      data: visibleThreads.filter((thread) => getCategory(thread) === 'marketplace'),
-    },
-  ].filter((section) => section.data.length > 0);
+  const sections = inboxSections(visibleThreads);
 
   return (
     <SectionList
@@ -152,7 +137,7 @@ export default function InboxScreen() {
       refreshControl={
         <RefreshControl
           refreshing={loading}
-          onRefresh={() => void load()}
+          onRefresh={() => void load(queryRef.current)}
           tintColor={colors.accent}
         />
       }
@@ -171,16 +156,13 @@ export default function InboxScreen() {
               </Pressable>
             ) : null}
           </View>
-          <Text style={styles.sub}>
-            Talk with coaches and families, coordinate training, and manage marketplace questions.
-          </Text>
           <TextInput
             value={query}
             onChangeText={(value) => {
               queryRef.current = value;
               setQuery(value);
             }}
-            placeholder="Search people, sessions, listings, messages"
+            placeholder="Search messages"
             placeholderTextColor={colors.textSecondary}
             style={styles.search}
             returnKeyType="search"
@@ -219,6 +201,7 @@ export default function InboxScreen() {
       renderItem={({ item }) => (
         <Pressable
           style={[styles.row, (item.unread ?? item.unread_count ?? 0) > 0 && styles.rowUnread]}
+          accessibilityRole="button"
           onPress={() => router.push(`/thread/${item.id}`)}
         >
           {item.listing_image_url ? (
@@ -238,8 +221,8 @@ export default function InboxScreen() {
               </Text>
               <Text style={styles.time}>{formatLastAt(item.last_at)}</Text>
             </View>
-            <Text style={styles.kind}>{categoryLabel(item)}</Text>
-            {(item.preview ?? item.last_message_preview) ? (
+            <Text style={styles.kind}>{[shoeDetails(item.listing_size, item.listing_color), threadKind(item)].filter(Boolean).join(' · ')}</Text>
+            {item.has_messages !== false && (item.preview ?? item.last_message_preview) ? (
               <Text
                 style={[styles.meta, (item.unread ?? item.unread_count ?? 0) > 0 && styles.metaUnread]}
                 numberOfLines={2}

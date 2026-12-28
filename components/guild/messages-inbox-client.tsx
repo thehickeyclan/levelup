@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Search } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { ArrowLeft, ChevronRight, MessageCircle, Plus, Search, ShoppingBag } from 'lucide-react';
 import { BackLink } from '@/components/back-link';
 import { MessageThread } from '@/components/guild/message-thread';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { COACHING_THREAD_TYPES, MARKET_THREAD_TYPES } from '@/lib/guild-messaging';
+import { inboxSections, shoeDetails, threadKind } from '@/apps/mobile/lib/inbox-display';
 import { CoachSessionMessagePanel } from '@/components/guild/coach-session-message-panel';
 
 type InboxRow = {
@@ -21,6 +22,14 @@ type InboxRow = {
   href: string;
   category?: 'marketplace' | 'direct' | 'training';
   title?: string;
+  listing_id?: string | null;
+  listing_image_url?: string | null;
+  listing_size?: number | null;
+  listing_color?: string | null;
+  market_role?: 'buying' | 'selling' | null;
+  has_messages?: boolean;
+  is_group?: boolean;
+  is_public?: boolean;
 };
 
 type FilterTab = 'all' | 'unread' | 'coaching' | 'market';
@@ -37,212 +46,199 @@ function formatInboxTime(value: string) {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+function Preview({ row }: { row: InboxRow }) {
+  const market = row.category === 'marketplace';
+  const Icon = market ? ShoppingBag : MessageCircle;
+  return row.listing_image_url ? (
+    <img src={row.listing_image_url} alt="" className="h-14 w-14 shrink-0 rounded-lg bg-white object-contain" />
+  ) : (
+    <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent/10 text-accent">
+      <Icon aria-hidden className="h-5 w-5" />
+    </span>
+  );
+}
+
+function openThread(id: string) {
+  window.history.pushState({ fromInbox: true }, '', '/messages?thread=' + encodeURIComponent(id));
+}
+
+function closeThread() {
+  if (window.history.state?.fromInbox) window.history.back();
+  else window.history.replaceState(null, '', '/messages');
+}
+
+export function InboxConversation({ row, currentUserId }: { row: InboxRow; currentUserId: string }) {
+  const details = shoeDetails(row.listing_size, row.listing_color);
+  const listing = row.listing_id ? '/market/listing/' + row.listing_id : null;
+  const context = !row.href.startsWith('/messages?') && row.href !== listing ? row.href : null;
+  const title = (
+    <>
+      <Preview row={row} />
+      <div className="min-w-0 flex-1">
+        <h1 className="text-lg font-semibold leading-tight break-words">{row.title || row.label}</h1>
+        {details && <p className="text-sm text-muted-foreground">{details}</p>}
+        <p className="text-xs font-semibold text-accent">{threadKind(row)}</p>
+      </div>
+    </>
+  );
+  return (
+    <>
+      {listing ? (
+        <Link href={listing} className="flex items-center gap-3 py-2">
+          {title}
+          <span className="text-xs text-accent">View listing</span>
+        </Link>
+      ) : <div className="flex items-center gap-3 py-2">{title}</div>}
+      {context && <Link href={context} className="inline-flex min-h-11 items-center text-sm text-accent">
+        {row.thread_type === 'offer' ? 'View offers' : row.thread_type === 'order' ? 'View order' :
+          row.thread_type === 'trade' ? 'View trade' : 'View session'}
+      </Link>}
+      <MessageThread
+        threadId={row.id}
+        currentUserId={currentUserId}
+        isPublic={row.is_public || row.thread_type === 'listing_qa'}
+        showSenderName
+        maxHeight="clamp(120px, 100dvh - 400px, 620px)"
+      />
+    </>
+  );
+}
+
 export function MessagesInboxClient({
-  currentUserId,
-  initialThreadId,
-  showNewMessage,
-  userRole = 'parent',
-  showCoachSessionHub = false,
+  currentUserId, showNewMessage, userRole = 'parent', showCoachSessionHub = false,
 }: {
   currentUserId: string;
-  initialThreadId: string | null;
   showNewMessage?: boolean;
   userRole?: string;
   showCoachSessionHub?: boolean;
 }) {
   const isCoach = userRole === 'coach' || showCoachSessionHub;
+  const threadId = useSearchParams().get('thread')?.trim() || null;
   const [threads, setThreads] = useState<InboxRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeThreadId, setActiveThreadId] = useState<string | null>(initialThreadId);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [filter, setFilter] = useState<FilterTab>(isCoach ? 'coaching' : 'all');
   const [query, setQuery] = useState('');
-
-  const loadInbox = (search = query) => {
-    const params = search.trim() ? `?q=${encodeURIComponent(search.trim())}` : '';
-    return fetch(`/api/guild/messages/inbox${params}`)
-      .then((r) => r.json())
-      .then((d) => setThreads(d.threads ?? []));
-  };
+  const active = threads.find((row) => row.id === threadId);
+  const search = query.trim();
 
   useEffect(() => {
-    loadInbox().finally(() => setLoading(false));
-  }, []);
+    if (threadId) window.scrollTo(0, 0);
+  }, [threadId]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadInbox(query);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [query]);
+    // A tap can open a known row immediately. Cold links use the same scoped
+    // inbox lookup. Refresh after returning, including under the Unread filter.
+    if (threadId && active) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setFailed(false);
+    setLoading(true);
+    const timer = window.setTimeout(async () => {
+      const params = threadId ? '?thread=' + encodeURIComponent(threadId)
+        : search ? '?q=' + encodeURIComponent(search) : '';
+      try {
+        const res = await fetch('/api/guild/messages/inbox' + params, { signal });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (!Array.isArray(data.threads)) throw new Error();
+        if (!signal.aborted) setThreads(data.threads);
+      } catch {
+        if (!signal.aborted) setFailed(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    }, search && !threadId ? 250 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [search, threadId, active, retry]);
 
-  const filtered = useMemo(() => {
-    if (filter === 'all') return threads;
-    if (filter === 'unread') return threads.filter((t) => t.unread > 0);
-    if (filter === 'coaching') {
-      return threads.filter((t) => COACHING_THREAD_TYPES.has(t.thread_type as never));
-    }
-    return threads.filter((t) => MARKET_THREAD_TYPES.has(t.thread_type as never));
-  }, [filter, threads]);
+  const error = <div role="alert" className="py-8 text-center">
+    <p>Couldn’t load messages.</p>
+    <Button variant="link" onClick={() => setRetry(n => n + 1)}>Try again</Button>
+  </div>;
+  const pending = <p role="status" className="py-8 text-sm text-muted-foreground">Loading messages…</p>;
+  if (threadId) {
+    return (
+      <div className="mx-auto max-w-xl px-4 pt-1 pb-24">
+        <button type="button" onClick={closeThread} className="inline-flex min-h-11 items-center gap-2 text-sm text-accent">
+          <ArrowLeft className="h-4 w-4" /> Inbox
+        </button>
+        {active && (!isCoach || active.category === 'training' || active.category === 'direct') ?
+          <InboxConversation row={active} currentUserId={currentUserId} /> :
+          failed ? error : loading ? pending : <p role="alert">This conversation is unavailable.</p>}
+      </div>
+    );
+  }
 
-  const activeInFilter = filtered.some((t) => t.id === activeThreadId);
-  const active = filtered.find((t) => t.id === activeThreadId) ?? null;
-
-  const setFilterTab = (tab: FilterTab) => {
-    setFilter(tab);
-    setActiveThreadId((current) => {
-      if (!current) return null;
-      const list =
-        tab === 'all'
-          ? threads
-          : tab === 'unread'
-            ? threads.filter((t) => t.unread > 0)
-            : tab === 'coaching'
-            ? threads.filter((t) => COACHING_THREAD_TYPES.has(t.thread_type as never))
-            : threads.filter((t) => MARKET_THREAD_TYPES.has(t.thread_type as never));
-      return list.some((t) => t.id === current) ? current : null;
-    });
-  };
-
-  const tabs: { id: FilterTab; label: string }[] = isCoach
-    ? [{ id: 'coaching', label: 'Coaching' }]
-    : [
-        { id: 'all', label: 'All' },
-        { id: 'unread', label: 'Unread' },
-        { id: 'coaching', label: 'Coaching' },
-        { id: 'market', label: 'Market' },
-      ];
+  const tabs: { id: FilterTab; label: string }[] = [
+    { id: 'all', label: 'All' }, { id: 'unread', label: 'Unread' },
+    { id: 'market', label: 'Market' }, { id: 'coaching', label: 'Training' },
+  ];
+  const sections = inboxSections(threads.filter((row) => {
+    if (filter === 'unread') return row.unread > 0;
+    if (filter === 'market') return row.category === 'marketplace';
+    if (filter === 'coaching') return row.category === 'training' || row.category === 'direct';
+    return true;
+  }));
 
   return (
-    <div className="min-h-screen pb-24 bg-background">
-      <div className="max-w-lg mx-auto px-4 pt-6 space-y-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <BackLink fallbackHref={isCoach ? '/athlete-dashboard' : '/dashboard'} label="Back" />
-            <h1 className="text-2xl font-bold text-foreground mt-2">Messages</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              {isCoach
-                ? 'Parents, sessions, and small groups — coaching messages only.'
-                : 'Coaches, sessions, small groups, and Guild Market — one inbox.'}
-            </p>
-          </div>
-          {showNewMessage ? (
-            <Button variant="outline" size="icon" className="shrink-0 mt-8" asChild>
-              <Link href="/inbox/new" aria-label="New message">
-                <Plus className="h-4 w-4" />
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-
-        {showCoachSessionHub ? <CoachSessionMessagePanel /> : null}
-
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search people, sessions, listings, and messages"
-            className="pl-9"
-            aria-label="Search messages"
-          />
-        </div>
-
-        <div className={cn('flex gap-2', tabs.length > 1 ? '' : 'hidden')}>
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setFilterTab(tab.id)}
-              className={cn(
-                'rounded-full px-3 py-1.5 text-xs font-medium border transition-colors',
-                filter === tab.id
-                  ? 'border-accent bg-accent/10 text-accent'
-                  : 'border-border text-muted-foreground hover:border-accent/40'
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {loading ? (
-          <p className="text-sm text-muted-foreground py-8">Loading…</p>
-        ) : filtered.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-border p-8 text-center space-y-3">
-            <p className="text-sm text-muted-foreground">
-              {query ? 'No conversations match your search.' : filter === 'unread' ? 'No unread conversations.' : 'No conversations yet.'}
-            </p>
-            {showNewMessage ? (
-              <Button asChild size="sm" className="bg-accent text-accent-foreground">
-                <Link href="/inbox/new">{isCoach ? 'Message a parent' : 'Message a coach'}</Link>
-              </Button>
-            ) : null}
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="space-y-2">
-              {filtered.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveThreadId(t.id)}
-                  className={cn(
-                    'w-full text-left rounded-xl border p-3 transition-colors',
-                    activeThreadId === t.id
-                      ? 'border-accent bg-accent/5'
-                      : 'border-border bg-card hover:border-accent/40'
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className={cn('text-sm font-medium', t.unread > 0 && 'text-foreground font-semibold')}>
-                      {t.label}
-                    </p>
-                    <span className="text-[10px] text-muted-foreground shrink-0">
-                      {formatInboxTime(t.last_at)}
-                    </span>
-                  </div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-accent mt-1">
-                    {t.category === 'marketplace' ? 'Marketplace' : t.category === 'direct' ? 'Direct message' : 'Training'}
-                  </p>
-                  <p className={cn('text-xs mt-1 line-clamp-2', t.unread > 0 ? 'text-foreground' : 'text-muted-foreground')}>
-                    {t.preview}
-                  </p>
-                  {t.unread > 0 ? (
-                    <span className="inline-block mt-2 text-[10px] font-semibold text-accent">
-                      {t.unread} unread
-                    </span>
-                  ) : null}
-                </button>
-              ))}
-            </div>
-
-            {activeThreadId && activeInFilter ? (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-medium text-foreground">
-                    {active?.label ?? 'Conversation'}
-                  </p>
-                  {active?.href && !active.href.startsWith('/messages?') ? (
-                    <Link href={active.href} className="text-xs text-accent hover:underline">
-                      Open context
-                    </Link>
-                  ) : null}
-                </div>
-                <MessageThread
-                  threadId={activeThreadId}
-                  currentUserId={currentUserId}
-                  showSenderName
-                  placeholder="Write a message…"
-                  maxHeight="420px"
-                  onMessageSent={() => {
-                    void loadInbox();
-                  }}
-                />
-              </div>
-            ) : null}
-          </div>
-        )}
+    <div className="mx-auto max-w-xl px-4 pt-3 pb-24 space-y-3">
+      <div className="flex items-center gap-3">
+        <BackLink fallbackHref={isCoach ? '/athlete-dashboard' : '/dashboard'} label="Back" className="min-h-11" />
+        <h1 className="flex-1 text-xl font-bold">Messages</h1>
+        {showNewMessage && <Link href="/inbox/new" aria-label="New message" className="grid h-11 w-11 place-items-center rounded-full bg-accent text-black">
+          <Plus className="h-5 w-5" />
+        </Link>}
       </div>
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input type="search" value={query} onChange={e => setQuery(e.target.value)}
+          placeholder="Search messages" className="pl-9" aria-label="Search messages" />
+      </div>
+      {!isCoach && <div className="flex border-b border-border">
+        {tabs.map(({ id, label }) => (
+          <button type="button" key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}
+            className={cn('min-h-11 flex-1 text-sm font-medium border-b-2',
+              filter === id ? 'border-accent text-accent' : 'border-transparent text-muted-foreground')}>
+            {label}
+          </button>
+        ))}
+      </div>}
+      {failed ? error : loading ? pending : !sections.length ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          {search ? 'No matching conversations.' : filter === 'unread' ? 'No unread messages.' : 'No conversations yet.'}
+        </p>
+      ) : sections.map(({ title, data }) => (
+        <section key={title}>
+          <h2 className="pt-2 pb-1 text-xs font-semibold text-accent">{title}</h2>
+          <div className="divide-y divide-border">
+            {data.map(row => (
+              <button key={row.id} type="button" onClick={() => openThread(row.id)}
+                className="flex w-full items-center gap-3 py-3 text-left hover:bg-accent/5">
+                <Preview row={row} />
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="flex items-center gap-2">
+                    <span className="flex-1 truncate text-sm font-semibold">{row.title || row.label}</span>
+                    <span className="text-xs text-muted-foreground">{formatInboxTime(row.last_at)}</span>
+                  </span>
+                  <span className="block text-xs text-muted-foreground">
+                    {[shoeDetails(row.listing_size, row.listing_color), threadKind(row)].filter(Boolean).join(' · ')}
+                  </span>
+                  {row.has_messages !== false && <span className={cn('block truncate text-sm', row.unread ? 'text-foreground' : 'text-muted-foreground')}>{row.preview}</span>}
+                </span>
+                {row.unread > 0 ?
+                  <span className="rounded-full bg-accent px-1.5 text-xs font-bold leading-5 text-black">{row.unread}<span className="sr-only"> unread</span></span> :
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />}
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+      {showCoachSessionHub && <CoachSessionMessagePanel />}
     </div>
   );
 }

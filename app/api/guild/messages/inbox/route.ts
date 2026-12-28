@@ -63,19 +63,25 @@ export async function GET(req: Request) {
   const admin = createAdminClient(tenant.slug);
   await migrateLegacyCoachInquiriesForUser(admin, tenant.slug, user.id);
 
-  const { data: threads, error: threadsError } = await admin
+  const requested = new URL(req.url).searchParams.get('thread');
+  if (requested && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requested)) {
+    return NextResponse.json({ threads: [], userRole });
+  }
+  const inbox = admin
     .from('guild_threads')
     .select(`
-      id, thread_type, listing_id, offer_id, trade_id, order_id, session_id,
+      id, thread_type, is_public, listing_id, offer_id, trade_id, order_id, session_id,
       participant_ids, inquiry_parent_id, inquiry_coach_id, created_at,
-      market_listings(brand, model, title, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
+      market_listings(brand, model, title, size, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
       market_offers(id),
       market_trades(id),
       market_orders(order_ref)
     `)
+    .eq('tenant_slug', tenant.slug)
     .contains('participant_ids', [user.id])
     .order('created_at', { ascending: false })
     .limit(80);
+  const { data: threads, error: threadsError } = await (requested ? inbox.eq('id', requested) : inbox);
 
   if (threadsError) {
     console.error('guild inbox threads error:', threadsError);
@@ -98,6 +104,8 @@ export async function GET(req: Request) {
     brand?: string | null;
     model?: string | null;
     title?: string | null;
+    size?: number | null;
+    color_family?: string | null;
     seller_id?: string | null;
     market_listing_images?: ListingImageRow[] | null;
   };
@@ -115,6 +123,8 @@ export async function GET(req: Request) {
   const rows = await Promise.all(
     (visibleThreads).map(async (t) => {
       const listing = t.market_listings as InboxListing | null;
+      let listingId = t.listing_id as string | null;
+      let details = listing;
       let listingTitle =
         [listing?.brand, listing?.model].filter(Boolean).join(' ') || listing?.title || null;
       // The shoe photo and buyer/seller role make a marketplace row readable
@@ -129,7 +139,7 @@ export async function GET(req: Request) {
 
       // Offer/order threads often carry no direct listing_id — resolve the
       // shoe through the offer or order so the row still names the pair.
-      if (!listingTitle && (t.offer_id || t.order_id)) {
+      if (!listingId && (t.offer_id || t.order_id)) {
         try {
           let resolvedListingId: string | null = null;
           if (t.offer_id) {
@@ -151,10 +161,12 @@ export async function GET(req: Request) {
           if (resolvedListingId) {
             const { data: l } = await admin
               .from('market_listings')
-              .select('brand, model, title, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)')
+              .select('brand, model, title, size, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)')
               .eq('id', resolvedListingId)
               .maybeSingle();
             const resolved = (l as InboxListing | null) ?? null;
+            listingId = resolvedListingId;
+            details = resolved;
             listingTitle =
               [resolved?.brand, resolved?.model].filter(Boolean).join(' ') || resolved?.title || null;
             listingImage = listingImage ?? listingImageUrl(resolved);
@@ -187,7 +199,8 @@ export async function GET(req: Request) {
         const parentId = (t.inquiry_parent_id as string | null) ?? null;
         const coachId = (t.inquiry_coach_id as string | null) ?? null;
         const participantIds = ((t.participant_ids as string[]) ?? []).filter((id) => id !== user.id);
-        const otherId = participantIds[0] ?? (isCoach ? parentId : coachId);
+        const intended = user.id === coachId ? parentId : coachId;
+        const otherId = intended && participantIds.includes(intended) ? intended : participantIds[0];
 
         if (otherId) {
           if (isCoach) {
@@ -199,7 +212,7 @@ export async function GET(req: Request) {
                 .maybeSingle(),
               admin
                 .from('users')
-                .select('first_name, last_name, email')
+                .select('first_name, last_name')
                 .eq('id', otherId)
                 .maybeSingle(),
             ]);
@@ -208,7 +221,7 @@ export async function GET(req: Request) {
               : [otherUser?.first_name, otherUser?.last_name].filter(Boolean).join(' ').trim();
             contextTitle = otherCoach
               ? `Coach ${displayName || 'Guild coach'}`
-              : displayName || otherUser?.email || 'Parent';
+              : displayName || 'Parent';
           } else {
             const { data: coach } = await admin
               .from('athletes')
@@ -221,12 +234,11 @@ export async function GET(req: Request) {
             } else {
               const { data: parentUser } = await admin
                 .from('users')
-                .select('first_name, last_name, email')
+                .select('first_name, last_name')
                 .eq('id', otherId)
                 .maybeSingle();
               contextTitle =
                 [parentUser?.first_name, parentUser?.last_name].filter(Boolean).join(' ').trim() ||
-                parentUser?.email ||
                 'Member';
             }
           }
@@ -246,8 +258,11 @@ export async function GET(req: Request) {
       // them until someone actually speaks — the booking screen and coach
       // profile reopen the chat directly. Marketplace threads stay: they
       // represent a live transaction even before the first message.
+      // An explicitly opened DM can be brand new. Keep it out of the recipient's
+      // normal inbox until a message exists. Never return an email as its title.
+      const startingChat = !lastMsg && t.thread_type === 'coach_inquiry' && requested === t.id;
       if (
-        !lastMsg &&
+        !lastMsg && !startingChat &&
         (t.thread_type === 'session' ||
           t.thread_type === 'group_session' ||
           t.thread_type === 'coach_inquiry')
@@ -293,6 +308,12 @@ export async function GET(req: Request) {
         last_at: (lastMsg?.created_at as string) ?? (t.created_at as string),
         unread,
         href,
+        has_messages: Boolean(lastMsg),
+        is_public: t.is_public,
+        is_group: (t.participant_ids?.length ?? 0) > 2,
+        listing_id: MARKET_THREAD_TYPES.has(t.thread_type as never) ? listingId : null,
+        listing_size: details?.size ?? null,
+        listing_color: details?.color_family ?? null,
         listing_image_url: MARKET_THREAD_TYPES.has(t.thread_type as never) ? listingImage : null,
         market_role: MARKET_THREAD_TYPES.has(t.thread_type as never) ? marketRole : null,
       };

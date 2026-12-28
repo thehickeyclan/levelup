@@ -703,9 +703,9 @@
 .gp-meta{text-transform:capitalize;font-size:15px;font-weight:600;color:#ddd}
 .gp-price{color:#dfbb78;font:800 22px system-ui;text-transform:capitalize}
 .gp-price span{font:500 14px system-ui;text-transform:none;color:#ccc}
-.gp-bar{position:fixed;bottom:calc(3.5rem + env(safe-area-inset-bottom));left:0;right:0;z-index:30;background:#0a0a0af7;padding:10px 14px;border-top:1px solid #333}
-.gp-bar a {flex:1;display:grid;place-items:center;min-height:48px;border-radius:14px;font-size:14px;font-weight:750;border:1px solid #555;text-align:center}
-.gp-bar a:first-child,.gp-upload button:first-child{background:#dfbb78;color:#0a0a0a;border-color:#dfbb78}
+.gp-bar{position:sticky;top:0;z-index:12;background:#0a0a0af7;padding:8px 0}
+.gp-bar :is(a,button) {flex:1;display:grid;place-items:center;min-height:48px;border-radius:14px;font-size:14px;font-weight:750;border:1px solid #555;text-align:center}
+.gp-bar :is(a,button):first-child,.gp-upload button:first-child{background:#dfbb78;color:#0a0a0a;border-color:#dfbb78}
 .gp-info>details,.gp-editor details {border-top:1px solid #333;font-size:14px}
 .gp-root summary{cursor:pointer;min-height:44px;font-weight:700;padding:14px 0}
 .gp-editor {max-width:570px;padding:0 18px;margin:auto}
@@ -811,3 +811,9 @@
 @media(min-width:640px) {
   .gp-editor.gw-modal {inset:50% auto auto 50%;transform:translate(-50%,-50%);width:510px;max-height:90dvh;border-radius:22px;border-bottom:1px solid #353535;padding-inline:24px}
 }
+
+.gm-offer-panel{padding:28px 14px 14px; min-width:0}
+.gm-offer-panel input,.gm-offer-panel textarea,.gm-offer-panel select{font-size:16px}
+.gm-offer-panel>div>div{max-width:100%;padding:4px}
+.gp-info>div>button:has(.lucide-lock-keyhole){min-height:44px;width:100%}
+.gm-offer-panel button:disabled{opacity:.5}

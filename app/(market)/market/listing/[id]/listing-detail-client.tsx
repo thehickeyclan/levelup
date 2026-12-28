@@ -45,7 +45,7 @@ const ListingConditionReadSection = dynamic(
     import('@/components/market/listing-condition-read-section').then((m) => ({
       default: m.ListingConditionReadSection,
     })),
-  { ssr: false }
+  { ssr: false },
 );
 
 const ListingQaSection = dynamic(
@@ -53,7 +53,7 @@ const ListingQaSection = dynamic(
     import('@/components/market/listing-qa-section').then((m) => ({
       default: m.ListingQaSection,
     })),
-  { ssr: false }
+  { ssr: false },
 );
 
 type MarketListingShareInput = {
@@ -70,7 +70,7 @@ type MarketListingShareInput = {
 function marketListingShareUrl(
   listingId: string,
   origin = 'https://www.wrestlingguild.com',
-  coverVersion?: string
+  coverVersion?: string,
 ) {
   const url = `${origin.replace(/\/$/, '')}/share/listing/${listingId}`;
   return coverVersion ? `${url}?cover=${encodeURIComponent(coverVersion)}` : url;
@@ -94,7 +94,7 @@ function marketListingShareStatus(listing: MarketListingShareInput) {
 function marketListingShareMessage(
   listing: MarketListingShareInput & { id: string },
   origin = 'https://www.wrestlingguild.com',
-  coverVersion?: string
+  coverVersion?: string,
 ) {
   const details = [listing.size ? `Size ${listing.size}` : null, marketListingShareStatus(listing)]
     .filter(Boolean)
@@ -109,10 +109,17 @@ function marketListingShareMessage(
     .join('\n');
 }
 
+import { Protection } from '@/components/market/protection';
+import { ListingDMButton } from '@/components/market/listing-dm-button';
+import { Sheet } from '@/components/market/market-stories';
+import { dealOptions } from '@/apps/mobile/lib/market-guide';
+import { OfferFormClient } from './offer/offer-form-client';
+import { RelatedPairs } from '@/components/market/related-pairs';
 export default function ListingDetailClient() {
   const params = useParams();
   const id = params.id as string;
 
+  const [offering, offer] = useState(false);
   const [offerSent, setOfferSent] = useState(false);
   const [data, setData] = useState<{
     listing: Record<string, unknown>;
@@ -207,7 +214,7 @@ export default function ListingDetailClient() {
               following: !wasFollowing,
               follower_count: Math.max(0, (prev.follower_count ?? 0) + (wasFollowing ? -1 : 1)),
             }
-          : prev
+          : prev,
       );
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Failed');
@@ -251,7 +258,7 @@ export default function ListingDetailClient() {
 
   const l = data.listing;
   const images = ((l.market_listing_images as MarketListingImageRow[] | undefined) ?? []).sort(
-    (a, b) => a.display_order - b.display_order
+    (a, b) => a.display_order - b.display_order,
   );
   const activeImg = images[activeImage];
   const priceCents = l.price_cents as number | null;
@@ -307,7 +314,7 @@ export default function ListingDetailClient() {
           school: data.seller.school ?? null,
         }
       : null,
-    sellerId
+    sellerId,
   );
 
   const colorLabel = formatListingColorLabel(l.color_family as string | null, l.colorway as string | null);
@@ -351,7 +358,7 @@ export default function ListingDetailClient() {
         accepts_offers: l.accepts_offers as boolean | null,
       },
       origin,
-      coverVersion
+      coverVersion,
     );
 
     try {
@@ -379,7 +386,17 @@ export default function ListingDetailClient() {
     inventorySizes.length > 0 && supportsMultiSizeInventory(wearState) && selectedSizeUs == null;
 
   const showOffer = showCollectionOfferCta || showMakeOfferCta || showSellMakeOfferCta;
-  const showTrade = showTradeOnlyCta || (showBuyCta && openToTrade);
+  const showTrade = showTradeOnlyCta || ((showBuyCta || showOffer) && openToTrade);
+  const choices = dealOptions({
+    id,
+    listing_type: rawListingType,
+    price_cents: priceCents,
+    open_to_trade: openToTrade,
+    accepts_offers: l.accepts_offers as boolean,
+  });
+  const viewerId = (data.viewer as { id?: string })?.id;
+  const askPath = '/market/listing/' + id + '/offer';
+  const signIn = '/login?redirect=' + encodeURIComponent(askPath);
   const description = sanitizeBuyerListingDescription(l.description as string, displayTitle);
   const title = [l.brand, displayTitle].filter(Boolean).join(' ');
   const status = !isActive
@@ -424,7 +441,10 @@ export default function ListingDetailClient() {
       <div className="gp-wrap">
         <div className="gp-top">
           <Link href="/market">
-            <ArrowLeft size={19} /> <span><span className="hidden min-[380px]:inline">Guild </span>Market</span>
+            <ArrowLeft size={19} />{' '}
+            <span>
+              <span className="hidden min-[380px]:inline">Guild </span>Market
+            </span>
           </Link>
           <div>
             {data.viewer?.authenticated && (
@@ -472,7 +492,10 @@ export default function ListingDetailClient() {
                   const rail = e.currentTarget;
                   if (rail.clientWidth)
                     setActiveImage(
-                      Math.max(0, Math.min(images.length - 1, Math.round(rail.scrollLeft / rail.clientWidth)))
+                      Math.max(
+                        0,
+                        Math.min(images.length - 1, Math.round(rail.scrollLeft / rail.clientWidth)),
+                      ),
                     );
                 }}
               >
@@ -560,15 +583,15 @@ export default function ListingDetailClient() {
                 )}
               </div>
             )}
-            <details className="text-sm leading-relaxed">
-              <summary className="cursor-pointer py-3 font-semibold text-accent">Payments, shipping and fees</summary>
-              <div className="space-y-3 pb-3">
-                <p>{saleSteps}</p>
-                <p>{sellerSteps}</p>
-                <p>{sellerFees}</p>
-                <p>{tradeFees}</p>
-              </div>
-            </details>
+            {isActive && choices.buy && choices.availability && !l.reserved && (
+              <p className="text-sm text-accent">{choices.availability}</p>
+            )}
+            {isActive && !choices.buy && choices.cash && !l.reserved && (
+              <p className="text-sm text-muted-foreground">
+                {openToTrade ? 'Trades welcome · ' : ''}
+                {shippingCents ? dollars(shippingCents) + ' shipping' : 'Shipping included'}
+              </p>
+            )}
             {isSeller && canEdit && isActive ? (
               <div className="rounded-xl border border-border bg-card p-3">
                 <ListingTypeQuickActions
@@ -601,14 +624,14 @@ export default function ListingDetailClient() {
                               active_trade_id: null,
                             },
                           }
-                        : prev
+                        : prev,
                     );
                   }}
                 />
               </div>
             ) : null}
 
-            {showBuyCta && inventorySizes.length > 0 && (
+            {(showBuyCta || showOffer) && inventorySizes.length > 0 && (
               <div id="size-choice">
                 <ListingSizePicker
                   sizes={inventorySizes}
@@ -634,20 +657,71 @@ export default function ListingDetailClient() {
                   (needsSizeSelection ? (
                     <a href="#size-choice">Choose size</a>
                   ) : (
-                    <Link href={checkoutHref}>Buy now</Link>
+                    <Link href={checkoutHref}>Buy Now</Link>
                   ))}
-                {showOffer && (
-                  <Link href={`/market/listing/${id}/offer`}>
-                    {showBuyCta && showTrade ? 'Offer' : 'Make an offer'}
-                  </Link>
-                )}
-                {showTrade && (
-                  <Link href={`/market/listing/${id}/offer?trade=1`}>
-                    {showBuyCta ? 'Trade' : 'Propose trade'}
-                  </Link>
-                )}
+                {choices.action &&
+                  (viewerId ? (
+                    <button type="button" aria-haspopup="dialog" onClick={() => offer(true)}>
+                      {choices.action}
+                    </button>
+                  ) : (
+                    <Link href={signIn}>{choices.action}</Link>
+                  ))}
               </div>
             )}
+            {!isSeller &&
+              isActive &&
+              !l.reserved &&
+              (showBuyCta || showOffer || showTrade) &&
+              (viewerId ? (
+                <ListingDMButton listingId={id} compact />
+              ) : (
+                <Link
+                  className="text-sm font-semibold py-3 text-center"
+                  href={'/login?redirect=' + encodeURIComponent('/market/listing/' + id)}
+                >
+                  Message Seller · Private DM
+                </Link>
+              ))}
+            <Protection />
+            {offering && viewerId && (
+              <Sheet label="Make offer" close={() => offer(false)}>
+                <div className="gv-panel gm-offer-panel">
+                  <OfferFormClient
+                    key={id}
+                    listingId={id}
+                    currentUserId={viewerId}
+                    allowsCash={choices.cash}
+                    allowsTrade={choices.trade}
+                    defaultTrade={!choices.cash}
+                    pendingOffer={null}
+                    myListings={[]}
+                    embedded
+                    initialSize={selectedSizeUs}
+                    listing={{
+                      id,
+                      model: displayTitle,
+                      title,
+                      brand: String(l.brand || ''),
+                      size: Number(l.size),
+                      conditionLabel: conditionBase || '',
+                      imageUrl: images[0]?.public_url || null,
+                      listingType,
+                      priceCents,
+                      shippingCents,
+                      sizes: inventorySizes.filter((x) => x.quantity > 0).map((x) => x.size_us),
+                    }}
+                  />
+                </div>
+              </Sheet>
+            )}
+            <ListingSellerCard sellerId={sellerId} displayName={sellerDisplayName} stats={stats} />
+            {description && (
+              <p className="whitespace-pre-line text-[15px] leading-relaxed text-neutral-200">
+                {description}
+              </p>
+            )}
+            <h2 className="text-lg font-semibold">Public questions</h2>
             {sellerId && (
               <ListingQaSection
                 key={id}
@@ -656,11 +730,6 @@ export default function ListingDetailClient() {
                 allowDM={isActive && (!isCollection || (collectionOffersOpen && l.accepts_offers !== false))}
                 currentUserId={(data.viewer as { id?: string } | undefined)?.id ?? null}
               />
-            )}
-            {description && (
-              <p className="whitespace-pre-line text-[15px] leading-relaxed text-neutral-200">
-                {description}
-              </p>
             )}
             {isSeller && (
               <Link className="text-sm text-muted-foreground" href={`/market/offers?listing=${id}`}>
@@ -673,7 +742,6 @@ export default function ListingDetailClient() {
                 <ReportPair key={id} id={id} signedIn={!!data.viewer?.authenticated} />
               </div>
             )}
-            <ListingSellerCard sellerId={sellerId} displayName={sellerDisplayName} stats={stats} />
             {isSeller && (
               <details>
                 <summary>Pricing &amp; private notes</summary>
@@ -747,9 +815,9 @@ export default function ListingDetailClient() {
                 <p>{String(l.collector_notes)}</p>
               </details>
             )}
-
           </div>
         </div>
+        {isActive && <RelatedPairs id={id} brand={String(l.brand || '')} />}
       </div>
     </div>
   );

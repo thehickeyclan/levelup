@@ -54,7 +54,7 @@ import {
   formatMarketShoeSizeDual,
 } from '@/lib/market/listing-sizes';
 import { ShoeSizeSelect } from '@/components/market/shoe-size-select';
-import { calcMarketFees } from '@/lib/market/fees';
+import { earnings } from '@/apps/mobile/lib/market-guide';
 
 import { DISCLOSURE_TAGS } from '@/lib/market/disclosure-tags';
 import { dollars } from '@/apps/mobile/lib/market-stories';
@@ -205,7 +205,7 @@ export default function NewListingPage() {
     const { listing_type: listingType } = vaultSettings(mode);
     setForm((f) => ({
       ...f,
-      ...vaultSettings(mode, f.listing_type === 'sell' ? f.accepts_offers : false, f.open_to_trade),
+      ...vaultSettings(mode, f.listing_type === 'sell' ? f.accepts_offers : true, f.open_to_trade),
       price_cents: listingType === 'sell' ? f.price_cents : '',
       shipping_cents:
         listingType === 'collection' ? '0' : f.listing_type === 'collection' ? '10' : f.shipping_cents,
@@ -978,11 +978,7 @@ export default function NewListingPage() {
                         )}
                         {amount != null && (
                           <p className="gp-note">
-                            You get {dollars(calcMarketFees(amount).payoutCents)} after the Guild fee
-                            {shippingValid && Number(form.shipping_cents) > 0
-                              ? ` plus ${dollars(Math.round(Number(form.shipping_cents) * 100))} for postage.`
-                              : '.'}{' '}
-                            You buy the label.
+                            {earnings(amount, postageCents(form.shipping_cents) || 0)}
                           </p>
                         )}
                         {!shippingValid && (

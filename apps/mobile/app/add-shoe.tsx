@@ -1,3 +1,4 @@
+import { earnings } from '@/lib/market-guide';
 import {
   descriptionHint,
   descriptionExample,
@@ -95,10 +96,17 @@ export default function AddShoeScreen() {
   const router = useRouter();
   const {
     mode,
+    returnOffer,
     brand: brandParam,
     model: modelParam,
     colorway: colorwayParam,
-  } = useLocalSearchParams<{ mode?: string; brand?: string; model?: string; colorway?: string }>();
+  } = useLocalSearchParams<{
+    mode?: string;
+    returnOffer?: string;
+    brand?: string;
+    model?: string;
+    colorway?: string;
+  }>();
   const [step, setStep] = useState<AddShoeStep>('photos');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [listingType, setListingType] = useState<ListingType>('collection');
@@ -623,6 +631,10 @@ export default function AddShoeScreen() {
       if (listingType === 'collection' && !acceptsOffers && result.listing?.accepts_offers !== false)
         throw Error('Check your Vault before sharing. Could not confirm offers are off.');
       setPosted(true);
+      if (returnOffer === '1' && router.canGoBack()) {
+        router.back();
+        return;
+      }
       Alert.alert('Pair published', 'Your pair is public. Tap Share to make a story.', [
         { text: 'Share to Stories', onPress: () => router.replace(`/listing/${listingId}?published=1`) },
         { text: 'My Vault', onPress: () => router.replace('/my-market') },
@@ -929,7 +941,7 @@ export default function AddShoeScreen() {
                 choose={(target: VaultMode) => {
                   const settings = vaultSettings(
                     target,
-                    listingType === 'sell' && acceptsOffers,
+                    listingType !== 'sell' || acceptsOffers,
                     openToTrade,
                   );
                   setListingType(settings.listing_type);
@@ -956,6 +968,11 @@ export default function AddShoeScreen() {
                     keyboardType="decimal-pad"
                     prefix="$"
                   />
+                  {saleCents(price) && (
+                    <Text style={styles.label}>
+                      {earnings(saleCents(price)!, postageCents(shipping) || 0)}
+                    </Text>
+                  )}
                   {!!valueEstimate && condition === suggestedGrade && (
                     <Pressable style={styles.nav} onPress={() => setPrice(String(valueEstimate / 100))}>
                       <Text style={styles.kicker}>Use suggested price · {dollars(valueEstimate)}</Text>

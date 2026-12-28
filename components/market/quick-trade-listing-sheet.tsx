@@ -500,6 +500,7 @@ export function QuickTradeListingSheet({
                   </button>
                 </div>
               ) : null}
+              <p className="text-sm">This pair will be public even if you don’t send the offer.</p>
               <Button
                 className="w-full min-h-[48px] bg-accent text-accent-foreground font-semibold rounded-full hover:bg-accent/90"
                 onClick={() => void handleConfirm()}
@@ -511,7 +512,7 @@ export function QuickTradeListingSheet({
                     Publishing…
                   </>
                 ) : (
-                  'Use this pair in my trade offer'
+                  'Publish pair and add to offer'
                 )}
               </Button>
             </section>

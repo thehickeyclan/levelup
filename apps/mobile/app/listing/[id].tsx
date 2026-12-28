@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { dealGuide } from '@/lib/market-terms';
+import { Protection } from '@/components/protection';
+import { dealOptions } from '@/lib/market-guide';
 import { VaultSharePanel } from '@/components/vault-share-panel';
 import { Modal as StoryModal } from 'react-native';
 import { safetyTip, dollars, canTrade, takesOffers } from '@/lib/market-stories';
@@ -140,7 +141,7 @@ export default function ListingDetailScreen() {
 
   const images = useMemo(() => {
     const rows = [...(listing?.market_listing_images ?? [])].sort(
-      (a, b) => a.display_order - b.display_order
+      (a, b) => a.display_order - b.display_order,
     );
     if (rows.length > 0) {
       return rows.map((image) => ({
@@ -175,12 +176,7 @@ export default function ListingDetailScreen() {
   const active = !listing.reserved && (listing.status == null || listing.status === 'active');
   const canBuy = active && listingType === 'sell' && (listing.price_cents ?? 0) > 0;
   const canMakeOffer = active && !isOwner && (canTrade(pair) || takesOffers(pair));
-  const offerLabel = canTrade(pair)
-    ? takesOffers(pair)
-      ? 'Offer or trade'
-      : 'Propose trade'
-    : 'Make an offer';
-
+  const { action: offerLabel, availability } = dealOptions(pair);
   async function toggleFollow() {
     if (!session) return promptSignIn(router, 'favorite this pair');
     if (savingFollow) return;
@@ -201,8 +197,9 @@ export default function ListingDetailScreen() {
     if (openingDM) return;
     setOpeningDM(true);
     try {
-      const chat = await apiFetch<{id: string}>('/api/guild/messages/threads', {
-        method:'POST', body: JSON.stringify({listingId: id}),
+      const chat = await apiFetch<{ id: string }>('/api/guild/messages/threads', {
+        method: 'POST',
+        body: JSON.stringify({ listingId: id }),
       });
       router.push(`/thread/${chat.id}`);
     } catch {
@@ -280,6 +277,37 @@ export default function ListingDetailScreen() {
     }
   }
 
+  const about = (
+    <>
+      {' '}
+      {seller ? (
+        <Pressable
+          style={styles.sellerCard}
+          onPress={() => seller.id && router.push(`/seller/${seller.id}`)}
+          disabled={!seller.id}
+        >
+          {seller.photoUrl ? (
+            <Image source={{ uri: seller.photoUrl }} style={styles.sellerPhoto} />
+          ) : (
+            <View style={styles.sellerPhotoPlaceholder}>
+              <Text style={styles.sellerInitial}>{seller.displayName?.charAt(0) ?? 'G'}</Text>
+            </View>
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sellerLabel}>SELLER</Text>
+            <Text style={styles.sellerName}>{seller.displayName || 'Guild member'}</Text>
+          </View>
+          {seller.id ? <Text style={styles.sellerViewLink}>View ›</Text> : null}
+        </Pressable>
+      ) : null}
+      {listing.description ? (
+        <View style={styles.descriptionCard}>
+          <Text style={styles.sectionLabel}>ABOUT THIS PAIR</Text>
+          <Text style={styles.body}>{listing.description}</Text>
+        </View>
+      ) : null}
+    </>
+  );
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
       {images.length > 0 ? (
@@ -339,29 +367,6 @@ export default function ListingDetailScreen() {
           ))}
         </View>
       ) : null}
-      <View style={styles.priceRow}>
-        <Text style={styles.price}>
-          {listing.reserved
-            ? 'Reserved'
-            : !active
-              ? 'Unavailable'
-              : canBuy
-                ? dollars(listing.price_cents!)
-                : listingType === 'trade'
-                  ? 'Trade only'
-                  : isCollection && !takesOffers(pair)
-                    ? 'Collection only'
-                    : 'Open to offers'}
-        </Text>
-        {canBuy && listing.shipping_cents ? (
-          <Text style={styles.shipping}>+ {dollars(listing.shipping_cents)} shipping</Text>
-        ) : null}
-      </View>
-
-      <Pressable accessibilityRole="button" style={{ minHeight: 44, justifyContent: 'center' }}
-        onPress={() => Alert.alert('Payments, shipping and fees', dealGuide)}>
-        <Text style={styles.shipping}>How payments, shipping and fees work ›</Text>
-      </Pressable>
       <View style={styles.badges}>
         {!stock.length && listing.size ? <DetailBadge text={`Size ${listing.size}`} /> : null}
         {listing.wear_state ? (
@@ -378,9 +383,28 @@ export default function ListingDetailScreen() {
           <DetailBadge text={listing.condition} />
         ) : null}
         {listing.colorway ? <DetailBadge text={listing.colorway} /> : null}
-        {listing.open_to_trade ? <DetailBadge text="Open to trade" accent /> : null}
       </View>
 
+      <View style={styles.priceRow}>
+        <Text style={styles.price}>
+          {listing.reserved
+            ? 'Reserved'
+            : !active
+              ? 'Unavailable'
+              : canBuy
+                ? dollars(listing.price_cents!)
+                : listingType === 'trade'
+                  ? 'Trade only'
+                  : isCollection && !takesOffers(pair)
+                    ? 'Collection only'
+                    : 'Open to offers'}
+        </Text>
+        {(canBuy || (canMakeOffer && takesOffers(pair))) && listing.shipping_cents ? (
+          <Text style={styles.shipping}>+ {dollars(listing.shipping_cents)} shipping</Text>
+        ) : null}
+      </View>
+
+      {active && canBuy && !!availability && <Text style={styles.shipping}>{availability}</Text>}
       {isOwner ? (
         <View style={styles.actionGrid}>
           <Pressable
@@ -467,9 +491,7 @@ export default function ListingDetailScreen() {
                     <ActivityIndicator color={colors.black} />
                   ) : (
                     <Text style={styles.buttonText}>
-                      {stock.length && !sizeUs
-                        ? 'Choose size'
-                        : 'Buy · ' + dollars((listing.price_cents ?? 0) + (listing.shipping_cents ?? 0))}
+                      {stock.length && !sizeUs ? 'Choose size' : 'Buy Now'}
                     </Text>
                   )}
                 </Pressable>
@@ -493,47 +515,75 @@ export default function ListingDetailScreen() {
             {isCollection && !canMakeOffer ? (
               <Text style={styles.actionHint}>Vault only. This pair is on display and closed to offers.</Text>
             ) : null}
-            {active && !askPublicly && <View style={styles.actionGridCompact}>
-              {(!isCollection || listing.accepts_offers !== false) &&
-                <Pressable onPress={() => void messageSeller()} disabled={openingDM}
-                  style={[styles.actionButton, styles.actionButtonSecondary]}>
-                  <Text style={styles.actionButtonSecondaryText}><Ionicons name="lock-closed-outline" size={14} /> {openingDM ? 'Opening…' : 'Private DM'}</Text>
-                  <Text style={styles.audience}>To the seller</Text>
-                </Pressable>}
-              <Pressable style={[styles.actionButton, styles.actionButtonSecondary]}
-                onPress={() => session ? setAskPublicly(!askPublicly) : promptSignIn(router, 'ask publicly')}>
-                <Text style={styles.actionButtonSecondaryText}><Ionicons name="globe-outline" size={14} /> Ask publicly</Text>
-                <Text style={styles.audience}>Visible on listing</Text>
-              </Pressable>
-            </View>}
-            {askPublicly && <View style={styles.askCard}>
-            <Text style={styles.askHelp}>Anyone viewing this listing can read your question. Keep contact details private.</Text>
-            <TextInput
-              value={question}
-              onChangeText={setQuestion}
-              accessibilityLabel="Public question"
-              placeholder="How much wear is on the soles?"
-              maxLength={500}
-              placeholderTextColor={colors.textSecondary}
-              multiline
-              style={styles.askInput}
-            />
-            <Pressable
-              style={[styles.askButton, (!question.trim() || sendingQuestion) && styles.disabled]}
-              onPress={() => void askSeller()}
-              disabled={!question.trim() || sendingQuestion}
-            >
-              {sendingQuestion ? (
-                <ActivityIndicator color={colors.black} />
-              ) : (
-                <Text style={styles.buttonText}>Post public question</Text>
-              )}
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={sendingQuestion} style={styles.utilityButton}
-              onPress={() => { setQuestion(''); setAskPublicly(false); }}>
-              <Text style={styles.utilityButtonText}>Cancel</Text>
-            </Pressable>
-            </View>}
+            {active && !askPublicly && (
+              <View style={styles.actionGridCompact}>
+                {(!isCollection || listing.accepts_offers !== false) && (
+                  <Pressable
+                    onPress={() => void messageSeller()}
+                    disabled={openingDM}
+                    style={[styles.actionButton, styles.actionButtonSecondary]}
+                  >
+                    <Text style={styles.actionButtonSecondaryText}>
+                      <Ionicons name="lock-closed-outline" size={14} />{' '}
+                      {openingDM ? 'Opening…' : 'Private DM'}
+                    </Text>
+                    <Text style={styles.audience}>To the seller</Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  style={[styles.actionButton, styles.actionButtonSecondary]}
+                  onPress={() =>
+                    session ? setAskPublicly(!askPublicly) : promptSignIn(router, 'ask publicly')
+                  }
+                >
+                  <Text style={styles.actionButtonSecondaryText}>
+                    <Ionicons name="globe-outline" size={14} /> Ask publicly
+                  </Text>
+                  <Text style={styles.audience}>Visible on listing</Text>
+                </Pressable>
+              </View>
+            )}
+            <Protection />
+            {about}
+            {askPublicly && (
+              <View style={styles.askCard}>
+                <Text style={styles.askHelp}>
+                  Anyone viewing this listing can read your question. Keep contact details private.
+                </Text>
+                <TextInput
+                  value={question}
+                  onChangeText={setQuestion}
+                  accessibilityLabel="Public question"
+                  placeholder="How much wear is on the soles?"
+                  maxLength={500}
+                  placeholderTextColor={colors.textSecondary}
+                  multiline
+                  style={styles.askInput}
+                />
+                <Pressable
+                  style={[styles.askButton, (!question.trim() || sendingQuestion) && styles.disabled]}
+                  onPress={() => void askSeller()}
+                  disabled={!question.trim() || sendingQuestion}
+                >
+                  {sendingQuestion ? (
+                    <ActivityIndicator color={colors.black} />
+                  ) : (
+                    <Text style={styles.buttonText}>Post public question</Text>
+                  )}
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={sendingQuestion}
+                  style={styles.utilityButton}
+                  onPress={() => {
+                    setQuestion('');
+                    setAskPublicly(false);
+                  }}
+                >
+                  <Text style={styles.utilityButtonText}>Cancel</Text>
+                </Pressable>
+              </View>
+            )}
             <View style={styles.utilityGrid}>
               <Pressable
                 style={styles.utilityButton}
@@ -548,6 +598,12 @@ export default function ListingDetailScreen() {
               )}
             </View>
           </View>
+        </>
+      )}
+      {isOwner && (
+        <>
+          <Protection />
+          {about}
         </>
       )}
       {isOwner && repriceHint ? (
@@ -593,37 +649,52 @@ export default function ListingDetailScreen() {
         </View>
       ) : null}
 
-      {seller ? (
-        <Pressable
-          style={styles.sellerCard}
-          onPress={() => seller.id && router.push(`/seller/${seller.id}`)}
-          disabled={!seller.id}
-        >
-          {seller.photoUrl ? (
-            <Image source={{ uri: seller.photoUrl }} style={styles.sellerPhoto} />
-          ) : (
-            <View style={styles.sellerPhotoPlaceholder}>
-              <Text style={styles.sellerInitial}>{seller.displayName?.charAt(0) ?? 'G'}</Text>
-            </View>
-          )}
-          <View style={{ flex: 1 }}>
-            <Text style={styles.sellerLabel}>SELLER</Text>
-            <Text style={styles.sellerName}>{seller.displayName || 'Guild member'}</Text>
-          </View>
-          {seller.id ? <Text style={styles.sellerViewLink}>View ›</Text> : null}
-        </Pressable>
-      ) : null}
-
-      {listing.description ? (
-        <View style={styles.descriptionCard}>
-          <Text style={styles.sectionLabel}>ABOUT THIS PAIR</Text>
-          <Text style={styles.body}>{listing.description}</Text>
-        </View>
-      ) : null}
+      {active && <Related id={listing.id} brand={listing.brand || ''} />}
     </ScrollView>
   );
 }
-
+function Related({ id, brand }: { id: string; brand: string }) {
+  const [pairs, set] = useState<Listing[]>([]);
+  const router = useRouter();
+  useEffect(() => {
+    let live = true;
+    apiFetch<{ listings: Listing[] }>('/api/market/discover?brand=' + encodeURIComponent(brand))
+      .then((d) => {
+        if (live) set(d.listings.filter((p) => p.id !== id).slice(0, 6));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id, brand]);
+  if (!pairs.length) return null;
+  return (
+    <View style={{ marginVertical: 24 }}>
+      <Text style={styles.sectionLabel}>More from {brand || 'the Market'}</Text>
+      <ScrollView horizontal>
+        {pairs.map((p) => (
+          <Pressable
+            style={{ width: 152, marginRight: 12 }}
+            key={p.id}
+            onPress={() => router.push(('/listing/' + p.id) as never)}
+          >
+            {p.primary_image_url && (
+              <Image
+                style={{ height: 132, borderRadius: 12, backgroundColor: 'white' }}
+                resizeMode="contain"
+                source={{ uri: p.primary_image_url }}
+              />
+            )}
+            <Text style={styles.body}>
+              {p.model || p.title}
+              {p.size ? ' · ' + p.size : ''}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
 function DetailBadge({ text, accent = false }: { text: string; accent?: boolean }) {
   return (
     <View style={[styles.detailBadge, accent && styles.detailBadgeAccent]}>

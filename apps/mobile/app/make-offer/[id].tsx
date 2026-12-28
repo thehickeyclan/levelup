@@ -1,3 +1,8 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import { calcMarketFees } from '@/lib/market-fees';
+import { totals } from '@/lib/market-guide';
+import { dollars, safetyTip } from '@/lib/market-stories';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +22,9 @@ import { marketColors as colors, typography } from '@/lib/theme';
 type OfferType = 'cash' | 'trade' | 'cash_and_trade';
 
 type Listing = {
+  condition?: string;
+  reserved?: boolean;
+  status?: string;
   shipping_cents?: number;
   id: string;
   title: string;
@@ -32,6 +40,8 @@ type Listing = {
 };
 
 type OwnListing = {
+  condition?: string;
+  reserved?: boolean;
   id: string;
   title: string;
   brand?: string | null;
@@ -74,47 +84,50 @@ export default function MakeOfferScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const [listingRes, mineRes] = await Promise.all([
-          apiFetch<{ listing: Listing; sizes?: { size_us: number; quantity: number }[] }>(
-            `/api/market/listings/${id}`
-          ),
-          apiFetch<{ listings: OwnListing[] }>(
-            `/api/market/listings?seller=me&status=active&exclude=${id}&limit=150`
-          ),
-        ]);
-        if (cancelled) return;
-        const target = listingRes.listing;
-        const options = (listingRes.sizes ?? []).filter((s) => s.quantity > 0).map((s) => s.size_us);
-        setSizes(options);
-        setSize(options.length === 1 ? options[0] : null);
-        const mine = mineRes.listings ?? [];
-        setListing({
-          ...target,
-          primary_image_url:
-            target.primary_image_url ??
-            target.market_listing_images?.slice().sort((a, b) => a.display_order - b.display_order)[0]
-              ?.public_url,
-        });
-        setOwnListings(mine);
-        setTradeListingId(null);
-        if (!cashAllowed(target) && tradeAllowed(target)) setOfferType('trade');
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load offer screen');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void (async () => {
+        try {
+          const [listingRes, mineRes] = await Promise.all([
+            apiFetch<{ listing: Listing; sizes?: { size_us: number; quantity: number }[] }>(
+              `/api/market/listings/${id}`,
+            ),
+            apiFetch<{ listings: OwnListing[] }>(
+              `/api/market/listings?seller=me&status=active&exclude=${id}&limit=150`,
+            ),
+          ]);
+          if (cancelled) return;
+          const target = listingRes.listing;
+          const options = (listingRes.sizes ?? []).filter((s) => s.quantity > 0).map((s) => s.size_us);
+          setSizes(options);
+          setSize((old) => (old && options.includes(old) ? old : options.length === 1 ? options[0] : null));
+          const mine = mineRes.listings ?? [];
+          setListing({
+            ...target,
+            primary_image_url:
+              target.primary_image_url ??
+              target.market_listing_images?.slice().sort((a, b) => a.display_order - b.display_order)[0]
+                ?.public_url,
+          });
+          setOwnListings(mine.filter((p) => !p.reserved));
+          setTradeListingId((old) => (mine.some((p) => p.id === old && !p.reserved) ? old : null));
+          if (!cashAllowed(target) && tradeAllowed(target)) setOfferType('trade');
+        } catch (e) {
+          if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load offer screen');
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }, [id]),
+  );
 
   const canCash = listing ? cashAllowed(listing) : false;
   const canTrade = listing ? tradeAllowed(listing) : false;
+  const [chosen, choose] = useState(false);
   const needsCash = offerType === 'cash' || offerType === 'cash_and_trade';
   const needsTrade = offerType === 'trade' || offerType === 'cash_and_trade';
   const amountCents = useMemo(() => {
@@ -123,7 +136,11 @@ export default function MakeOfferScreen() {
     if (!Number.isFinite(dollars) || dollars <= 0) return 0;
     return Math.round(dollars * 100);
   }, [amount]);
+  const selected = ownListings.find((p) => p.id === tradeListingId);
+  const cost = totals(needsCash ? amountCents : 0, listing?.shipping_cents || 0, needsTrade);
   const canSubmit =
+    !listing?.reserved &&
+    listing?.status === 'active' &&
     !submitting &&
     (!sizes.length || !!size) &&
     listing &&
@@ -135,7 +152,7 @@ export default function MakeOfferScreen() {
     setSubmitting(true);
     setError(null);
     try {
-      await apiFetch('/api/market/offers', {
+      const sent = await apiFetch<{ threadId?: string }>('/api/market/offers', {
         method: 'POST',
         body: JSON.stringify({
           listingId: listing.id,
@@ -146,13 +163,8 @@ export default function MakeOfferScreen() {
           message: message.trim() || undefined,
         }),
       });
-      Alert.alert('Offer sent', 'The seller can review it in Guild Market.', [
-        {
-          text: 'View sent offers',
-          onPress: () => router.replace('/market-activity'),
-        },
-        { text: 'Done', onPress: () => router.back(), style: 'cancel' },
-      ]);
+      if (sent.threadId) router.replace(`/thread/${sent.threadId}`);
+      else router.replace('/market-activity');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send offer');
     } finally {
@@ -247,129 +259,188 @@ export default function MakeOfferScreen() {
           </View>
         </>
       )}
-      <Text style={styles.section}>Offer type</Text>
-      <View style={styles.typeGrid}>
-        {canCash ? (
-          <TypeButton label="Cash" selected={offerType === 'cash'} onPress={() => setOfferType('cash')} />
-        ) : null}
-        {canTrade ? (
-          <TypeButton label="Trade" selected={offerType === 'trade'} onPress={() => setOfferType('trade')} />
-        ) : null}
-        {canCash && canTrade ? (
-          <TypeButton
-            label="Trade + cash"
-            selected={offerType === 'cash_and_trade'}
-            onPress={() => setOfferType('cash_and_trade')}
-          />
-        ) : null}
-      </View>
+      {canTrade && canCash && !chosen && (
+        <>
+          <Text style={styles.section}>What would you like to offer?</Text>
+          <View style={styles.typeGrid}>
+            {canCash ? (
+              <TypeButton
+                label="Cash"
+                selected={offerType === 'cash'}
+                onPress={() => {
+                  setOfferType('cash');
+                  choose(true);
+                }}
+              />
+            ) : null}
+            {canTrade ? (
+              <TypeButton
+                label="Trade"
+                selected={offerType === 'trade'}
+                onPress={() => {
+                  setOfferType('trade');
+                  choose(true);
+                }}
+              />
+            ) : null}
+            {canCash && canTrade ? (
+              <TypeButton
+                label="Trade + cash"
+                selected={offerType === 'cash_and_trade'}
+                onPress={() => {
+                  setOfferType('cash_and_trade');
+                  choose(true);
+                }}
+              />
+            ) : null}
+          </View>
+        </>
+      )}
+      {(!canTrade || !canCash || chosen) && (
+        <>
+          {canTrade && canCash && (
+            <Pressable onPress={() => choose(false)}>
+              <Text style={[styles.label, { paddingVertical: 16 }]}>‹ Change offer type</Text>
+            </Pressable>
+          )}
+          {needsCash ? (
+            <View style={styles.fieldBlock}>
+              <Text style={styles.label}>Cash amount</Text>
+              <TextInput
+                value={amount}
+                onChangeText={setAmount}
+                keyboardType="decimal-pad"
+                placeholder="Example: 120"
+                placeholderTextColor={colors.textMuted}
+                style={styles.input}
+              />
+            </View>
+          ) : null}
 
-      {needsCash ? (
-        <View style={styles.fieldBlock}>
-          <Text style={styles.label}>Cash amount</Text>
-          <TextInput
-            value={amount}
-            onChangeText={setAmount}
-            keyboardType="decimal-pad"
-            placeholder="Example: 120"
-            placeholderTextColor={colors.textMuted}
-            style={styles.input}
-          />
-        </View>
-      ) : null}
-
-      {needsTrade ? (
-        <View style={styles.fieldBlock}>
-          <Text style={styles.label}>Choose a pair from My Vault</Text>
-          {ownListings.length > 0 ? (
-            <View style={styles.tradeList}>
-              {ownListings.map((item) => (
+          {needsTrade ? (
+            <View style={styles.fieldBlock}>
+              <Text style={styles.label}>Choose a pair from My Vault</Text>
+              {ownListings.length > 0 && (
                 <Pressable
-                  key={item.id}
-                  style={[styles.tradeRow, tradeListingId === item.id && styles.tradeRowSelected]}
-                  onPress={() => setTradeListingId(item.id)}
+                  style={styles.secondaryButton}
+                  onPress={() => router.push('/add-shoe?mode=trade&returnOffer=1')}
                 >
-                  {item.primary_image_url ? (
+                  <Text style={styles.secondaryButtonText}>+ Add a pair</Text>
+                </Pressable>
+              )}
+              {ownListings.length > 0 ? (
+                <View style={styles.tradeList}>
+                  {ownListings.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      style={[styles.tradeRow, tradeListingId === item.id && styles.tradeRowSelected]}
+                      onPress={() => setTradeListingId(item.id)}
+                    >
+                      {item.primary_image_url ? (
+                        <Image
+                          source={{ uri: item.primary_image_url }}
+                          style={styles.tradeImage}
+                          resizeMode="contain"
+                        />
+                      ) : (
+                        <View style={styles.tradeImage} />
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.tradeTitle}>{titleFor(item)}</Text>
+                        <Text style={styles.tradeMeta}>
+                          {item.size ? `Size ${item.size}` : 'Your listing'}
+                        </Text>
+                      </View>
+                      <View style={[styles.radio, tradeListingId === item.id && styles.radioSelected]} />
+                    </Pressable>
+                  ))}
+                </View>
+              ) : (
+                <View style={styles.emptyTrade}>
+                  <Text style={styles.emptyTradeTitle}>Add a pair first</Text>
+                  <Text style={styles.emptyTradeText}>
+                    You need one active shoe in My Vault to include it in a trade offer.
+                  </Text>
+                  <Pressable
+                    style={styles.secondaryButton}
+                    onPress={() =>
+                      router.push({ pathname: '/add-shoe', params: { mode: 'trade', returnOffer: '1' } })
+                    }
+                  >
+                    <Text style={styles.secondaryButtonText}>Add trade pair</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          ) : null}
+
+          <View style={styles.fieldBlock}>
+            <Text style={styles.listingMeta}>Under 18? Ask a parent to help. {safetyTip}</Text>
+            <Text style={styles.label}>Message (optional)</Text>
+            <TextInput
+              value={message}
+              maxLength={sizes.length ? 175 : 200}
+              onChangeText={setMessage}
+              placeholder="Optional note to the seller"
+              placeholderTextColor={colors.textMuted}
+              multiline
+              style={[styles.input, styles.messageInput]}
+            />
+            <Text style={styles.counter}>
+              {message.length}/{sizes.length ? 175 : 200}
+            </Text>
+          </View>
+
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+
+          {needsTrade && selected && (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {[listing, selected].map((p, i) => (
+                <View key={p.id} style={{ flex: 1 }}>
+                  {p.primary_image_url && (
                     <Image
-                      source={{ uri: item.primary_image_url }}
-                      style={styles.tradeImage}
+                      style={{ height: 96, backgroundColor: 'white', borderRadius: 12 }}
+                      source={{ uri: p.primary_image_url }}
                       resizeMode="contain"
                     />
-                  ) : (
-                    <View style={styles.tradeImage} />
                   )}
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.tradeTitle}>{titleFor(item)}</Text>
-                    <Text style={styles.tradeMeta}>{item.size ? `Size ${item.size}` : 'Your listing'}</Text>
-                  </View>
-                  <View style={[styles.radio, tradeListingId === item.id && styles.radioSelected]} />
-                </Pressable>
+                  <Text style={styles.label}>
+                    {i ? 'You send' : 'You get'} · {titleFor(p)}
+                  </Text>
+                  <Text style={styles.listingMeta}>
+                    Size {i ? p.size : size || p.size} · {p.condition?.replace(/_/g, ' ')}
+                  </Text>
+                </View>
               ))}
             </View>
-          ) : (
-            <View style={styles.emptyTrade}>
-              <Text style={styles.emptyTradeTitle}>Add a pair first</Text>
-              <Text style={styles.emptyTradeText}>
-                You need one active shoe in My Vault to include it in a trade offer.
-              </Text>
-              <Pressable
-                style={styles.secondaryButton}
-                onPress={() => router.push({ pathname: '/add-shoe', params: { mode: 'trade' } })}
-              >
-                <Text style={styles.secondaryButtonText}>Add trade pair</Text>
-              </Pressable>
-            </View>
           )}
-        </View>
-      ) : null}
-
-      <View style={styles.fieldBlock}>
-        <Text style={styles.label}>Message</Text>
-        <TextInput
-          value={message}
-          maxLength={sizes.length ? 175 : 200}
-          onChangeText={setMessage}
-          placeholder="Optional note to the seller"
-          placeholderTextColor={colors.textMuted}
-          multiline
-          style={[styles.input, styles.messageInput]}
-        />
-        <Text style={styles.counter}>
-          {message.length}/{sizes.length ? 175 : 200}
-        </Text>
-      </View>
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <Text style={[styles.listingMeta, { marginVertical: 12 }]}>
-        {needsCash
-          ? 'Shipping $' +
-            ((listing.shipping_cents ?? 0) / 100).toFixed(2) +
-            (amountCents
-              ? (needsTrade ? ' · Before trade fee $' : ' · Total $') +
-                ((amountCents + (listing.shipping_cents ?? 0)) / 100).toFixed(2)
-              : '') +
-            '. '
-          : ''}
-        {needsTrade
-          ? 'Separate trade fee $' +
-            ((499 + Math.round((needsCash ? amountCents : 0) * 0.03)) / 100).toFixed(2) +
-            '. '
-          : ''}
-        Offer lasts 48 hours. Pay only after acceptance. Under 18? Ask a parent to help. Keep contact details
-        out of messages.
-      </Text>
-      <Pressable
-        style={[styles.submitButton, !canSubmit && styles.disabled]}
-        onPress={() => void submitOffer()}
-        disabled={!canSubmit}
-      >
-        {submitting ? (
-          <ActivityIndicator color={colors.black} />
-        ) : (
-          <Text style={styles.submitText}>Send offer</Text>
-        )}
-      </Pressable>
+          <Text style={[styles.listingMeta, { marginVertical: 12 }]}>
+            {needsCash &&
+              'You pay the seller ' + dollars(amountCents) + ' + ' + dollars(cost.postage) + ' shipping. '}
+            {needsTrade &&
+              'Your trade fee ' + dollars(cost.fee) + '. Seller trade fee $4.99. Each pays postage. '}
+            {needsCash &&
+              needsTrade &&
+              amountCents > 0 &&
+              'Seller fee ' + dollars(calcMarketFees(amountCents).feeCents) + '. '}
+            Estimated total {dollars(cost.total)}. Offer expires in 24 hours. Pay after acceptance.
+          </Text>
+          <Pressable onPress={() => router.push('/market-help?topic=fees')}>
+            <Text style={[styles.label, { paddingVertical: 14 }]}>Fees and policies ›</Text>
+          </Pressable>
+          <Pressable
+            style={[styles.submitButton, !canSubmit && styles.disabled]}
+            onPress={() => void submitOffer()}
+            disabled={!canSubmit}
+          >
+            {submitting ? (
+              <ActivityIndicator color={colors.black} />
+            ) : (
+              <Text style={styles.submitText}>Send offer</Text>
+            )}
+          </Pressable>
+        </>
+      )}
     </ScrollView>
   );
 }

@@ -7,14 +7,9 @@ import { MessagesInboxClient } from '@/components/guild/messages-inbox-client';
 
 export const metadata = { title: 'Messages' };
 
-export default async function MessagesInboxPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ thread?: string }>;
-}) {
+export default async function MessagesInboxPage() {
   if (!IN_APP_MESSAGING_ENABLED) redirect('/dashboard');
 
-  const sp = await searchParams;
   const headersList = await headers();
   const host = headersList.get('host') || '';
   const tenant = getTenantByDomain(host);
@@ -37,7 +32,6 @@ export default async function MessagesInboxPage({
   return (
     <MessagesInboxClient
       currentUserId={user.id}
-      initialThreadId={sp.thread?.trim() || null}
       showNewMessage={showNewMessage}
       userRole={inboxUserRole}
       showCoachSessionHub={messagingAsCoach}

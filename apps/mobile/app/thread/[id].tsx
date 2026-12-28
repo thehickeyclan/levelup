@@ -20,7 +20,10 @@ import { typography } from '@/lib/theme';
 import { useAuth } from '@/lib/auth';
 import { notifyInboxUnreadChanged } from '@/lib/use-inbox-unread-realtime';
 
+import { shoeDetails, threadKind } from '@/lib/inbox-display';
+
 type Message = {
+  thread_id?: string;
   id: string;
   body?: string | null;
   content?: string | null;
@@ -30,7 +33,7 @@ type Message = {
   read_by?: string[];
 };
 
-type ThreadListing = { id: string; title: string; image_url: string | null };
+type ThreadListing = { size?: number | null; color?: string | null; id: string; title: string; image_url: string | null };
 
 /** Session-offer messages carry a web booking link; open it natively instead. */
 function sessionIdFromBody(body: string): string | null {
@@ -52,8 +55,16 @@ function displayBody(body: string): string {
 }
 
 export default function ThreadScreen() {
+  const { id, draft } = useLocalSearchParams<{ id: string; draft?: string }>();
+  return <Conversation key={id} id={id} initialDraft={draft} />;
+}
+
+function Conversation({ id, initialDraft }: { id: string; initialDraft?: string }) {
   const router = useRouter();
-  const { id, draft: initialDraft } = useLocalSearchParams<{ id: string; draft?: string }>();
+  const [kind, setKind] = useState<string>();
+  const [isGroup, setIsGroup] = useState(false);
+  const isInquiry = kind === 'coach_inquiry';
+  const isPublic = kind === 'listing_qa';
   const { user, role } = useAuth();
   const [messages, setMessages] = useState<Message[]>([]);
   const [listing, setListing] = useState<ThreadListing | null>(null);
@@ -80,10 +91,15 @@ export default function ThreadScreen() {
     try {
       const res = await apiFetch<{
         messages: Message[];
+        thread_type?: string;
+        is_public?: boolean;
+        is_group?: boolean;
         unread?: number;
         listing?: ThreadListing | null;
       }>(`/api/guild/messages/threads/${id}`);
-      const nextMessages = res.messages ?? [];
+      const nextMessages = (res.messages ?? []).filter(m => m.thread_id === id);
+      setIsGroup(!!res.is_group);
+      setKind(res.is_public ? 'listing_qa' : res.thread_type);
       setListing(res.listing ?? null);
       if ((res.unread ?? 0) > 0 && !firstUnreadId) {
         const firstUnread = nextMessages.find(
@@ -105,7 +121,7 @@ export default function ThreadScreen() {
 
   const send = useCallback(async () => {
     const body = draft.trim();
-    if (!id || !body || sending) return;
+    if (!kind || !id || !body || sending) return;
     setSending(true);
     setError(null);
     try {
@@ -122,7 +138,7 @@ export default function ThreadScreen() {
     } finally {
       setSending(false);
     }
-  }, [draft, id, load, sending]);
+  }, [draft, id, kind, load, sending]);
 
   useEffect(() => {
     void load();
@@ -157,6 +173,15 @@ export default function ThreadScreen() {
     );
   }
 
+  if (!kind) {
+    return <View style={styles.center}>
+      <Text style={styles.meta}>Couldn’t open this conversation.</Text>
+      <Pressable accessibilityRole="button" style={styles.offerRow} onPress={() => void load()}>
+        <Text style={styles.offerRowText}>Try again</Text>
+      </Pressable>
+    </View>;
+  }
+
   return (
     <KeyboardAvoidingView
       style={styles.screen}
@@ -176,10 +201,11 @@ export default function ThreadScreen() {
             <View style={[styles.listingImage, styles.listingImageEmpty]} />
           )}
           <View style={styles.listingCopy}>
-            <Text style={styles.listingAbout}>ABOUT THIS PAIR</Text>
+            <Text style={styles.listingAbout}>{kind ? threadKind({ id, thread_type: kind }) : 'View listing'}</Text>
             <Text style={styles.listingTitle} numberOfLines={1}>
               {listing.title}
             </Text>
+            {listing.size || listing.color ? <Text style={styles.meta}>{shoeDetails(listing.size, listing.color)}</Text> : null}
           </View>
           <Text style={styles.listingChevron}>›</Text>
         </Pressable>
@@ -216,8 +242,8 @@ export default function ThreadScreen() {
           const own = item.sender_id === user?.id;
           const seen = own && (item.read_by ?? []).some((readerId) => readerId !== user?.id);
           const rawBody = item.body ?? item.content ?? '';
-          const offerSessionId = sessionIdFromBody(rawBody);
-          const sessionRequest = sessionRequestFromBody(rawBody);
+          const offerSessionId = isInquiry ? sessionIdFromBody(rawBody) : null;
+          const sessionRequest = isInquiry ? sessionRequestFromBody(rawBody) : null;
           const canAcceptRequest =
             sessionRequest != null && !own && (role === 'coach' || role === 'admin');
           return (
@@ -235,7 +261,7 @@ export default function ThreadScreen() {
                 </Text>
                 <View style={[styles.bubble, own && styles.bubbleOwn]}>
                   <Text style={[styles.body, own && styles.bodyOwn]}>
-                    {displayBody(rawBody)}
+                    {isInquiry ? displayBody(rawBody) : rawBody}
                   </Text>
                   {canAcceptRequest && sessionRequest ? (
                     <Pressable
@@ -279,7 +305,7 @@ export default function ThreadScreen() {
         ListEmptyComponent={<Text style={styles.meta}>No messages in this thread.</Text>}
       />
       <View style={styles.composer}>
-        {role === 'coach' || role === 'admin' ? (
+        {(role === 'coach' || role === 'admin') && isInquiry ? (
           <Pressable
             style={styles.offerRow}
             onPress={() => router.push(`/offer-session?thread=${id}`)}
@@ -288,13 +314,13 @@ export default function ThreadScreen() {
           </Pressable>
         ) : null}
         <Text style={styles.channelHint}>
-          Sends in The Guild and alerts the recipient by app notification.
+          {isPublic ? 'Public on this listing. Leave out contact and payment details.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
         </Text>
         <View style={styles.inputRow}>
           <TextInput
             value={draft}
             onChangeText={(value) => setDraft(value.slice(0, 1000))}
-            placeholder="Write a message…"
+            placeholder={isPublic ? 'Write a public reply…' : 'Write a message…'}
             placeholderTextColor={colors.textSecondary}
             multiline
             style={styles.input}
@@ -305,12 +331,12 @@ export default function ThreadScreen() {
             onPress={() => void send()}
             disabled={!draft.trim() || sending}
             accessibilityRole="button"
-            accessibilityLabel="Send Guild message"
+            accessibilityLabel={isPublic ? 'Post public reply' : 'Send Guild message'}
           >
             {sending ? (
               <ActivityIndicator size="small" color={colors.background} />
             ) : (
-              <Text style={styles.sendText}>Send</Text>
+              <Text style={styles.sendText}>{isPublic ? 'Post' : 'Send'}</Text>
             )}
           </Pressable>
         </View>

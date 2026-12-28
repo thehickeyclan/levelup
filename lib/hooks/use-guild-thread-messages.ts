@@ -29,7 +29,7 @@ export function useGuildThreadMessages(threadId: string, currentUserId: string) 
       const res = await fetch(`/api/guild/messages/threads/${threadId}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load messages');
-      setMessages(data.messages ?? []);
+      setMessages((data.messages ?? []).filter((m: GuildMessageRow) => m.thread_id === threadId));
       void markRead();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load messages');
@@ -59,6 +59,7 @@ export function useGuildThreadMessages(threadId: string, currentUserId: string) 
         },
         async (payload) => {
           const row = payload.new as GuildMessageRow;
+          if (row.thread_id !== threadId) return;
           const createdAt =
             typeof row.created_at === 'string' && row.created_at
               ? row.created_at
@@ -81,7 +82,7 @@ export function useGuildThreadMessages(threadId: string, currentUserId: string) 
           void fetch(`/api/guild/messages/threads/${threadId}`)
             .then((r) => r.json())
             .then((d) => {
-              if (d.messages) setMessages(d.messages);
+              if (d.messages) setMessages(d.messages.filter((m: GuildMessageRow) => m.thread_id === threadId));
             })
             .catch(() => {});
           void markRead();

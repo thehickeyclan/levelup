@@ -10,48 +10,36 @@ function isSchemaColumnError(error: { code?: string; message?: string } | null |
   return error.code === 'PGRST204' || msg.includes('inquiry_parent_id') || msg.includes('inquiry_coach_id');
 }
 
-/** Match coach_inquiry thread by both participant ids (works before inquiry_* migration). */
-export async function findCoachInquiryByParticipants(
+// A guardian is also a participant in a child's thread. Membership alone
+// cannot identify the intended conversation.
+async function findCoachInquiry(
   supabase: SupabaseClient,
   parentId: string,
-  coachUserId: string
-): Promise<string | null> {
-  const { data: rows, error } = await supabase
-    .from('guild_threads')
-    .select('id, participant_ids')
-    .eq('thread_type', 'coach_inquiry')
-    .contains('participant_ids', [parentId, coachUserId]);
-
-  if (error) throw new Error(error.message);
-
-  const match = (rows ?? []).find((r) => {
-    const ids = new Set((r.participant_ids as string[]) ?? []);
-    return ids.has(parentId) && ids.has(coachUserId);
-  });
-  return (match?.id as string) ?? null;
-}
-
-export async function findCoachInquiryThreadId(
-  supabase: SupabaseClient,
-  parentId: string,
-  coachUserId: string
-): Promise<string | null> {
-  const byParticipants = await findCoachInquiryByParticipants(supabase, parentId, coachUserId);
-  if (byParticipants) return byParticipants;
-
-  const { data, error } = await supabase
-    .from('guild_threads')
-    .select('id')
+  coachUserId: string,
+  tenantSlug: string
+) {
+  const inquiries = () => supabase.from('guild_threads');
+  const { data: pair, error } = await inquiries()
+    .select('id, participant_ids, is_public')
+    .eq('tenant_slug', tenantSlug)
     .eq('thread_type', 'coach_inquiry')
     .eq('inquiry_parent_id', parentId)
     .eq('inquiry_coach_id', coachUserId)
     .maybeSingle();
+  if (pair) return { ...pair, legacy: false };
+  if (error && !isSchemaColumnError(error)) throw new Error(error.message);
 
-  if (error) {
-    if (isSchemaColumnError(error)) return null;
-    throw new Error(error.message);
-  }
-  return (data?.id as string) ?? null;
+  // Only reuse a legacy DM if it has no recorded pair and exactly two members.
+  let legacy = inquiries()
+    .select('id, participant_ids, is_public')
+    .eq('tenant_slug', tenantSlug)
+    .eq('thread_type', 'coach_inquiry')
+    .contains('participant_ids', [parentId, coachUserId])
+    .containedBy('participant_ids', [parentId, coachUserId]);
+  if (!error) legacy = legacy.is('inquiry_parent_id', null).is('inquiry_coach_id', null);
+  const { data, error: lookupError } = await legacy.limit(2).maybeSingle();
+  if (lookupError) throw new Error(lookupError.message);
+  return data ? { ...data, legacy: true } : null;
 }
 
 export async function ensureCoachInquiryThread(
@@ -61,42 +49,47 @@ export async function ensureCoachInquiryThread(
   coachUserId: string
 ): Promise<string> {
   const participantIds = new Set([parentId, coachUserId]);
-  const { data: recipientUser } = await supabase
+  const { data: recipientUser, error: recipientError } = await supabase
     .from('users')
     .select('role')
     .eq('id', parentId)
     .maybeSingle();
 
+  if (recipientError || !recipientUser) throw new Error('Could not verify conversation members');
+
   // Coach-to-youth conversations always include every linked guardian account.
   if (recipientUser?.role === 'youth_wrestler') {
-    const [{ data: youth }, { data: guardianLinks }] = await Promise.all([
+    const [{ data: youth, error: youthError }, { data: guardianLinks, error: linksError }] = await Promise.all([
       supabase.from('youth_wrestlers').select('parent_id').eq('id', parentId).maybeSingle(),
       supabase
         .from('youth_wrestler_parents')
         .select('parent_id')
         .eq('youth_wrestler_id', parentId),
     ]);
+    if (youthError || linksError) throw new Error('Could not verify family members');
     if (youth?.parent_id) participantIds.add(youth.parent_id as string);
     for (const link of guardianLinks ?? []) {
       if (link.parent_id) participantIds.add(link.parent_id as string);
     }
   }
 
-  const existing = await findCoachInquiryThreadId(supabase, parentId, coachUserId);
+  const existing = await findCoachInquiry(supabase, parentId, coachUserId, tenantSlug);
   if (existing) {
-    const { data: thread } = await supabase
-      .from('guild_threads')
-      .select('participant_ids')
-      .eq('id', existing)
-      .maybeSingle();
-    const merged = [...new Set([
-      ...((thread?.participant_ids as string[] | undefined) ?? []),
-      ...participantIds,
-    ])];
-    if (merged.length !== ((thread?.participant_ids as string[] | undefined) ?? []).length) {
-      await supabase.from('guild_threads').update({ participant_ids: merged }).eq('id', existing);
+    const members = new Set<string>(existing.participant_ids ?? []);
+    if (existing.is_public !== false || !members.has(parentId) || !members.has(coachUserId) ||
+        [...members].some(id => !participantIds.has(id)) ||
+        (existing.legacy && members.size !== participantIds.size)) {
+      throw new Error('Could not confirm the conversation members');
     }
-    return existing;
+    if (members.size !== participantIds.size) {
+      const { error: updateError } = await supabase.from('guild_threads')
+        .update({ participant_ids: [...participantIds] })
+        .eq('id', existing.id)
+        .eq('tenant_slug', tenantSlug)
+        .select('id').single();
+      if (updateError) throw new Error('Could not confirm the conversation members');
+    }
+    return existing.id as string;
   }
 
   const participants = [...participantIds];
@@ -122,7 +115,7 @@ export async function ensureCoachInquiryThread(
     .select('id')
     .single();
 
-  if (isSchemaColumnError(error)) {
+  if (isSchemaColumnError(error) && participants.length === 2) {
     ({ data: created, error } = await supabase
       .from('guild_threads')
       .insert(baseInsert)
@@ -195,8 +188,13 @@ export async function migrateLegacyCoachInquiriesForUser(
   }
 
   for (const { parentId, coachId } of pairs.values()) {
-    const threadId = await ensureCoachInquiryThread(admin, tenantSlug, parentId, coachId);
-    await migrateLegacyCoachInquiriesToGuild(admin, threadId, parentId, coachId);
+    // An ambiguous legacy pair must neither receive a copy nor block the rest of the inbox.
+    try {
+      const threadId = await ensureCoachInquiryThread(admin, tenantSlug, parentId, coachId);
+      await migrateLegacyCoachInquiriesToGuild(admin, threadId, parentId, coachId);
+    } catch {
+      console.warn('Skipped unverified legacy conversation');
+    }
   }
 }
 

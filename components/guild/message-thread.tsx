@@ -69,7 +69,13 @@ function SenderAvatar({
   );
 }
 
-export function MessageThread({
+// Remount all composer, request and subscription state when the destination changes.
+export function MessageThread(props: MessageThreadProps) {
+  return <ThreadBody key={props.threadId} {...props} />;
+}
+
+function ThreadBody({
+  isPublic = false,
   threadId,
   currentUserId,
   placeholder = 'Write a message…',
@@ -123,7 +129,7 @@ export function MessageThread({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !initialDraft) {
+    if (e.key === 'Enter' && !e.shiftKey && !initialDraft && !isPublic && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send();
     }
@@ -175,7 +181,10 @@ export function MessageThread({
         {loading ? (
           <p className="text-xs text-muted-foreground text-center py-6">Loading messages…</p>
         ) : error ? (
-          <p className="text-xs text-destructive text-center py-6">{error}</p>
+          <div role="alert" className="text-sm text-center">
+            <p>Couldn’t load this conversation.</p>
+            <Button variant="link" onClick={() => void refresh()}>Try again</Button>
+          </div>
         ) : messages.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-6">No messages yet.</p>
         ) : (
@@ -256,26 +265,28 @@ export function MessageThread({
       {!readOnly ? (
         <div className="border-t border-border p-2 bg-background space-y-2">
           <p className="text-[11px] text-muted-foreground">
-            Sends in The Guild and alerts the recipient by app notification.
+            {isPublic ? 'Public on this listing. Leave out contact and payment details.' : 'Sent in The Guild.'}
           </p>
           <div className="flex gap-2 items-end">
             <Textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
               onKeyDown={onKeyDown}
-              placeholder={placeholder}
+              placeholder={isPublic ? 'Write a public reply…' : placeholder}
+              aria-label={isPublic ? 'Public reply' : 'Message'}
+              disabled={loading || !!error || sending}
               rows={1}
-              className="min-h-[40px] max-h-[72px] resize-none text-sm"
+              className="min-h-[44px] max-h-[72px] resize-none"
             />
             <Button
               type="button"
-              size="icon"
+              size={isPublic ? 'sm' : 'icon'}
               className="shrink-0 bg-accent text-accent-foreground"
-              disabled={!draft.trim() || sending}
+              disabled={loading || !!error || !draft.trim() || sending}
               onClick={() => void send()}
-              aria-label="Send Guild message"
+              aria-label={isPublic ? 'Post public reply' : 'Send Guild message'}
             >
-              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : isPublic ? 'Post' : <Send className="h-4 w-4" />}
             </Button>
           </div>
         </div>

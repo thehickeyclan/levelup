@@ -51,13 +51,15 @@ export async function GET(
 
   // Marketplace threads: surface which shoe the conversation is about, so
   // clients can pin a listing card above the messages.
-  let listing: { id: string; title: string; image_url: string | null } | null = null;
+  const { data: threadRow } = await admin
+    .from('guild_threads')
+    .select('thread_type, is_public, participant_ids, listing_id, offer_id, order_id')
+    .eq('id', threadId)
+    .eq('tenant_slug', tenant.slug)
+    .maybeSingle();
+  if (!threadRow?.thread_type) return NextResponse.json({ error: 'Conversation unavailable' }, { status: 404 });
+  let listing: { id: string; size: number | null; color: string | null; title: string; image_url: string | null } | null = null;
   try {
-    const { data: threadRow } = await admin
-      .from('guild_threads')
-      .select('listing_id, offer_id, order_id')
-      .eq('id', threadId)
-      .maybeSingle();
     let listingId = threadRow?.listing_id as string | null;
     if (!listingId && threadRow?.offer_id) {
       const { data: offer } = await admin
@@ -79,7 +81,7 @@ export async function GET(
       const { data: l } = await admin
         .from('market_listings')
         .select(
-          'id, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
+          'id, title, brand, model, size, color_family, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
         )
         .eq('id', listingId)
         .maybeSingle();
@@ -95,7 +97,9 @@ export async function GET(
         )[0];
         listing = {
           id: l.id as string,
-          title: (l.title as string) || [l.brand, l.model].filter(Boolean).join(' '),
+          size: l.size ?? null,
+          color: l.color_family ?? null,
+          title: [l.brand, l.model].filter(Boolean).join(' ') || (l.title as string),
           image_url:
             (primary?.use_clean && primary?.clean_public_url
               ? primary.clean_public_url
@@ -107,5 +111,6 @@ export async function GET(
     console.warn('Thread listing context failed (non-fatal):', e);
   }
 
-  return NextResponse.json({ messages, unread, listing });
+  return NextResponse.json({ messages, unread, listing, thread_type: threadRow.thread_type, is_public: threadRow.is_public,
+    is_group: (threadRow.participant_ids?.length ?? 0) > 2 });
 }

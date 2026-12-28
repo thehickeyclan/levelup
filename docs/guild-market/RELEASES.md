@@ -21,7 +21,7 @@ As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) 
 | Work | Evidence | Hold |
 | --- | --- | --- |
 | [#23](https://github.com/thehickeyclan/levelup/pull/23) · [DM preview](https://levelup-git-feat-guild-listing-dm-matthickey-gyaanais-projects.vercel.app/market) | Original head 339770e1 passed 345 tests. Independent re-review found an admin read gap, missing preference handling, inaccessible public replies and empty draft crowding. | Verify the follow-up fixes and participant policy before enabling listing DMs. |
-| [#24](https://github.com/thehickeyclan/levelup/pull/24) · [Market preview](https://levelup-git-feat-guild-coll-04eaa0-matthickey-gyaanais-projects.vercel.app/market) | Original head 4b878dd5 passed 358 tests, both type checks, web build, iOS bundle export, security and traffic reads and Vercel preview. Tested sample components at 320, 375 and 390 px. | Depends on #23. Hold transaction activation pending address exchange, payout policy and two-account payment validation. |
+| [#24](https://github.com/thehickeyclan/levelup/pull/24) · [Market preview](https://levelup-git-feat-guild-coll-04eaa0-matthickey-gyaanais-projects.vercel.app/market) | Original head 4b878dd5 passed 358 tests, both type checks, web build, iOS bundle export, security and traffic reads and Vercel preview. Tested sample components at 320, 375 and 390 px. | 4b878dd5 includes #23 at 339770e1 and needs the follow-up changes. Hold transaction activation pending address exchange, payout policy and two-account payment validation. |
 
 ## Verification log
 

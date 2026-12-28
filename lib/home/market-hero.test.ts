@@ -35,7 +35,7 @@ describe('Guild homepage', () => {
     expect(page).toContain('href="/market"');
     expect(page).toContain('href="/market/listing/new"');
     expect(page).toContain('href="/training?tab=coaches"');
-    expect(page).not.toContain('Latest pairs');
+    expect(page).not.toContain('Featured pairs');
   });
 
   it('keeps the dedicated coaches page focused on training', async () => {

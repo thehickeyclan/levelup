@@ -35,7 +35,7 @@ export function ShoeCarousel({ shoes }: { shoes: HomeShoe[] }) {
   return (
     <div className="min-w-0">
       <div className="mb-3 flex min-h-11 items-center justify-between">
-        <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-accent-light">Latest pairs</h2>
+        <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-accent-light">Featured pairs</h2>
         {!(edges.start && edges.end) && (
           <div className="flex gap-2">
             <button
@@ -59,7 +59,7 @@ export function ShoeCarousel({ shoes }: { shoes: HomeShoe[] }) {
       </div>
       <ul
         ref={rail}
-        aria-label="Recently listed wrestling shoes"
+        aria-label="Featured wrestling shoes"
         className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 motion-safe:scroll-smooth sm:gap-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {shoes.map((shoe, index) => (

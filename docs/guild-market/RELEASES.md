@@ -2,7 +2,7 @@
 
 As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
 
-**Current verdict — hold the two application releases.** Existing production stays operational. The collector schema is present. Both participant-read policies are installed. Signed-in test account verification remains open. Trade address handling and cash payout policy are unresolved.
+**December 28 release sequence.** Messaging merged first, followed by a separate collector build. Keep the exchange changes in #24 on hold. Trade address handling and cash payout policy are unresolved.
 
 ## Production baseline
 
@@ -22,7 +22,7 @@ As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) 
 
 | Work | Evidence | Hold |
 | --- | --- | --- |
-| [#23](https://github.com/thehickeyclan/levelup/pull/23) · [DM preview](https://levelup-git-feat-guild-listing-dm-matthickey-gyaanais-projects.vercel.app/market) | Original head 339770e1 passed 345 tests. Independent re-review found an admin read gap, missing preference handling, inaccessible public replies and empty draft crowding. | Fixes included in c7aa255e. Test with signed-in accounts before enabling listing DMs. |
+| [#23](https://github.com/thehickeyclan/levelup/pull/23) · [DM preview](https://levelup-git-feat-guild-listing-dm-matthickey-gyaanais-projects.vercel.app/market) | Original head 339770e1 passed 345 tests. Independent re-review found an admin read gap, missing preference handling, inaccessible public replies and empty draft crowding. | Merged at a3f0ccf0 after isolated HTTP testing. See below for scope. |
 | [#24](https://github.com/thehickeyclan/levelup/pull/24) · [Market preview](https://levelup-git-feat-guild-coll-04eaa0-matthickey-gyaanais-projects.vercel.app/market) | Original head 4b878dd5 passed 358 tests, both type checks, web build, iOS bundle export, security and traffic reads and Vercel preview. Tested sample components at 320, 375 and 390 px. | 8dcc3948 includes the #23 fixes. 370 tests, both type checks, build, iOS export and preview search passed. Hold transaction activation pending address exchange, payout policy and two-account payment validation. |
 
 ## Verification log
@@ -48,13 +48,17 @@ Engineering verified the Guild production dashboard showed a successful result a
 
 The [#23 preview](https://github.com/thehickeyclan/levelup/commit/c7aa255eacb935aa88b015d9db37f1b132355a9f) passed Vercel. On that app code, the expanded local suite passed 350 tests. The new route test uses simulated identities and mocked database and notification clients. It covers opening from a listing, replying from a public question, both send directions, shoe context, unread count, bystander and unrelated admin denial, blocking and private notification content. The isolated PostgreSQL policy test also passed. Neither check used real customer accounts.
 
-Engineering still needs a signed-in exchange with dedicated test accounts in an isolated environment. Preserve the restrictive policies and existing messages if application rollback is necessary. Verify the web deployment and native distribution separately.
+The local exchange below supersedes the isolated test hold. Preserve the restrictive policies and existing messages if application rollback is necessary. Verify the web deployment and native distribution separately.
 
-### #24 follow-up · December 28
+### December 28 · messaging and collector release
 
-The combined branch includes the #23 app changes from c7aa255e and the added tests and documentation from 175c6e82. [#25](https://github.com/thehickeyclan/levelup/pull/25) merged only the six shared documents into main at e6783760. The customer application baseline remains #22.
+- Engineering merged [#23](https://github.com/thehickeyclan/levelup/pull/23) at [a3f0ccf0](https://github.com/thehickeyclan/levelup/commit/a3f0ccf0a700ba100927a9dec6361fe6a9995fc3). Testing at 175c6e82 used the real Next.js routes, Supabase clients, three local test sign-ins, local auth and REST adapters and isolated PostgreSQL. A web cookie buyer and bearer seller exchanged replies on the right pair. An unrelated admin got 403. Notification content was generic. No external send or hosted customer test.
+- The collector release separates search, scanner, Vault, Wanted, matching, sharing, seller and listing improvements, message actions and activity reporting from [#24](https://github.com/thehickeyclan/levelup/pull/24). The exchange branch retains both shipment legs, receipt confirmation, linked order updates, dispute handling and payout guards. Payment, order, trade, shipping and webhook routes stay at the production baseline.
+- 362 tests, both type checks, web build, isolated iOS bundle export and independent security and traffic reviews passed. Native distribution and physical-device testing are outstanding. The database already has the collector migration. Do not run it again.
+- Check Vercel and public search after merge. Roll back the collector application independently to a3f0ccf0 if needed. Preserve collector data, privacy policies and all transaction records. Never mark a hosted or App Store release based solely on local checks.
 
-- 371 tests in 63 files, web and native type checks, Next.js production build and iOS bundle export passed. No hardware test or App Store release.
-- Synthetic route tests exercised outsider rejection, wrong-side confirmation, stale revision, unpaid trade, dispute freeze, both receipts, seller-only sale address access, Stripe amount and dispute mismatches, missing receipts and repeat payout recording. These are mocked dependencies. They do not establish real payment, carrier or two-account behavior.
-- Search now preserves numeric model names, retries a transient read once and distinguishes failed inventory or listing fetches from zero results. Tests cover errors in both stages, search miss counting failure and model/size parsing. The 8dcc3948 preview returned 61 distinct eligible listings. Three numeric models matched the requested size.
-- Still on hold for signed-in messaging checks, private two-way shipping, cash settlement and a full test-mode exchange. Keep founder supply separate from independent uptake.
+### December 28 · remaining #24 work
+
+[Messaging #23](https://github.com/thehickeyclan/levelup/pull/23) deployed on Vercel. Live Market returned 200 and the signed-out DM opener returned 401. [Collector #26](https://github.com/thehickeyclan/levelup/pull/26) merged at [d5ef8394](https://github.com/thehickeyclan/levelup/commit/d5ef8394b423384fe6824956cb75c35c8056118a). The preview returned 61 distinct pairs, accurate size and numeric model results, an empty result for a nonexistent pair, and 401 for anonymous collector and DM requests.
+
+Engineering reconciled the exchange draft with main. Compared with a7a23571, only documentation and branch history changed. 371 tests and both type checks passed. The remaining draft covers trade shipment and receipt tracking, linked order and dispute handling, shipping and manual payout recording. Do not merge before resolving address handling and cash settlement, then validating two-party transactions in test mode. Roll back only the draft if a release check fails. Keep the two prior web releases and existing database policies in place.

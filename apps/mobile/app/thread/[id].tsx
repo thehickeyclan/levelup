@@ -34,7 +34,14 @@ type Message = {
   read_by?: string[];
 };
 
-type ThreadListing = { size?: number | null; color?: string | null; id: string; title: string; image_url: string | null };
+type ThreadListing = {
+  action?: string | null;
+  size?: number | null;
+  color?: string | null;
+  id: string;
+  title: string;
+  image_url: string | null;
+};
 
 /** Session-offer messages carry a web booking link; open it natively instead. */
 function sessionIdFromBody(body: string): string | null {
@@ -43,9 +50,7 @@ function sessionIdFromBody(body: string): string | null {
 }
 
 /** Parent session requests end with a [request:format:date:time] token (see request-session.tsx). */
-function sessionRequestFromBody(
-  body: string
-): { format: string; date: string; time: string } | null {
+function sessionRequestFromBody(body: string): { format: string; date: string; time: string } | null {
   const match = body.match(/\[request:(private|partner|small_group):(\d{4}-\d{2}-\d{2}):(\d{2}:\d{2})\]/);
   return match ? { format: match[1], date: match[2], time: match[3] } : null;
 }
@@ -73,7 +78,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState(() =>
-    typeof initialDraft === 'string' ? initialDraft.slice(0, 1000) : ''
+    typeof initialDraft === 'string' ? initialDraft.slice(0, 1000) : '',
   );
   const [sending, setSending] = useState(false);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
@@ -100,16 +105,14 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
         unread?: number;
         listing?: ThreadListing | null;
       }>(`/api/guild/messages/threads/${id}`);
-      const nextMessages = (res.messages ?? []).filter(m => m.thread_id === id);
+      const nextMessages = (res.messages ?? []).filter((m) => m.thread_id === id);
       setIsSeller(!!res.is_seller);
       setIsGroup(!!res.is_group);
       setKind(res.is_public ? 'listing_qa' : res.thread_type);
       setListing(res.listing ?? null);
       if ((res.unread ?? 0) > 0 && !firstUnreadId) {
         const firstUnread = nextMessages.find(
-          (message) =>
-            message.sender_id !== user?.id &&
-            !(message.read_by ?? []).includes(user?.id ?? '')
+          (message) => message.sender_id !== user?.id && !(message.read_by ?? []).includes(user?.id ?? ''),
         );
         if (firstUnread) setFirstUnreadId(firstUnread.id);
       }
@@ -123,18 +126,20 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
     }
   }, [firstUnreadId, id, markRead, user?.id]);
 
-  const otherSender = messages.find(m => m.sender_id && m.sender_id !== user?.id)?.sender_id;
+  const otherSender = messages.find((m) => m.sender_id && m.sender_id !== user?.id)?.sender_id;
   async function moderateDM(block: boolean) {
     if (!otherSender || !user?.id) return;
     try {
       if (block) {
         await apiFetch('/api/guild/messages/blocks', {
-          method: 'POST', body: JSON.stringify({ threadId: id, blockedUserId: otherSender }),
+          method: 'POST',
+          body: JSON.stringify({ threadId: id, blockedUserId: otherSender }),
         });
         Alert.alert('Blocked', 'Direct messages between you have stopped. You can still report this chat.');
       } else {
         await apiFetch('/api/mobile/report', {
-          method: 'POST', body: JSON.stringify({ listingDM: true, targetType: 'thread', targetId: id }),
+          method: 'POST',
+          body: JSON.stringify({ listingDM: true, targetType: 'thread', targetId: id }),
         });
         Alert.alert('Report sent to Guild staff');
       }
@@ -145,8 +150,9 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
   async function openDM(questionId?: string) {
     if (!listing) return;
     try {
-      const chat = await apiFetch<{id:string}>('/api/guild/messages/threads', {
-        method:'POST', body:JSON.stringify({listingId:listing.id,questionId}),
+      const chat = await apiFetch<{ id: string }>('/api/guild/messages/threads', {
+        method: 'POST',
+        body: JSON.stringify({ listingId: listing.id, questionId }),
       });
       router.push(`/thread/${chat.id}`);
     } catch {
@@ -192,7 +198,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
         },
         () => {
           void load();
-        }
+        },
       )
       .subscribe();
     return () => {
@@ -209,12 +215,14 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
   }
 
   if (!kind) {
-    return <View style={styles.center}>
-      <Text style={styles.meta}>Couldn’t open this conversation.</Text>
-      <Pressable accessibilityRole="button" style={styles.offerRow} onPress={() => void load()}>
-        <Text style={styles.offerRowText}>Try again</Text>
-      </Pressable>
-    </View>;
+    return (
+      <View style={styles.center}>
+        <Text style={styles.meta}>Couldn’t open this conversation.</Text>
+        <Pressable accessibilityRole="button" style={styles.offerRow} onPress={() => void load()}>
+          <Text style={styles.offerRowText}>Try again</Text>
+        </Pressable>
+      </View>
+    );
   }
 
   return (
@@ -236,27 +244,56 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
             <View style={[styles.listingImage, styles.listingImageEmpty]} />
           )}
           <View style={styles.listingCopy}>
-            <Text style={styles.listingAbout}>{kind ? threadKind({ id, thread_type: kind }) : 'View listing'}</Text>
+            <Text style={styles.listingAbout}>
+              {kind ? threadKind({ id, thread_type: kind }) : 'View listing'}
+            </Text>
             <Text style={styles.listingTitle} numberOfLines={1}>
               {listing.title}
             </Text>
-            {listing.size || listing.color ? <Text style={styles.meta}>{shoeDetails(listing.size, listing.color)}</Text> : null}
+            {listing.size || listing.color ? (
+              <Text style={styles.meta}>{shoeDetails(listing.size, listing.color)}</Text>
+            ) : null}
           </View>
           <Text style={styles.listingChevron}>›</Text>
         </Pressable>
       ) : null}
-      {kind === 'listing_dm' ? (otherSender && user?.id ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24 }}>
-          <Pressable style={{ minHeight: 44, justifyContent: 'center' }} onPress={() =>
-            Alert.alert('Report this chat to Guild staff?', undefined, [
-              { text: 'Cancel', style: 'cancel' }, { text: 'Report', onPress: () => void moderateDM(false) },
-            ])}><Text style={moderationStyles.reportText}>Report chat</Text></Pressable>
-          <Pressable style={{ minHeight: 44, justifyContent: 'center' }} onPress={() =>
-            Alert.alert('Stop direct messages with this person?', undefined, [
-              { text: 'Cancel', style: 'cancel' }, { text: 'Block', onPress: () => void moderateDM(true) },
-            ])}><Text style={moderationStyles.reportText}>Block</Text></Pressable>
-        </View>
-      ) : null) : messages.length > 0 ? (
+      {kind === 'listing_dm' && listing?.action && !isSeller && (
+        <Pressable
+          accessibilityRole="button"
+          style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44 }}
+          onPress={() => router.push(('/make-offer/' + listing.id) as never)}
+        >
+          <Text style={styles.listingTitle}>{listing.action} →</Text>
+        </Pressable>
+      )}
+      {kind === 'listing_dm' ? (
+        otherSender && user?.id ? (
+          <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24 }}>
+            <Pressable
+              style={{ minHeight: 44, justifyContent: 'center' }}
+              onPress={() =>
+                Alert.alert('Report this chat to Guild staff?', undefined, [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Report', onPress: () => void moderateDM(false) },
+                ])
+              }
+            >
+              <Text style={moderationStyles.reportText}>Report chat</Text>
+            </Pressable>
+            <Pressable
+              style={{ minHeight: 44, justifyContent: 'center' }}
+              onPress={() =>
+                Alert.alert('Stop direct messages with this person?', undefined, [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Block', onPress: () => void moderateDM(true) },
+                ])
+              }
+            >
+              <Text style={moderationStyles.reportText}>Block</Text>
+            </Pressable>
+          </View>
+        ) : null
+      ) : messages.length > 0 ? (
         // No report link on an empty thread — there is nothing to report yet,
         // and the bare link at the top invited accidental taps (a real Sep 11
         // "report" turned out to be a zero-message thread).
@@ -290,8 +327,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
           const rawBody = item.body ?? item.content ?? '';
           const offerSessionId = isInquiry ? sessionIdFromBody(rawBody) : null;
           const sessionRequest = isInquiry ? sessionRequestFromBody(rawBody) : null;
-          const canAcceptRequest =
-            sessionRequest != null && !own && (role === 'coach' || role === 'admin');
+          const canAcceptRequest = sessionRequest != null && !own && (role === 'coach' || role === 'admin');
           return (
             <>
               {item.id === firstUnreadId ? (
@@ -303,7 +339,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
               ) : null}
               <View style={[styles.messageRow, own && styles.messageRowOwn]}>
                 <Text style={[styles.sender, own && styles.senderOwn]}>
-                  {own ? 'You' : item.sender_name ?? 'Member'}
+                  {own ? 'You' : (item.sender_name ?? 'Member')}
                 </Text>
                 <View style={[styles.bubble, own && styles.bubbleOwn]}>
                   <Text style={[styles.body, own && styles.bodyOwn]}>
@@ -314,7 +350,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
                       style={styles.offerButton}
                       onPress={() =>
                         router.push(
-                          `/offer-session?thread=${id}&format=${sessionRequest.format}&date=${sessionRequest.date}&time=${sessionRequest.time}`
+                          `/offer-session?thread=${id}&format=${sessionRequest.format}&date=${sessionRequest.date}&time=${sessionRequest.time}`,
                         )
                       }
                     >
@@ -357,10 +393,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
       />
       <View style={styles.composer}>
         {(role === 'coach' || role === 'admin') && isInquiry ? (
-          <Pressable
-            style={styles.offerRow}
-            onPress={() => router.push(`/offer-session?thread=${id}`)}
-          >
+          <Pressable style={styles.offerRow} onPress={() => router.push(`/offer-session?thread=${id}`)}>
             <Text style={styles.offerRowText}>⚡ Offer a session</Text>
           </Pressable>
         ) : null}
@@ -370,13 +403,21 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
           </Pressable>
         )}
         <Text style={styles.channelHint}>
-          {isPublic ? 'Public on this listing. Keep contact details private.' : kind === 'listing_dm' ? 'Private DM · Off the listing. Guild staff can review reports.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
+          {isPublic
+            ? 'Public on this listing. Keep contact details private.'
+            : kind === 'listing_dm'
+              ? 'Private DM · Off the listing. Guild staff can review reports.'
+              : isGroup
+                ? 'Everyone in this group can read your reply.'
+                : 'Sent in The Guild.'}
         </Text>
         <View style={styles.inputRow}>
           <TextInput
             value={draft}
             onChangeText={(value) => setDraft(value.slice(0, 1000))}
-            placeholder={isPublic ? 'Public reply…' : kind === 'listing_dm' ? 'Private DM…' : 'Write a message…'}
+            placeholder={
+              isPublic ? 'Public reply…' : kind === 'listing_dm' ? 'Private DM…' : 'Write a message…'
+            }
             placeholderTextColor={colors.textSecondary}
             multiline
             style={styles.input}
@@ -387,12 +428,16 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
             onPress={() => void send()}
             disabled={!draft.trim() || sending}
             accessibilityRole="button"
-            accessibilityLabel={isPublic ? 'Post public reply' : kind === 'listing_dm' ? 'Send DM' : 'Send Guild message'}
+            accessibilityLabel={
+              isPublic ? 'Post public reply' : kind === 'listing_dm' ? 'Send DM' : 'Send Guild message'
+            }
           >
             {sending ? (
               <ActivityIndicator size="small" color={colors.background} />
             ) : (
-              <Text style={styles.sendText}>{isPublic ? 'Post publicly' : kind === 'listing_dm' ? 'Send DM' : 'Send'}</Text>
+              <Text style={styles.sendText}>
+                {isPublic ? 'Post publicly' : kind === 'listing_dm' ? 'Send DM' : 'Send'}
+              </Text>
             )}
           </Pressable>
         </View>
@@ -496,5 +541,10 @@ const styles = StyleSheet.create({
 
 const moderationStyles = StyleSheet.create({
   reportRow: { alignItems: 'center', paddingVertical: 6 },
-  reportText: { ...typography.body, color: colors.textSecondary, fontSize: 11, textDecorationLine: 'underline' },
+  reportText: {
+    ...typography.body,
+    color: colors.textSecondary,
+    fontSize: 11,
+    textDecorationLine: 'underline',
+  },
 });

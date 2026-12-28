@@ -1,4 +1,4 @@
-import {listingAmountError} from '@/lib/market/fees';
+import { listingAmountError } from '@/lib/market/fees';
 import { correctCombatCopy } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient, createAdminClientIfAvailable } from '@/lib/supabase/admin';
@@ -36,20 +36,25 @@ import { matchColorwayProfile, parseColorwayProfiles } from '@/lib/market/shoe-i
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 async function applyListingUpdate(
-  supabase: SupabaseClient, id: string, updates: Record<string, unknown>, tenant: string,
-  previous: { seller_id: string; status: string; listing_type: string }
+  supabase: SupabaseClient,
+  id: string,
+  updates: Record<string, unknown>,
+  tenant: string,
+  previous: { seller_id: string; status: string; listing_type: string },
 ) {
   let payload = { ...updates };
-  const write = () => supabase.from('market_listings')
-    .update(payload)
-    .eq('tenant_slug', tenant)
-    .eq('id', id)
-    .eq('seller_id', previous.seller_id)
-    .eq('status', previous.status)
-    .eq('listing_type', previous.listing_type)
-    .is('locked_buyer_id', null)
-    .select()
-    .single();
+  const write = () =>
+    supabase
+      .from('market_listings')
+      .update(payload)
+      .eq('tenant_slug', tenant)
+      .eq('id', id)
+      .eq('seller_id', previous.seller_id)
+      .eq('status', previous.status)
+      .eq('listing_type', previous.listing_type)
+      .is('locked_buyer_id', null)
+      .select()
+      .single();
   for (let attempt = 0; attempt < 3; attempt++) {
     const result = await write();
     if (!result.error) return result;
@@ -93,7 +98,7 @@ async function applyListingUpdate(
 async function fetchListingForDetail(
   supabase: SupabaseClient,
   tenantSlug: string,
-  id: string
+  id: string,
 ): Promise<Record<string, unknown> | null> {
   const attempts: { images: string | null; ai: boolean }[] = [
     { images: MARKET_LISTING_IMAGE_FIELDS_WITH_ID, ai: true },
@@ -239,13 +244,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
             supabase,
             brand,
             model,
-            (listing.colorway as string | null) ?? null
+            (listing.colorway as string | null) ?? null,
           )
         : null;
 
     const conditionRead = publicListingConditionRead(
       extractListingConditionRead(listing, wearState),
-      isOwner
+      isOwner,
     );
 
     // Seller-only (Matt, 18 Nov): the value reference and evidence are
@@ -278,7 +283,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         const entry = await findCatalogEntry(
           createAdminClientIfAvailable(tenant.slug) ?? supabase,
           brand,
-          model
+          model,
         );
         const profiles = entry ? parseColorwayProfiles(entry.colorway_profiles) : [];
         const verdict = evaluateRepriceNudge({
@@ -350,18 +355,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   let existingResult = await supabase
     .from('market_listings')
     .select(
-      'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity, accepts_offers'
+      'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity, accepts_offers',
     )
-    .eq('tenant_slug', tenant.slug).eq('id', id)
+    .eq('tenant_slug', tenant.slug)
+    .eq('id', id)
     .single();
 
   if (existingResult.error && isMissingColumnError(existingResult.error.message, 'accepts_offers')) {
     existingResult = await supabase
       .from('market_listings')
       .select(
-        'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity'
+        'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity',
       )
-      .eq('tenant_slug', tenant.slug).eq('id', id)
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', id)
       .single();
   }
 
@@ -438,7 +445,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const prevPrice = existing.price_cents as number | null | undefined;
   const nextPrice = (updates.price_cents !== undefined ? updates.price_cents : prevPrice) as number | null;
 
-  const amountError = listingAmountError((updates.status ?? existing.status) === 'active' && nextType === 'sell' ? nextPrice : null, updates.shipping_cents);
+  const amountError = listingAmountError(
+    (updates.status ?? existing.status) === 'active' && nextType === 'sell' ? nextPrice : null,
+    updates.shipping_cents,
+  );
   if (amountError) return NextResponse.json({ error: amountError }, { status: 400 });
 
   if (updates.accepts_offers !== undefined || nextType !== prevType || updates.price_cents !== undefined) {
@@ -453,11 +463,25 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     updates.accepts_offers = normalizeListingAcceptsOffers(nextType, nextPrice, acceptsOffersInput);
   }
 
-  if (updates.status === 'active') {
+  if (
+    updates.status === 'active' ||
+    (existing.status === 'active' &&
+      (updates.listing_type !== undefined || updates.accepts_offers !== undefined))
+  ) {
+    const publicDeal =
+      nextType !== 'collection' || (updates.accepts_offers ?? existing.accepts_offers) !== false;
     const { count } = await supabase
       .from('market_listing_images')
       .select('id', { count: 'exact', head: true })
       .eq('listing_id', id);
+    if (publicDeal && (count ?? 0) < 3)
+      return NextResponse.json(
+        {
+          error:
+            'Add three photos before taking offers, selling or trading. Show both shoes, the soles and the size tag.',
+        },
+        { status: 400 },
+      );
     if (!count || count < 1) {
       return NextResponse.json({ error: 'Add at least one photo before publishing.' }, { status: 400 });
     }
@@ -471,14 +495,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           error: constraints.blocked_reason ?? 'Cannot change listing mode right now.',
           active_trade_id: constraints.active_trade_id,
         },
-        { status: 409 }
+        { status: 409 },
       );
     }
   }
 
   const { data, error } = await applyListingUpdate(supabase, id, updates, tenant.slug, existing);
   if (error?.code === 'PGRST116') {
-    return NextResponse.json({ error: 'Listing changed. Check My Vault before trying again.' }, { status: 409 });
+    return NextResponse.json(
+      { error: 'Listing changed. Check My Vault before trying again.' },
+      { status: 409 },
+    );
   }
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -500,15 +527,24 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   };
 
   // Draft edits must never send a drop or a listing change alert.
-  const followEvents = prevStatus === 'draft' || nextStatus === 'draft' ? [] : detectListingFollowEvents(
-    { listing_type: prevType, status: prevStatus, price_cents: prevPrice },
-    { listing_type: nextType, status: nextStatus, price_cents: nextPrice }
-  );
+  const followEvents =
+    prevStatus === 'draft' || nextStatus === 'draft'
+      ? []
+      : detectListingFollowEvents(
+          { listing_type: prevType, status: prevStatus, price_cents: prevPrice },
+          { listing_type: nextType, status: nextStatus, price_cents: nextPrice },
+        );
   for (const event of followEvents) {
     void notifyListingFollowers(tenant.slug, listingMeta, event);
   }
 
-  if (prevStatus === 'active' && nextStatus === 'active' && prevType === 'collection' && updates.listing_type === 'sell' && data) {
+  if (
+    prevStatus === 'active' &&
+    nextStatus === 'active' &&
+    prevType === 'collection' &&
+    updates.listing_type === 'sell' &&
+    data
+  ) {
     void notifySellerDropFollowers(tenant.slug, existing.seller_id as string, {
       id: data.id as string,
       title: data.title as string,
@@ -556,7 +592,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (pendingOfferCount && pendingOfferCount > 0) {
     return NextResponse.json(
       { error: 'Resolve pending offers before deleting this listing.' },
-      { status: 409 }
+      { status: 409 },
     );
   }
 
@@ -569,7 +605,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (openOrderCount && openOrderCount > 0) {
     return NextResponse.json(
       { error: 'This listing has an order in progress and cannot be deleted.' },
-      { status: 409 }
+      { status: 409 },
     );
   }
 

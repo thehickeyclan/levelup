@@ -1,14 +1,5 @@
 import { useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { apiFetch } from '@/lib/api';
@@ -159,16 +150,15 @@ export default function ShoeScanScreen() {
   const value = scan?.value;
   const counts = scan?.counts;
   const ig = scan?.ig;
-  const confidencePct =
-    identified?.confidence != null ? Math.round(identified.confidence * 100) : null;
+  const confidencePct = identified?.confidence != null ? Math.round(identified.confidence * 100) : null;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.kicker}>SCANNER</Text>
       <Text style={styles.heading}>What's it worth?</Text>
       <Text style={styles.sub}>
-        Snap any wrestling shoe. AI identifies the pair and shows its real market value — free, and
-        nothing gets listed.
+        Snap any wrestling shoe. AI identifies the pair and shows its real market value — free, and nothing
+        gets listed.
       </Text>
 
       {!scan ? (
@@ -207,9 +197,7 @@ export default function ShoeScanScreen() {
               <Text style={styles.scanButtonText}>Identify & value</Text>
             )}
           </Pressable>
-          {scanning ? (
-            <Text style={styles.hint}>Checking your photos against the Guild catalog…</Text>
-          ) : null}
+          {scanning ? <Text style={styles.hint}>Checking your photos against the Guild catalog…</Text> : null}
         </>
       ) : (
         <>
@@ -245,8 +233,7 @@ export default function ShoeScanScreen() {
               <Text style={styles.resultKicker}>GUILD VALUE ESTIMATE</Text>
               <Text style={styles.valueBig}>~{dollars(value.mid_cents)}</Text>
               <Text style={styles.valueRange}>
-                Range {dollars(value.low_cents)}–{dollars(value.high_cents)} · {value.confidence}{' '}
-                confidence
+                Range {dollars(value.low_cents)}–{dollars(value.high_cents)} · {value.confidence} confidence
               </Text>
               <Text style={styles.valueNote}>{value.note}</Text>
               {counts ? (
@@ -267,10 +254,9 @@ export default function ShoeScanScreen() {
             <View style={styles.igCard}>
               <Text style={styles.resultKicker}>RESALE HISTORY {ig.span}</Text>
               <Text style={styles.igLine}>
-                {ig.priced} priced posts across the biggest IG resale shops — median $
-                {ig.median_usd}
-                {ig.recent_median_usd != null ? `, $${ig.recent_median_usd} in the last two years` : ''}
-                , from ${ig.min_usd} to ${ig.max_usd}.
+                {ig.priced} priced posts across the biggest IG resale shops — median ${ig.median_usd}
+                {ig.recent_median_usd != null ? `, $${ig.recent_median_usd} in the last two years` : ''}, from
+                ${ig.min_usd} to ${ig.max_usd}.
               </Text>
             </View>
           ) : null}
@@ -279,22 +265,27 @@ export default function ShoeScanScreen() {
             <Text style={styles.collectorNotes}>{identified.collector_notes}</Text>
           ) : null}
 
-          <Pressable
-            style={styles.scanButton}
-            onPress={() =>
-              router.push({
-                pathname: '/add-shoe',
-                params: {
-                  mode: 'sell',
-                  brand: displayBrand ?? '',
-                  model: displayModel ?? '',
-                  colorway: identified?.colorway ?? '',
-                },
-              })
-            }
-          >
-            <Text style={styles.scanButtonText}>List it for sale</Text>
-          </Pressable>
+          {['Find this shoe', 'Add to Wanted', 'Add to my private Vault', 'Sell or trade'].map((label, i) => (
+            <Pressable
+              key={label}
+              style={i ? styles.secondaryButton : styles.scanButton}
+              onPress={() =>
+                router.push({
+                  pathname: ['/(tabs)/market', '/collect', '/collect', '/add-shoe'][i],
+                  params:
+                    i === 0
+                      ? { q: [displayBrand, displayModel].filter(Boolean).join(' ') }
+                      : {
+                          brand: displayBrand ?? '',
+                          model: displayModel ?? '',
+                          mode: ['', 'want', 'private', 'sell'][i],
+                        },
+                } as never)
+              }
+            >
+              <Text style={[styles.secondaryButtonText, !i && { color: colors.black }]}>{label}</Text>
+            </Pressable>
+          ))}
           <Pressable style={styles.secondaryButton} onPress={reset}>
             <Text style={styles.secondaryButtonText}>Scan another pair</Text>
           </Pressable>
@@ -385,7 +376,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(184,157,96,0.12)',
   },
   chipText: { ...typography.bodySemi, color: colors.accentHover, fontSize: 12, letterSpacing: 0.6 },
-  resultNote: { ...typography.body, color: colors.textSecondary, fontSize: 12, marginTop: 10, lineHeight: 17 },
+  resultNote: {
+    ...typography.body,
+    color: colors.textSecondary,
+    fontSize: 12,
+    marginTop: 10,
+    lineHeight: 17,
+  },
   valueCard: {
     backgroundColor: colors.navy,
     borderRadius: 14,
@@ -394,7 +391,13 @@ const styles = StyleSheet.create({
   },
   valueBig: { ...typography.brand, color: colors.accentLight, fontSize: 34, marginTop: 4 },
   valueRange: { ...typography.bodySemi, color: colors.white, fontSize: 13, marginTop: 2 },
-  valueNote: { ...typography.body, color: 'rgba(255,255,255,0.82)', fontSize: 12, marginTop: 10, lineHeight: 17 },
+  valueNote: {
+    ...typography.body,
+    color: 'rgba(255,255,255,0.82)',
+    fontSize: 12,
+    marginTop: 10,
+    lineHeight: 17,
+  },
   sourceLine: { ...typography.bodySemi, color: colors.accentLight, fontSize: 12, marginTop: 10 },
   igCard: {
     backgroundColor: colors.surfaceRaised,
@@ -403,6 +406,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   igLine: { ...typography.body, color: colors.text, fontSize: 13, marginTop: 6, lineHeight: 19 },
-  collectorNotes: { ...typography.body, color: colors.textSecondary, fontSize: 12, marginTop: 12, lineHeight: 18 },
+  collectorNotes: {
+    ...typography.body,
+    color: colors.textSecondary,
+    fontSize: 12,
+    marginTop: 12,
+    lineHeight: 18,
+  },
   error: { ...typography.body, color: colors.danger, marginTop: 12 },
 });

@@ -1,3 +1,4 @@
+import { MarketPulse } from '@/components/market/pulse';
 import { marketSellerPayout } from '@/lib/market/fees';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -10,7 +11,12 @@ import { MarketAdminClient } from './market-admin-client';
 
 function getAdminEmails(): Set<string> {
   const raw = process.env.ADMIN_EMAILS || '';
-  return new Set(raw.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean));
+  return new Set(
+    raw
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean),
+  );
 }
 
 type UserContactRow = {
@@ -74,26 +80,28 @@ export default async function AdminMarketPage() {
   const admin = createAdminClient(tenant.slug);
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
-  const [{ data: orderRows }, { data: tradeRows }, { data: offerRows }, { data: aiLogs }] =
-    await Promise.all([
+  const [{ data: orderRows }, { data: tradeRows }, { data: offerRows }, { data: aiLogs }] = await Promise.all(
+    [
       admin
         .from('market_orders')
         .select(
-          'id, order_ref, status, amount_cents, shipping_cents, platform_fee_cents, seller_payout_cents, created_at, updated_at, seller_paid_at, seller_payout_method, seller_payout_reference, seller_payout_note, buyer_id, seller_id, payout_recipient_id, shipping_carrier, tracking_number, shipped_at, delivered_at, market_listings(title, brand, model)'
+          'id, order_ref, status, amount_cents, shipping_cents, platform_fee_cents, seller_payout_cents, created_at, updated_at, seller_paid_at, seller_payout_method, seller_payout_reference, seller_payout_note, buyer_id, seller_id, payout_recipient_id, shipping_carrier, tracking_number, shipped_at, delivered_at, market_listings(title, brand, model)',
         )
         .eq('tenant_slug', tenant.slug)
         .order('created_at', { ascending: false })
         .limit(100),
       admin
         .from('market_trades')
-        .select('id, boot_amount_cents, status, initiator_fee_paid, receiver_fee_paid, created_at, initiator_listing_id, receiver_listing_id')
+        .select(
+          'id, boot_amount_cents, status, initiator_fee_paid, receiver_fee_paid, created_at, initiator_listing_id, receiver_listing_id',
+        )
         .eq('tenant_slug', tenant.slug)
         .order('created_at', { ascending: false })
         .limit(100),
       admin
         .from('market_offers')
         .select(
-          'id, offer_type, amount_cents, status, expires_at, buyer_id, trade_listing_id, market_listings!listing_id(title, brand, model)'
+          'id, offer_type, amount_cents, status, expires_at, buyer_id, trade_listing_id, market_listings!listing_id(title, brand, model)',
         )
         .eq('tenant_slug', tenant.slug)
         .order('created_at', { ascending: false })
@@ -102,7 +110,8 @@ export default async function AdminMarketPage() {
         .from('market_ai_logs')
         .select('route, tokens_in, tokens_out, cost_estimate_cents, created_at')
         .gte('created_at', since),
-    ]);
+    ],
+  );
 
   const userIds = new Set<string>();
   for (const o of orderRows ?? []) {
@@ -113,11 +122,12 @@ export default async function AdminMarketPage() {
   for (const o of offerRows ?? []) userIds.add(o.buyer_id as string);
 
   const { data: users } = userIds.size
-    ? await admin.from('users').select('id, first_name, last_name, email, phone').in('id', [...userIds])
+    ? await admin
+        .from('users')
+        .select('id, first_name, last_name, email, phone')
+        .in('id', [...userIds])
     : { data: [] };
-  const userContactMap = new Map(
-    ((users ?? []) as UserContactRow[]).map((u) => [u.id, u])
-  );
+  const userContactMap = new Map(((users ?? []) as UserContactRow[]).map((u) => [u.id, u]));
 
   const { data: athletePayouts } = userIds.size
     ? await admin
@@ -125,9 +135,7 @@ export default async function AdminMarketPage() {
         .select('id, payout_method, venmo_handle, zelle_email')
         .in('id', [...userIds])
     : { data: [] };
-  const athletePayoutMap = new Map(
-    ((athletePayouts ?? []) as AthletePayoutRow[]).map((a) => [a.id, a])
-  );
+  const athletePayoutMap = new Map(((athletePayouts ?? []) as AthletePayoutRow[]).map((a) => [a.id, a]));
 
   const listingIds = new Set<string>();
   for (const t of tradeRows ?? []) {
@@ -139,13 +147,17 @@ export default async function AdminMarketPage() {
   }
 
   const { data: tradeListings } = listingIds.size
-    ? await admin.from('market_listings').select('id, title, brand, model').eq('tenant_slug', tenant.slug).in('id', [...listingIds])
+    ? await admin
+        .from('market_listings')
+        .select('id, title, brand, model')
+        .eq('tenant_slug', tenant.slug)
+        .in('id', [...listingIds])
     : { data: [] };
   const listingMap = new Map(
     (tradeListings ?? []).map((l) => [
       l.id as string,
       [l.brand, l.model].filter(Boolean).join(' ') || (l.title as string),
-    ])
+    ]),
   );
 
   const orderIds = (orderRows ?? []).map((o) => o.id as string);
@@ -153,37 +165,44 @@ export default async function AdminMarketPage() {
 
   const [{ data: orderThreadRows }, { data: tradeThreadRows }] = await Promise.all([
     orderIds.length
-      ? admin.from('guild_threads').select('id, order_id').eq('tenant_slug', tenant.slug).eq('thread_type', 'order').in('order_id', orderIds)
+      ? admin
+          .from('guild_threads')
+          .select('id, order_id')
+          .eq('tenant_slug', tenant.slug)
+          .eq('thread_type', 'order')
+          .in('order_id', orderIds)
       : Promise.resolve({ data: [] as { id: string; order_id: string }[] }),
     tradeIds.length
-      ? admin.from('guild_threads').select('id, trade_id').eq('tenant_slug', tenant.slug).eq('thread_type', 'trade').in('trade_id', tradeIds)
+      ? admin
+          .from('guild_threads')
+          .select('id, trade_id')
+          .eq('tenant_slug', tenant.slug)
+          .eq('thread_type', 'trade')
+          .in('trade_id', tradeIds)
       : Promise.resolve({ data: [] as { id: string; trade_id: string }[] }),
   ]);
 
-  const orderThreadMap = new Map(
-    (orderThreadRows ?? []).map((r) => [r.order_id as string, r.id as string])
-  );
-  const tradeThreadMap = new Map(
-    (tradeThreadRows ?? []).map((r) => [r.trade_id as string, r.id as string])
-  );
+  const orderThreadMap = new Map((orderThreadRows ?? []).map((r) => [r.order_id as string, r.id as string]));
+  const tradeThreadMap = new Map((tradeThreadRows ?? []).map((r) => [r.trade_id as string, r.id as string]));
 
   const orders = (orderRows ?? []).map((o) => {
     const listing = o.market_listings as { title?: string; brand?: string; model?: string } | null;
     return {
       id: o.id as string,
       order_ref: o.order_ref as string,
-      listing_title: listing?.title || [listing?.brand, listing?.model].filter(Boolean).join(' ') || 'Listing',
+      listing_title:
+        listing?.title || [listing?.brand, listing?.model].filter(Boolean).join(' ') || 'Listing',
       buyer_label: userDisplayName(userContactMap.get(o.buyer_id as string), 'Buyer'),
       buyer_contact: userContact(userContactMap.get(o.buyer_id as string)),
       seller_label: userDisplayName(userContactMap.get(o.seller_id as string), 'Seller'),
       seller_contact: userContact(userContactMap.get(o.seller_id as string)),
       payout_recipient_label: userDisplayName(
         userContactMap.get(o.payout_recipient_id as string),
-        'Payout recipient'
+        'Payout recipient',
       ),
       payout_contact: payoutContact(
         userContactMap.get(o.payout_recipient_id as string),
-        athletePayoutMap.get(o.payout_recipient_id as string)
+        athletePayoutMap.get(o.payout_recipient_id as string),
       ),
       amount_cents: o.amount_cents as number,
       shipping_cents: (o.shipping_cents as number) ?? 0,
@@ -220,13 +239,12 @@ export default async function AdminMarketPage() {
     const listing = o.market_listings as { title?: string; brand?: string; model?: string } | null;
     return {
       id: o.id as string,
-      listing_title: listing?.title || [listing?.brand, listing?.model].filter(Boolean).join(' ') || 'Listing',
+      listing_title:
+        listing?.title || [listing?.brand, listing?.model].filter(Boolean).join(' ') || 'Listing',
       buyer_label: userDisplayName(userContactMap.get(o.buyer_id as string), 'Buyer'),
       offer_type: o.offer_type as string,
       amount_cents: o.amount_cents as number | null,
-      trade_listing_title: o.trade_listing_id
-        ? listingMap.get(o.trade_listing_id as string) ?? null
-        : null,
+      trade_listing_title: o.trade_listing_id ? (listingMap.get(o.trade_listing_id as string) ?? null) : null,
       status: o.status as string,
       expires_at: o.expires_at as string,
     };
@@ -255,11 +273,15 @@ export default async function AdminMarketPage() {
       <div className="mb-8 space-y-4">
         <div>
           <h1 className="text-3xl font-bold font-serif text-foreground">Guild Market ops</h1>
-          <p className="text-muted-foreground mt-1">Orders, trades, offers, and AI usage — not the public browse feed.</p>
+          <p className="text-muted-foreground mt-1">
+            Orders, trades, offers, and AI usage — not the public browse feed.
+          </p>
         </div>
+        <MarketPulse db={admin} tenant={tenant.slug} />
         <div className="rounded-lg border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
           <p className="text-sm text-muted-foreground">
-            To browse listings or add collection pairs, use the member marketplace. Listings are saved under whoever is signed in.
+            To browse listings or add collection pairs, use the member marketplace. Listings are saved under
+            whoever is signed in.
           </p>
           <div className="flex flex-wrap gap-2 shrink-0">
             <Link

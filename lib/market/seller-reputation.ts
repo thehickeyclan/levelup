@@ -51,7 +51,7 @@ function parseStatsRow(raw: Record<string, unknown> | null): MarketSellerStats {
 
 export async function fetchMarketSellerStats(
   supabase: SupabaseClient,
-  sellerId: string
+  sellerId: string,
 ): Promise<MarketSellerStats> {
   const { data, error } = await supabase.rpc('get_market_seller_public_stats', {
     p_seller_id: sellerId,
@@ -67,7 +67,7 @@ export async function fetchMarketSellerStats(
 export async function fetchMarketSellerSoldHistory(
   supabase: SupabaseClient,
   sellerId: string,
-  limit = 24
+  limit = 24,
 ): Promise<MarketSoldHistoryItem[]> {
   const { data, error } = await supabase.rpc('get_market_seller_sold_history', {
     p_seller_id: sellerId,
@@ -93,7 +93,7 @@ export async function fetchMarketSellerSoldHistory(
 export async function fetchMarketSellerReviews(
   supabase: SupabaseClient,
   sellerId: string,
-  limit = 20
+  limit = 20,
 ): Promise<MarketSellerReview[]> {
   const { data, error } = await supabase.rpc('get_market_seller_public_reviews', {
     p_seller_id: sellerId,
@@ -109,7 +109,7 @@ export async function fetchMarketSellerReviews(
     comment: (row.comment as string) ?? null,
     tags: (row.tags as string[]) ?? [],
     createdAt: row.created_at as string,
-    buyerLabel: (row.buyer_label as string) || 'Buyer',
+    buyerLabel: 'Buyer',
   }));
 }
 

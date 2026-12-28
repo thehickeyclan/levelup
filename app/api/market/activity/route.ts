@@ -62,7 +62,7 @@ function listingTitle(listing: ListingEmbed): string {
 
 function listingImage(listing: ListingEmbed): string | null {
   const images = [...(listing?.market_listing_images ?? [])].sort(
-    (a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)
+    (a, b) => (a.display_order ?? 0) - (b.display_order ?? 0),
   );
   const primary = images[0];
   if (!primary) return null;
@@ -109,7 +109,7 @@ export async function GET() {
     supabase
       .from('market_offers')
       .select(
-        `id, message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, buyer_id, accepted_order_id, accepted_trade_id, market_listings!listing_id!inner(${fields})`
+        `id, message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, buyer_id, accepted_order_id, accepted_trade_id, market_listings!listing_id!inner(${fields})`,
       )
       .eq('tenant_slug', tenant.slug)
       .eq('market_listings.seller_id', userId)
@@ -119,7 +119,7 @@ export async function GET() {
     supabase
       .from('market_offers')
       .select(
-        `id, message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, accepted_order_id, accepted_trade_id, ${listingEmbed}`
+        `id, message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, accepted_order_id, accepted_trade_id, ${listingEmbed}`,
       )
       .eq('tenant_slug', tenant.slug)
       .eq('buyer_id', userId)
@@ -128,7 +128,7 @@ export async function GET() {
     supabase
       .from('market_orders')
       .select(
-        `id,order_ref,status,amount_cents,shipping_cents,created_at, listing_id, buyer_id, seller_id, ${listingEmbed}`
+        `id,order_ref,status,amount_cents,shipping_cents,created_at, listing_id, buyer_id, seller_id, ${listingEmbed}`,
       )
       .eq('tenant_slug', tenant.slug)
       .or(`buyer_id.eq.${userId},seller_id.eq.${userId}`)
@@ -137,7 +137,7 @@ export async function GET() {
     supabase
       .from('market_trades')
       .select(
-        'id, status, boot_amount_cents, created_at, initiator_id, receiver_id, receiver_listing_id, market_listings!receiver_listing_id(id, tenant_slug, seller_id, status, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order))'
+        'id, status, boot_amount_cents, created_at, initiator_id, receiver_id, receiver_listing_id, market_listings!receiver_listing_id(id, tenant_slug, seller_id, status, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order))',
       )
       .eq('tenant_slug', tenant.slug)
       .or(`initiator_id.eq.${userId},receiver_id.eq.${userId}`)
@@ -257,11 +257,11 @@ export async function GET() {
         : status === 'paid'
           ? isBuyer
             ? `Paid ${amount} — waiting on shipment`
-            : `Buyer paid ${amount} — time to ship`
+            : `Buyer paid ${amount} · Review shipping details`
           : status === 'shipped'
             ? isBuyer
-              ? 'Shipped — on its way to you'
-              : 'Shipped — on its way to the buyer'
+              ? 'Tracking added · Check carrier scans'
+              : 'Tracking added · Check carrier scans'
             : status === 'delivered'
               ? isBuyer
                 ? 'Delivered — confirm when it checks out'
@@ -304,7 +304,7 @@ export async function GET() {
           ? `Trade offer on your pair${boot} — respond`
           : `Trade offered${boot} — waiting on them`
         : status === 'receiver_accepted' || status === 'fees_pending'
-          ? 'Trade accepted — finishing up'
+          ? 'Trade accepted · Check payment'
           : `Trade ${status.replaceAll('_', ' ')}`;
     const item: ActivityItem = {
       key: `trade:${t.id}`,
@@ -319,7 +319,10 @@ export async function GET() {
       sort_at: t.created_at as string,
     };
     if (TRADE_DONE.has(status)) done.push(item);
-    else if ((status === 'pending' && isReceiver) || ['fees_pending', 'receiver_accepted'].includes(status))
+    else if (
+      (status === 'pending' && isReceiver) ||
+      ['fees_pending', 'receiver_accepted', 'disputed', 'shipping'].includes(status)
+    )
       needs_you.push(item);
     else waiting.push(item);
   }

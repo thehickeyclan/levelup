@@ -7,7 +7,11 @@ import { Star } from 'lucide-react';
 import { BackLink } from '@/components/back-link';
 import { StarRating } from '@/components/star-rating';
 import { Button } from '@/components/ui/button';
-import type { MarketSellerReview, MarketSellerStats, MarketSoldHistoryItem } from '@/lib/market/seller-reputation';
+import type {
+  MarketSellerReview,
+  MarketSellerStats,
+  MarketSoldHistoryItem,
+} from '@/lib/market/seller-reputation';
 import { formatPositiveFeedback, formatSalesCount, sellerTrustLabel } from '@/lib/market/seller-reputation';
 import type { SellerProfile } from '@/lib/market/seller';
 import { sellerCollectionHeading } from '@/lib/market/seller';
@@ -44,16 +48,19 @@ function InventoryGrid({
   return (
     <div className={cn('grid gap-2', compact ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2')}>
       {items.map((item) => {
-        const badge = showStatusBadge
-          ? sellerListingStatusBadge(item.listing_type, 'active')
-          : null;
+        const badge = showStatusBadge ? sellerListingStatusBadge(item.listing_type, 'active') : null;
         return (
           <Link
             key={item.id}
             href={`/market/listing/${item.id}`}
             className="rounded-lg border border-border overflow-hidden bg-card hover:border-border transition-colors"
           >
-            <div className={cn('relative bg-muted overflow-hidden flex items-center justify-center', compact ? 'aspect-square' : 'aspect-[4/5] sm:aspect-square')}>
+            <div
+              className={cn(
+                'relative bg-muted overflow-hidden flex items-center justify-center',
+                compact ? 'aspect-square' : 'aspect-[4/5] sm:aspect-square',
+              )}
+            >
               {item.primary_image_url ? (
                 <img src={item.primary_image_url} alt="" className="w-full h-full object-contain p-1.5" />
               ) : (
@@ -65,7 +72,7 @@ function InventoryGrid({
                 <span
                   className={cn(
                     'absolute top-1 left-1 text-xs border rounded-full px-1.5 py-0.5 bg-background/90 backdrop-blur-sm',
-                    badge.className
+                    badge.className,
                   )}
                 >
                   {badge.label}
@@ -97,10 +104,17 @@ export default function SellerProfilePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [data, setData] = useState<{
     seller: SellerProfile;
+    pins?: string[];
+    slots?: Record<string, number>;
+    founding?: boolean;
     stats: MarketSellerStats;
     soldHistory: MarketSoldHistoryItem[];
     reviews: MarketSellerReview[];
-    inventory: { forSale: SellerInventoryItem[]; trading: SellerInventoryItem[]; collection: SellerInventoryItem[] };
+    inventory: {
+      forSale: SellerInventoryItem[];
+      trading: SellerInventoryItem[];
+      collection: SellerInventoryItem[];
+    };
     followerCount: number;
     following: boolean;
     viewer: { isOwnProfile: boolean };
@@ -110,7 +124,13 @@ export default function SellerProfilePage() {
   useEffect(() => {
     if (!data) return;
     const fromUrl = searchParams.get('tab');
-    setTab(parseTabParam(fromUrl, data.viewer.isOwnProfile));
+    setTab(
+      !fromUrl && !data.inventory.forSale.length
+        ? data.inventory.trading.length
+          ? 'trading'
+          : 'collection'
+        : parseTabParam(fromUrl, data.viewer.isOwnProfile),
+    );
   }, [data, searchParams]);
 
   const load = useCallback(() => {
@@ -157,7 +177,7 @@ export default function SellerProfilePage() {
               followerCount: Math.max(0, prev.followerCount + (wasFollowing ? -1 : 1)),
               following: !wasFollowing,
             }
-          : prev
+          : prev,
       );
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Failed');
@@ -220,11 +240,67 @@ export default function SellerProfilePage() {
   return (
     <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto space-y-6">
       <BackLink fallbackHref="/market" label="Back to Market" />
+      {data.founding && <p className="text-accent">Founding Collector</p>}
+      <button
+        className="rounded-xl border px-4 py-3"
+        onClick={async () => {
+          try {
+            const url = location.origin + '/market/seller/' + sellerId;
+            if (navigator.share) await navigator.share({ url });
+            else {
+              await navigator.clipboard.writeText(url);
+              alert('Store link copied.');
+            }
+          } catch {}
+        }}
+      >
+        Share storefront
+      </button>
+      {!!data.pins?.length && (
+        <section>
+          <h2 className="font-semibold mb-3">Pinned pairs</h2>
+          <InventoryGrid
+            items={data.pins.flatMap((id) => allPairs.filter((p) => p.id === id))}
+            compact
+            showStatusBadge
+          />
+        </section>
+      )}
+      {viewer.isOwnProfile && (
+        <details>
+          <summary className="py-3 cursor-pointer">Choose up to three pins</summary>
+          {allPairs.map((p) => (
+            <label key={p.id} className="flex justify-between gap-2 py-3">
+              {p.brand} {p.model} · US M {p.size}
+              <select
+                aria-label={'Pin ' + p.title}
+                className="bg-background p-2"
+                value={data.slots?.[p.id] || 0}
+                onChange={async (e) => {
+                  const slot = Number(e.target.value);
+                  const r = await fetch('/api/market/collector', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ kind: 'pin', slot, listing: p.id }),
+                  });
+                  if (r.ok) load();
+                  else alert('Could not pin this pair.');
+                }}
+              >
+                <option value={0}>Unpinned</option>
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    Slot {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </details>
+      )}
 
       <div className="space-y-3">
-        <h1 className="text-2xl font-bold">
-          {viewingCollection ? collectionTitle : seller.displayName}
-        </h1>
+        <h1 className="text-2xl font-bold">{viewingCollection ? collectionTitle : seller.displayName}</h1>
         {viewingCollection ? (
           <p className="text-sm text-muted-foreground">
             {seller.displayName}
@@ -242,14 +318,9 @@ export default function SellerProfilePage() {
         ) : null}
         <p className="text-sm">{sellerTrustLabel(safeStats)}</p>
         {safeStats.reviewCount > 0 ? (
-          <StarRating
-            averageRating={safeStats.averageRating}
-            reviewCount={safeStats.reviewCount}
-          />
+          <StarRating averageRating={safeStats.averageRating} reviewCount={safeStats.reviewCount} />
         ) : null}
-        {positive ? (
-          <p className="text-sm text-accent font-medium">{positive} feedback</p>
-        ) : null}
+        {positive ? <p className="text-sm text-accent font-medium">{positive} feedback</p> : null}
         {!viewer.isOwnProfile ? (
           <Button
             type="button"
@@ -260,7 +331,7 @@ export default function SellerProfilePage() {
               'w-full rounded-full font-semibold',
               following
                 ? 'bg-accent text-accent-foreground hover:bg-accent/90'
-                : 'border-border text-foreground hover:border-border'
+                : 'border-border text-foreground hover:border-border',
             )}
           >
             {following ? 'Following' : 'Follow'}
@@ -277,7 +348,9 @@ export default function SellerProfilePage() {
               onClick={() => setTab(t.id)}
               className={cn(
                 'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
-                tab === t.id ? 'bg-accent text-accent-foreground' : 'border border-border text-muted-foreground'
+                tab === t.id
+                  ? 'bg-accent text-accent-foreground'
+                  : 'border border-border text-muted-foreground',
               )}
             >
               {t.label}: {t.count}
@@ -357,11 +430,14 @@ export default function SellerProfilePage() {
                     ) : null}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium line-clamp-2">{item.title || `${item.brand} ${item.model}`}</p>
+                    <p className="text-sm font-medium line-clamp-2">
+                      {item.title || `${item.brand} ${item.model}`}
+                    </p>
                     <p className="text-xs text-muted-foreground">
                       {formatMarketShoeSizeDual(item.size)}
                       {item.amountCents != null ? ` · $${(item.amountCents / 100).toFixed(0)}` : ''}
-                      {' · '}{formatDate(item.soldAt)}
+                      {' · '}
+                      {formatDate(item.soldAt)}
                     </p>
                   </div>
                 </Link>
@@ -396,15 +472,16 @@ export default function SellerProfilePage() {
                 {review.tags.length > 0 ? (
                   <div className="flex flex-wrap gap-1">
                     {review.tags.map((tag) => (
-                      <span key={tag} className="text-xs uppercase tracking-wide border border-border rounded px-1.5 py-0.5 text-muted-foreground">
+                      <span
+                        key={tag}
+                        className="text-xs uppercase tracking-wide border border-border rounded px-1.5 py-0.5 text-muted-foreground"
+                      >
                         {tag}
                       </span>
                     ))}
                   </div>
                 ) : null}
-                {review.comment ? (
-                  <p className="text-sm text-muted-foreground">{review.comment}</p>
-                ) : null}
+                {review.comment ? <p className="text-sm text-muted-foreground">{review.comment}</p> : null}
               </li>
             ))}
           </ul>
@@ -412,7 +489,8 @@ export default function SellerProfilePage() {
       </section>
 
       <p className="text-xs text-muted-foreground">
-        {formatSalesCount(safeStats.salesCount)} on Guild Market. Feedback is from verified buyers after completed orders.
+        {formatSalesCount(safeStats.salesCount)} on Guild Market. Feedback is from verified buyers after
+        completed orders.
       </p>
     </div>
   );

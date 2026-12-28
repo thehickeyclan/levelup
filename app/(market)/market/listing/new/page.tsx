@@ -1,7 +1,15 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import { descriptionHint, descriptionExample, pairDescription, shoeSteps as stages, shoeNext, listingSummary, samePhotoOrder } from '@/apps/mobile/lib/shoe-wizard';
+import {
+  descriptionHint,
+  descriptionExample,
+  pairDescription,
+  shoeSteps as stages,
+  shoeNext,
+  listingSummary,
+  samePhotoOrder,
+} from '@/apps/mobile/lib/shoe-wizard';
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
 import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
 
@@ -109,12 +117,12 @@ export default function NewListingPage() {
 
   const [form, setForm] = useState({
     title: '',
-    brand: '',
-    model: '',
+    brand: searchParams.get('brand')?.slice(0, 48) || '',
+    model: searchParams.get('model')?.slice(0, 48) || '',
     colorway: '',
     color_family: '',
     model_year: '',
-    size: '',
+    size: searchParams.get('size') || '',
     wear_state: 'used' as MarketWearState,
     condition: '',
     listing_type: initialListingType,
@@ -555,6 +563,11 @@ export default function NewListingPage() {
       setError('Add at least one photo before publishing.');
       return;
     }
+    if (images.length < 3 && (form.listing_type !== 'collection' || form.accepts_offers)) {
+      go(0);
+      setUploadError('Show both shoes, the soles and the size tag. Add at least three photos.');
+      return;
+    }
     if (posted || busy || !identityReady || (isUsed && !form.condition)) return;
     submitting.current = true;
     setBusy(true);
@@ -748,7 +761,10 @@ export default function NewListingPage() {
                     {uploadError && <p role="alert">{uploadError}</p>}
                     <div className="gp-guide">
                       <strong>Show the actual pair</strong>
-                      <p>Start with a side view. Add the soles, the size tag and a close-up of any damage.</p>
+                      <p>
+                        For a deal, add three photos. Show both shoes from the side, both soles and the size
+                        tag. Add a close-up of any damage.
+                      </p>
                       <p>Up to six photos. Keep faces, addresses and phone numbers out of the frame.</p>
                     </div>
                   </>
@@ -1031,7 +1047,9 @@ export default function NewListingPage() {
                           .join(' · ')}
                       </p>
                     )}
-                    {publicDescription() && <p className="whitespace-pre-line font-normal">{publicDescription()}</p>}
+                    {publicDescription() && (
+                      <p className="whitespace-pre-line font-normal">{publicDescription()}</p>
+                    )}
                     <div className="gp-options">
                       {['Photos', 'Pair', 'Condition', 'Options'].map((label, i) => (
                         <button key={label} onClick={() => go(i)} aria-label={'Edit ' + label}>
@@ -1039,9 +1057,7 @@ export default function NewListingPage() {
                         </button>
                       ))}
                     </div>
-                    <p className="gp-note">
-                      Anyone can see this pair. Leave out personal details.
-                    </p>
+                    <p className="gp-note">Anyone can see this pair. Leave out personal details.</p>
                   </>
                 )}
               </fieldset>

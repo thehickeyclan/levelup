@@ -1,3 +1,4 @@
+import { conversationOffer } from '@/lib/market/accepts-offers';
 import { validListingDMIdentity } from '@/lib/market/listing-dm';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
@@ -9,7 +10,7 @@ import { getThreadUnreadCount } from '@/lib/guild-messaging';
 async function canAccessThread(
   supabase: Awaited<ReturnType<typeof createClient>>,
   threadId: string,
-  userId: string
+  userId: string,
 ): Promise<boolean> {
   const { data: thread } = await supabase
     .from('guild_threads')
@@ -22,10 +23,7 @@ async function canAccessThread(
   return ((thread.participant_ids as string[]) ?? []).includes(userId);
 }
 
-export async function GET(
-  _req: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id: threadId } = await params;
   const headersList = await headers();
   const tenant = getTenantFromRequestHeaders(headersList);
@@ -55,16 +53,25 @@ export async function GET(
     .eq('id', threadId)
     .eq('tenant_slug', tenant.slug)
     .maybeSingle();
-  if (!threadRow?.thread_type) return NextResponse.json({ error: 'Conversation unavailable' }, { status: 404 });
+  if (!threadRow?.thread_type)
+    return NextResponse.json({ error: 'Conversation unavailable' }, { status: 404 });
   let isSeller = false;
   let sellerId: string | undefined;
-  let listing: { id: string; size: number | null; color: string | null; title: string; image_url: string | null } | null = null;
+  let listing: {
+    action: string | null;
+    id: string;
+    size: number | null;
+    color: string | null;
+    title: string;
+    image_url: string | null;
+  } | null = null;
   try {
     let listingId = threadRow?.listing_id as string | null;
     if (!listingId && threadRow?.offer_id) {
       const { data: offer } = await admin
         .from('market_offers')
         .select('listing_id')
+        .eq('tenant_slug', tenant.slug)
         .eq('id', threadRow.offer_id)
         .maybeSingle();
       listingId = (offer?.listing_id as string | null) ?? null;
@@ -73,6 +80,7 @@ export async function GET(
       const { data: order } = await admin
         .from('market_orders')
         .select('listing_id')
+        .eq('tenant_slug', tenant.slug)
         .eq('id', threadRow.order_id)
         .maybeSingle();
       listingId = (order?.listing_id as string | null) ?? null;
@@ -81,7 +89,7 @@ export async function GET(
       const { data: l } = await admin
         .from('market_listings')
         .select(
-          'id, seller_id, title, brand, model, size, colorway, color_family, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
+          'id, seller_id, title, brand, model, size, colorway, color_family, listing_type, status, price_cents, accepts_offers, open_to_trade, locked_buyer_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)',
         )
         .eq('tenant_slug', tenant.slug)
         .eq('id', listingId)
@@ -95,10 +103,9 @@ export async function GET(
           use_clean: boolean | null;
           display_order: number | null;
         }[];
-        const primary = [...images].sort(
-          (a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)
-        )[0];
+        const primary = [...images].sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0))[0];
         listing = {
+          action: threadRow.thread_type === 'listing_dm' && !isSeller ? conversationOffer(l) : null,
           id: l.id as string,
           size: l.size ?? null,
           color: l.colorway?.trim() || l.color_family || null,
@@ -114,13 +121,22 @@ export async function GET(
     console.warn('Thread listing context failed (non-fatal):', e);
   }
 
-  if (threadRow.thread_type === 'listing_dm' &&
-      (!threadRow.participant_ids?.includes(user.id) || !(await validListingDMIdentity(threadRow, sellerId)))) {
+  if (
+    threadRow.thread_type === 'listing_dm' &&
+    (!threadRow.participant_ids?.includes(user.id) || !(await validListingDMIdentity(threadRow, sellerId)))
+  ) {
     return NextResponse.json({ error: 'Conversation unavailable' }, { status: 403 });
   }
   const messages = await loadThreadMessages(supabase, threadId, { nameClient: admin });
   const unread = await getThreadUnreadCount(supabase, threadId, user.id);
 
-  return NextResponse.json({ messages, unread, listing, thread_type: threadRow.thread_type, is_public: threadRow.is_public,
-    is_seller: isSeller, is_group: (threadRow.participant_ids?.length ?? 0) > 2 });
+  return NextResponse.json({
+    messages,
+    unread,
+    listing,
+    thread_type: threadRow.thread_type,
+    is_public: threadRow.is_public,
+    is_seller: isSeller,
+    is_group: (threadRow.participant_ids?.length ?? 0) > 2,
+  });
 }

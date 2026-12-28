@@ -13,7 +13,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useStock } from '@/lib/use-stock';
+import { useEffect } from 'react';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -74,14 +76,16 @@ export default function MarketScreen() {
     const version = ++loadVersion.current;
     setError(null);
     try {
-      const res = await apiFetch<{ listings: Listing[]; brands?: string[] }>('/api/market/listings?limit=150');
+      const res = await apiFetch<{ listings: Listing[]; brands?: string[] }>(
+        '/api/market/listings?limit=150',
+      );
       const feed = res.listings ?? [];
       // Keep all the choices when a brand is selected. Fetch older pairs only
       // when the latest feed hit the server's limit.
       const extra =
         serverBrand && feed.length === 150
           ? await apiFetch<{ listings: Listing[] }>(
-              '/api/market/listings?limit=150&brand=' + encodeURIComponent(serverBrand)
+              '/api/market/listings?limit=150&brand=' + encodeURIComponent(serverBrand),
             )
           : null;
       if (version !== loadVersion.current) return;
@@ -109,6 +113,22 @@ export default function MarketScreen() {
   const [post, setPost] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [size, setSize] = useState('');
+  const args = useLocalSearchParams<{ q?: string; size?: string }>();
+  useEffect(() => {
+    if (args.q != null || args.size != null) {
+      setQuery(args.q || '');
+      setSize(args.size || '');
+      setBrand('');
+      setSavedOnly(false);
+      setFilter('all');
+    }
+  }, [args.q, args.size]);
+  const stock = useStock<Listing>(
+    savedOnly
+      ? ''
+      : new URLSearchParams({ brand, size, q: query, type: filter === 'sell' ? 'buy' : filter }).toString(),
+    (path) => apiFetch(path),
+  );
   const busy = useRef(new Set<string>());
   function create(mode: 'sell' | 'trade' | 'offers' | 'vault') {
     setPost(false);
@@ -162,11 +182,12 @@ export default function MarketScreen() {
       collection: isCollection,
     }[filter];
     const rank = (p: Listing) => (canBuy(p) ? 0 : takesOffers(p) ? 1 : canTrade(p) ? 2 : 3);
-    return listings
+    return (stock.rows || listings)
       .filter((p) => {
         if (!matchesBrand(p.brand, brand)) return false;
         if (!matches(p) || (size && Number(p.size) !== Number(size)) || (savedOnly && !heartedIds.has(p.id)))
           return false;
+        if (stock.rows) return true;
         const words = [p.title, p.brand, p.model, p.size, p.condition].join(' ').toLowerCase();
         return query
           .toLowerCase()
@@ -175,7 +196,7 @@ export default function MarketScreen() {
           .every((w) => words.includes(w));
       })
       .sort((a, b) => (filter === 'all' ? rank(a) - rank(b) : 0));
-  }, [listings, filter, brand, size, savedOnly, heartedIds, query]);
+  }, [stock.rows, listings, filter, brand, size, savedOnly, heartedIds, query]);
   const reels = useMemo(() => storyReels(filtered), [filtered]);
   function show(p: Listing) {
     const index = filtered.findIndex((row) => row.id === p.id);
@@ -189,6 +210,17 @@ export default function MarketScreen() {
   return (
     <View style={styles.screen}>
       <FlatList
+        ListFooterComponent={
+          stock.failed || stock.more ? (
+            <Pressable
+              disabled={stock.busy}
+              style={{ alignItems: 'center', padding: 18, minHeight: 48 }}
+              onPress={stock.next}
+            >
+              <Text style={styles.chosen}>{stock.failed ? 'Some pairs may be missing · Retry search' : 'Load more pairs'}</Text>
+            </Pressable>
+          ) : null
+        }
         data={filtered}
         keyExtractor={(p) => p.id}
         numColumns={2}
@@ -209,13 +241,7 @@ export default function MarketScreen() {
                 style={styles.icon}
                 accessibilityRole="button"
                 accessibilityLabel="Safer shopping"
-                onPress={() =>
-                  Alert.alert(
-                    'Before you deal',
-                    safetyTip +
-                      '\n\n' + dealGuide,
-                  )
-                }
+                onPress={() => Alert.alert('Before you deal', safetyTip + '\n\n' + dealGuide)}
               >
                 <Ionicons name="shield-checkmark-outline" size={21} color={colors.text} />
               </Pressable>
@@ -234,35 +260,62 @@ export default function MarketScreen() {
                   />
                 </Pressable>
               )}
-              <Pressable style={styles.sell} accessibilityRole="button" onPress={() => setPost(true)}>
-                <Text style={styles.onGold}>＋ Sell</Text>
-              </Pressable>
+              {!session && (
+                <Pressable style={styles.sell} accessibilityRole="button" onPress={() => setPost(true)}>
+                  <Text style={styles.onGold}>＋ Add</Text>
+                </Pressable>
+              )}
             </View>
             {session && (
               <View style={styles.row}>
-                <Pressable style={styles.icon} onPress={() => router.push('/my-market')}>
-                  <Text style={styles.short}>My Vault</Text>
-                </Pressable>
-                <Pressable style={styles.icon} onPress={() => router.push('/market-activity')}>
-                  <Text style={styles.short}>
-                    Activity {attention.total ? '(' + attention.total + ')' : ''}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={styles.icon}
-                  accessibilityRole="button"
-                  accessibilityLabel="Market messages"
-                  onPress={() => router.push('/(tabs)/inbox?filter=market')}
-                >
-                  <Text style={[styles.short, { color: colors.accentLight }]}>Messages</Text>
-                </Pressable>
-                <Pressable style={styles.icon} onPress={() => router.push('/shoe-scan')}>
-                  <Text style={styles.short}>Scan</Text>
-                </Pressable>
+                {['Shop', 'Saved', '+ Add', 'Inbox', 'Vault'].map((label, i) => (
+                  <Pressable
+                    key={label}
+                    accessibilityRole="button"
+                    style={{
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minHeight: 46,
+                      backgroundColor: i === 2 ? colors.accent : colors.surface,
+                      borderRadius: 16,
+                    }}
+                    onPress={() => {
+                      if (i === 2) setPost(true);
+                      else if (!i) {
+                        setFilter('all');
+                        setBrand('');
+                        setSize('');
+                        setQuery('');
+                        setSavedOnly(false);
+                      } else
+                        router.push(
+                          ['', '/collect', '', '/(tabs)/inbox?filter=market', '/my-market'][i] as never,
+                        );
+                    }}
+                  >
+                    <Text
+                      style={[styles.short, { fontSize: 12, color: i === 2 ? colors.black : colors.text }]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
             )}
+            {session && (
+              <Pressable onPress={() => router.push('/market-activity')} style={styles.icon}>
+                <Text style={styles.short}>
+                  Offers &amp; orders {attention.total ? '(' + attention.total + ')' : ''}
+                </Text>
+              </Pressable>
+            )}
             {reels.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stories}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.stories}
+              >
                 {reels.map((r) => (
                   <Pressable
                     key={r.key}
@@ -291,6 +344,13 @@ export default function MarketScreen() {
                 value={query}
                 onChangeText={setQuery}
               />
+              <Pressable
+                accessibilityLabel="Find by photo"
+                style={styles.icon}
+                onPress={() => (session ? router.push('/shoe-scan') : promptSignIn(router, 'scan a shoe'))}
+              >
+                <Ionicons name="camera-outline" size={23} color={colors.accent} />
+              </Pressable>
             </View>
             <ScrollView
               horizontal
@@ -415,7 +475,7 @@ export default function MarketScreen() {
           </View>
         )}
         ListEmptyComponent={
-          !loading && !error ? (
+          !loading && !error && !stock.failed && !stock.busy ? (
             <Pressable
               style={styles.empty}
               onPress={() => {
@@ -480,18 +540,30 @@ export default function MarketScreen() {
       >
         <ScrollView style={styles.screen} contentContainerStyle={styles.sheet}>
           <View style={styles.row}>
-            <Text style={styles.title}>Post a pair</Text>
+            <Text style={styles.title}>Add to Guild</Text>
             <Pressable style={styles.icon} accessibilityLabel="Close" onPress={() => setPost(false)}>
               <Ionicons name="close" size={26} color={colors.text} />
             </Pressable>
           </View>
-          <Text style={styles.short}>Your listing photos become a shoe story when your pair goes live.</Text>
+          {['Scan a shoe', 'Private Vault', 'Add to Wanted'].map((label, i) => (
+            <Pressable
+              key={label}
+              style={styles.option}
+              onPress={() => {
+                setPost(false);
+                if (!session) return promptSignIn(router, 'save a pair');
+                router.push(['/shoe-scan', '/collect?mode=private', '/collect?mode=want'][i] as never);
+              }}
+            >
+              <Text style={styles.heading}>{label} →</Text>
+            </Pressable>
+          ))}
           {(
             [
               ['sell', 'Sell', 'Set a price and choose whether to take offers.'],
               ['trade', 'Trade', 'Tell other wrestlers what you want in return.'],
               ['offers', 'Accept offers', 'Get bids without setting a price.'],
-              ['vault', 'Vault', 'Show your pair publicly with offers off.'],
+              ['vault', 'Showcase', 'Show your pair publicly with offers off.'],
             ] as const
           ).map(([id, title, copy]) => (
             <Pressable accessibilityRole="button" key={id} onPress={() => create(id)} style={styles.option}>

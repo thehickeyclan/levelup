@@ -110,6 +110,10 @@ export function MyListingsClient({
           browseCount={browsePairCount}
           myCollectionCount={groups.pairs.length}
         />
+        <div className="flex flex-wrap gap-4 py-2 text-sm text-accent">
+          <Link href="/market/collect">Private Vault &amp; Wanted</Link>
+          <Link href="/market/collect?mode=scan">Scan a shoe</Link>
+        </div>
         <div className="gv-strip" aria-label="Filter your pairs">
           {filters.map(([key, label]) => {
             const count = list(key).length;

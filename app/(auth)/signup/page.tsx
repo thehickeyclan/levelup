@@ -1,6 +1,8 @@
 'use client';
 
-import { SignupChoices } from '@/components/signup-choices';
+import { MarketSignupForm } from '@/components/market-signup-form';
+import { SignupAgeScreen } from '@/components/signup-age-screen';
+import type { BirthInput } from '@/apps/mobile/lib/signup-age';
 import { localReturn, isMarketReturn } from '@/lib/auth/guest-navigation';
 
 import { useState, useEffect } from 'react';
@@ -52,6 +54,7 @@ export default function SignupPage() {
   const searchParams = useSearchParams();
   const inviteToken = searchParams?.get('invite')?.trim() || undefined;
   const refFromUrl = searchParams?.get('ref')?.trim() || undefined;
+  const [birth, setBirth] = useState<BirthInput | null>(null);
   const roleParam = searchParams?.get('role')?.toLowerCase();
   const campaign = searchParams?.get('campaign')?.trim() || undefined;
   const safeRedirect = localReturn(searchParams?.get('redirect'));
@@ -111,6 +114,7 @@ export default function SignupPage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          birth,
           firstName: values.firstName.trim(),
           lastName: values.lastName.trim(),
           zipCode: values.zipCode.trim(),
@@ -176,8 +180,9 @@ export default function SignupPage() {
   }
 
   if (!inviteToken && !isYouthWrestlerSignup && roleParam !== 'parent') {
-    return <SignupChoices destination={safeRedirect} campaign={campaign} referral={refFromUrl} />;
+    return <MarketSignupForm />;
   }
+  if (!birth) return <SignupAgeScreen adultOnly={!isYouthWrestlerSignup} onContinue={setBirth} />;
 
   return (
     <div className="container mx-auto px-4 py-8 flex items-center justify-center">

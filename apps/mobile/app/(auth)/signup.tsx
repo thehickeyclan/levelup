@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { signupAge, type BirthInput } from '@/lib/signup-age';
 import {
   ActivityIndicator,
   Alert,
@@ -18,23 +19,23 @@ import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { colors, typography } from '@/lib/theme';
 
-type SignupRole = 'parent' | 'youth_wrestler' | 'coach';
-
-const ROLE_OPTIONS: { value: SignupRole; label: string; hint: string }[] = [
-  { value: 'youth_wrestler', label: 'Wrestler', hint: 'Shop, trade and find training for myself' },
-  { value: 'parent', label: 'Parent', hint: 'Book training and shop for my wrestler' },
-  { value: 'coach', label: 'Coach', hint: 'Run your privates and small-group business' },
-];
+// Keep the guardian handoff across navigation without saving a birth date.
+let needsGuardian = false;
 
 export default function SignupScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
-  const [role, setRole] = useState<SignupRole | null>(null);
+  const [birth, setBirth] = useState<BirthInput | null>(null);
+  const [month, setMonth] = useState('');
+  const [year, setYear] = useState('');
+  const [day, setDay] = useState('');
+  const [blocked, setBlocked] = useState(needsGuardian);
+  const [isCoach, setIsCoach] = useState(false);
+  const needsDay = signupAge({ month, year }) === 'day-needed';
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [zipCode, setZipCode] = useState('');
   const [password, setPassword] = useState('');
   const [referralCode, setReferralCode] = useState('');
   // Coach business signup extras
@@ -45,25 +46,29 @@ export default function SignupScreen() {
   const [hasSafeSport, setHasSafeSport] = useState(false);
   const [hasUsaWrestling, setHasUsaWrestling] = useState(false);
   const [hasBackgroundCheck, setHasBackgroundCheck] = useState(false);
-  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isCoach = role === 'coach';
+  function continueSignup() {
+    const info = { month, year, ...(needsDay ? { day } : {}) };
+    const age = signupAge(info);
+    if (age === 'invalid' || age === 'day-needed') return setError('Enter a valid birth date.');
+    setError(null);
+    if (age === 'child') {
+      needsGuardian = true;
+      setBlocked(true);
+      return;
+    }
+    setBirth(info);
+  }
 
   async function onSubmit() {
-    if (submitting || !role) return;
+    if (submitting || !birth || needsGuardian) return;
     setError(null);
     if (!firstName.trim() || !lastName.trim()) return setError('Enter your first and last name.');
     if (!email.trim()) return setError('Enter your email.');
     if (!phone.trim()) return setError('Enter your cell phone.');
-    if (!isCoach && !/^\d{5}(-\d{4})?$/.test(zipCode.trim())) {
-      return setError('Enter a valid 5-digit home ZIP code.');
-    }
     if (password.length < 8) return setError('Password must be at least 8 characters.');
-    if (role === 'youth_wrestler' && !ageConfirmed) {
-      return setError('Athlete accounts are for wrestlers 13 and older — younger wrestlers are managed from a parent account.');
-    }
     if (isCoach) {
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dateOfBirth.trim())) {
         return setError('Enter your date of birth as MM/DD/YYYY.');
@@ -95,14 +100,14 @@ export default function SignupScreen() {
         await apiFetch('/api/auth/signup', {
           method: 'POST',
           body: JSON.stringify({
-            role,
+            role: 'market',
+            birth,
             firstName: firstName.trim(),
             lastName: lastName.trim(),
             email: email.trim().toLowerCase(),
             phone: phone.trim(),
-            zipCode: zipCode.trim(),
             password,
-            ...(role === 'parent' && referralCode.trim()
+            ...(referralCode.trim()
               ? { referralCode: referralCode.trim() }
               : {}),
           }),
@@ -111,13 +116,8 @@ export default function SignupScreen() {
 
       await signIn(email.trim().toLowerCase(), password);
 
-      if (role === 'parent') {
-        Alert.alert('Welcome to the Guild!', 'Add your wrestler so coaches know who is training.', [
-          { text: 'Add my wrestler', onPress: () => router.replace('/my-wrestlers') },
-          { text: 'Later', onPress: () => router.replace('/(tabs)') },
-        ]);
-      } else if (role === 'youth_wrestler') {
-        router.replace('/(tabs)');
+      if (!isCoach) {
+        router.replace('/(tabs)/market');
       } else {
         Alert.alert(
           'Coach account created',
@@ -148,35 +148,34 @@ export default function SignupScreen() {
           {isCoach ? <Text style={styles.coachIntro}>Manage availability, bookings, athletes, messages, earnings, and one shareable schedule.</Text> : null}
         </View>
 
-        <Text style={styles.label}>I AM A…</Text>
-        <View style={styles.roleRow}>
-          {ROLE_OPTIONS.map((option) => (
-            <Pressable
-              key={option.value}
-              style={[styles.roleChip, role === option.value && styles.roleChipActive]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: role === option.value }}
-              onPress={() => { setRole(option.value); setError(null); }}
-            >
-              <Text style={[styles.roleChipText, role === option.value && styles.roleChipTextActive]}>
-                {option.label}
-              </Text>
+        {blocked ? (
+          <View>
+            <Text style={styles.coachIntro}>Ask a parent or guardian to manage your account.</Text>
+            <Pressable style={styles.button} accessibilityRole="button" onPress={() => router.replace('/(tabs)/market')}>
+              <Text style={styles.buttonText}>Browse Market</Text>
             </Pressable>
-          ))}
-        </View>
-        {role && (<>
-        <Text style={styles.roleHint}>{ROLE_OPTIONS.find((o) => o.value === role)?.hint}</Text>
-
+          </View>
+        ) : !birth ? (
+          <View>
+            <Text style={styles.coachIntro}>When were you born?</Text>
+            <View style={styles.nameRow}>
+              <Input flex label="MONTH" placeholder="MM" value={month} onChangeText={v => { setMonth(v); setDay(''); }} keyboardType="number-pad" maxLength={2} />
+              <Input flex label="YEAR" placeholder="YYYY" value={year} onChangeText={v => { setYear(v); setDay(''); }} keyboardType="number-pad" maxLength={4} />
+            </View>
+            {needsDay && <Input label="DAY OF BIRTH" placeholder="DD" value={day} onChangeText={setDay} keyboardType="number-pad" maxLength={2} />}
+            {error && <Text style={styles.error}>{error}</Text>}
+            <Pressable style={styles.button} accessibilityRole="button" onPress={continueSignup}>
+              <Text style={styles.buttonText}>Continue</Text>
+            </Pressable>
+          </View>
+        ) : (<>
         <View style={styles.nameRow}>
           <Input flex label="FIRST NAME" value={firstName} onChangeText={setFirstName} placeholder="Jordan" />
           <Input flex label="LAST NAME" value={lastName} onChangeText={setLastName} placeholder="Smith" />
         </View>
         <Input label="EMAIL" value={email} onChangeText={setEmail} placeholder="you@email.com" keyboardType="email-address" autoCapitalize="none" />
         <Input label="CELL PHONE" value={phone} onChangeText={setPhone} placeholder="(919) 555-1234" keyboardType="phone-pad" />
-        {!isCoach ? (
-          <Input label="HOME ZIP CODE" value={zipCode} onChangeText={setZipCode} placeholder="27601" keyboardType="number-pad" />
-        ) : null}
-        {role === 'parent' ? (
+        {!isCoach && signupAge(birth) === 'adult' ? (
           <Input
             label="REFERRAL CODE (OPTIONAL)"
             value={referralCode}
@@ -222,15 +221,6 @@ export default function SignupScreen() {
 
         <Input label="PASSWORD" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry />
 
-        {role === 'youth_wrestler' ? (
-          <Pressable style={styles.attestRow} onPress={() => setAgeConfirmed((v) => !v)}>
-            <View style={[styles.attestDot, ageConfirmed && styles.attestDotOn]} />
-            <Text style={styles.attestText}>
-              I am 13 or older. Younger wrestlers are added and managed from a parent account.
-            </Text>
-          </Pressable>
-        ) : null}
-
         <Text style={styles.termsText}>
           By creating an account you agree to the Guild{' '}
           <Text style={styles.termsLink} onPress={() => void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/terms')}>Terms</Text>
@@ -248,6 +238,11 @@ export default function SignupScreen() {
           )}
         </Pressable>
 
+        {signupAge(birth) === 'adult' && (
+          <Pressable accessibilityRole="button" disabled={submitting} style={styles.signinRow} onPress={() => { setIsCoach(v => !v); setError(null); }}>
+            <Text style={styles.signinLink}>{isCoach ? 'Back to free signup' : 'Create a coach account'}</Text>
+          </Pressable>
+        )}
         </>)}
         <Pressable style={styles.signinRow} onPress={() => router.replace('/(tabs)/join')}>
           <Text style={styles.signinText}>
@@ -269,6 +264,7 @@ function Input({
     <View style={[styles.inputWrap, flex && { flex: 1 }]}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
+        accessibilityLabel={label}
         {...props}
         multiline={multiline}
         placeholderTextColor={colors.textSecondary}

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { SignupChoices } from '@/components/signup-choices';
+import { SignupAgeScreen } from '@/components/signup-age-screen';
 import { GuestNavigation } from '@/components/guest-navigation';
 import { guestLinks, localReturn, signupFor } from './guest-navigation';
 
@@ -16,12 +16,12 @@ describe('guest navigation', () => {
     expect(html).toContain('Create Free Account');
   });
 
-  it('starts free signup with an explicit choice and keeps the shoe for either family route', () => {
-    const html = renderToStaticMarkup(React.createElement(SignupChoices, { destination: '/market/listing/pair-1' }));
-    expect(html).toContain('/signup?role=youth_wrestler&amp;redirect=%2Fmarket%2Flisting%2Fpair-1');
-    expect(html).toContain('/market-signup?role=parent&amp;redirect=%2Fmarket%2Flisting%2Fpair-1');
-    expect(html).toContain('href="/coaches"');
-    expect(html).not.toContain('<form');
+  it('asks about age before collecting contact information or a training role', () => {
+    const html = renderToStaticMarkup(React.createElement(SignupAgeScreen, { onContinue: vi.fn() }));
+    expect(html).toContain('When were you born?');
+    expect(html).toContain('bday-month');
+    expect(html).toContain('bday-year');
+    expect(html).not.toMatch(/type="(email|tel|password)"|Parent Sign Up|Wrestler Sign Up/);
   });
 
   it('returns to the same shoe through login or signup without forwarding arbitrary URL data', () => {

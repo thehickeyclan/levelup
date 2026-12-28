@@ -33,6 +33,7 @@ export async function POST(
   try {
     const message = await sendGuildMessage(supabase, admin, {
       threadId,
+      tenantSlug: tenant.slug,
       senderId: user.id,
       body: body.body ?? '',
       link: body.link,

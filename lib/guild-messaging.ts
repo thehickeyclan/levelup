@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isListingDM, verifyListingDM } from '@/lib/market/listing-dm';
 import { createNotification } from '@/lib/notifications';
 import { formatSellerDisplayName } from '@/lib/market/seller';
 import { normalizePhone, sendSms } from '@/lib/twilio';
@@ -379,6 +380,7 @@ export async function sendGuildMessage(
   admin: SupabaseClient,
   opts: {
     threadId: string;
+    tenantSlug?: string;
     senderId: string;
     body: string;
     link?: string;
@@ -393,7 +395,7 @@ export async function sendGuildMessage(
 
   const { data: thread } = await supabase
     .from('guild_threads')
-    .select('id, thread_type, participant_ids, is_public')
+    .select('id, tenant_slug, thread_type, participant_ids, is_public, listing_id, offer_id')
     .eq('id', opts.threadId)
     .maybeSingle();
 
@@ -403,6 +405,12 @@ export async function sendGuildMessage(
   const isPublic = Boolean(thread.is_public);
   if (!isPublic && !participants.includes(opts.senderId)) {
     throw new Error('Forbidden');
+  }
+
+  const dm = isListingDM(thread);
+  if (dm) {
+    if (thread.tenant_slug !== opts.tenantSlug || opts.deliveryChannel === 'sms' || opts.link) throw new Error('Forbidden');
+    await verifyListingDM(admin, thread, opts.senderId);
   }
 
   if (thread.thread_type === 'coach_inquiry') {
@@ -438,7 +446,7 @@ export async function sendGuildMessage(
     threadId: opts.threadId,
     threadType: thread.thread_type as GuildThreadType,
     senderId: opts.senderId,
-    body: trimmed,
+    body: dm ? 'You have a private message about a pair of shoes.' : trimmed,
     participantIds: mergedParticipants,
     link: opts.link,
     listingTitle: opts.listingTitle,

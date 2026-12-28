@@ -21,6 +21,7 @@ export function threadKind(row: Row) {
   const side = row.market_role === 'selling' ? 'Selling' : row.market_role === 'buying' ? 'Buying' : '';
   const ref = row.id.slice(0, 6).toUpperCase();
   switch (row.thread_type) {
+    case 'listing_dm': return `Private DM · Chat ${ref}`;
     case 'listing_qa': return 'Public Q&A';
     case 'offer': return [side, `Offer · Chat ${ref}`].filter(Boolean).join(' · ');
     case 'order': return side || 'Order';

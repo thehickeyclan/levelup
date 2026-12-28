@@ -648,6 +648,15 @@ export default function ListingDetailClient() {
                 )}
               </div>
             )}
+            {sellerId && (
+              <ListingQaSection
+                key={id}
+                listingId={id}
+                sellerId={sellerId}
+                allowDM={isActive && (!isCollection || collectionOffersOpen)}
+                currentUserId={(data.viewer as { id?: string } | undefined)?.id ?? null}
+              />
+            )}
             {description && (
               <p className="whitespace-pre-line text-[15px] leading-relaxed text-neutral-200">
                 {description}
@@ -738,16 +747,7 @@ export default function ListingDetailClient() {
                 <p>{String(l.collector_notes)}</p>
               </details>
             )}
-            {sellerId && (
-              <details>
-                <summary>Questions about this pair</summary>
-                <ListingQaSection
-                  listingId={id}
-                  sellerId={sellerId}
-                  currentUserId={(data.viewer as { id?: string } | undefined)?.id ?? null}
-                />
-              </details>
-            )}
+
           </div>
         </div>
       </div>

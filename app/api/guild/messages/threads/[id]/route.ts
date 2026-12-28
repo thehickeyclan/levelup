@@ -1,3 +1,4 @@
+import { isListingDM } from '@/lib/market/listing-dm';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -53,11 +54,12 @@ export async function GET(
   // clients can pin a listing card above the messages.
   const { data: threadRow } = await admin
     .from('guild_threads')
-    .select('thread_type, is_public, participant_ids, listing_id, offer_id, order_id')
+    .select('id, thread_type, is_public, participant_ids, listing_id, offer_id, order_id')
     .eq('id', threadId)
     .eq('tenant_slug', tenant.slug)
     .maybeSingle();
   if (!threadRow?.thread_type) return NextResponse.json({ error: 'Conversation unavailable' }, { status: 404 });
+  let isSeller = false;
   let listing: { id: string; size: number | null; color: string | null; title: string; image_url: string | null } | null = null;
   try {
     let listingId = threadRow?.listing_id as string | null;
@@ -81,11 +83,12 @@ export async function GET(
       const { data: l } = await admin
         .from('market_listings')
         .select(
-          'id, title, brand, model, size, color_family, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
+          'id, seller_id, title, brand, model, size, color_family, market_listing_images(public_url, clean_public_url, use_clean, display_order)'
         )
         .eq('id', listingId)
         .maybeSingle();
       if (l) {
+        isSeller = l.seller_id === user.id;
         const images = (l.market_listing_images ?? []) as {
           public_url: string | null;
           clean_public_url: string | null;
@@ -111,6 +114,6 @@ export async function GET(
     console.warn('Thread listing context failed (non-fatal):', e);
   }
 
-  return NextResponse.json({ messages, unread, listing, thread_type: threadRow.thread_type, is_public: threadRow.is_public,
-    is_group: (threadRow.participant_ids?.length ?? 0) > 2 });
+  return NextResponse.json({ messages, unread, listing, thread_type: isListingDM(threadRow) ? 'listing_dm' : threadRow.thread_type, is_public: threadRow.is_public,
+    is_seller: isSeller, is_group: (threadRow.participant_ids?.length ?? 0) > 2 });
 }

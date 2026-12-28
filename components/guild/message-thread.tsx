@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { ListingDMButton } from '@/components/market/listing-dm-button';
 import { ProfileImage } from '@/components/profile-image';
 import { useGuildThreadMessages } from '@/lib/hooks/use-guild-thread-messages';
 import { cn } from '@/lib/utils';
@@ -12,6 +13,8 @@ export type MessageThreadProps = {
   threadId: string;
   currentUserId: string;
   isPublic?: boolean;
+  privateListing?: boolean;
+  replyListingId?: string;
   placeholder?: string;
   maxHeight?: string;
   showSenderName?: boolean;
@@ -76,6 +79,8 @@ export function MessageThread(props: MessageThreadProps) {
 
 function ThreadBody({
   isPublic = false,
+  privateListing,
+  replyListingId,
   threadId,
   currentUserId,
   placeholder = 'Write a message…',
@@ -237,6 +242,9 @@ function ThreadBody({
                   <p className={cn('text-[10px] text-muted-foreground mt-1 px-0.5', own && 'text-right')}>
                     {formatMessageTime(m.created_at)}{seen ? ' · Read' : ''}
                   </p>
+                  {!own && isPublic && replyListingId && (
+                    <ListingDMButton compact listingId={replyListingId} questionId={m.id} />
+                  )}
                   {!own ? (
                     <div className="flex gap-2 mt-1 px-0.5">
                       <button
@@ -265,14 +273,14 @@ function ThreadBody({
       {!readOnly ? (
         <div className="border-t border-border p-2 bg-background space-y-2">
           <p className="text-[11px] text-muted-foreground">
-            {isPublic ? 'Public on this listing. Leave out contact and payment details.' : 'Sent in The Guild.'}
+            {isPublic ? 'Public on this listing. Leave out contact and payment details.' : privateListing ? 'Private DM. This stays off the listing.' : 'Sent in The Guild.'}
           </p>
           <div className="flex gap-2 items-end">
             <Textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
               onKeyDown={onKeyDown}
-              placeholder={isPublic ? 'Write a public reply…' : placeholder}
+              placeholder={isPublic ? 'Write a public reply…' : privateListing ? 'Write a private message…' : placeholder}
               aria-label={isPublic ? 'Public reply' : 'Message'}
               disabled={loading || !!error || sending}
               rows={1}

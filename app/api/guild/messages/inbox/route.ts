@@ -1,3 +1,4 @@
+import { isListingDM } from '@/lib/market/listing-dm';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -90,7 +91,7 @@ export async function GET(req: Request) {
 
   const visibleThreads = (threads ?? []).filter((t) => {
     const type = t.thread_type as string;
-    if (isCoach && MARKET_THREAD_TYPES.has(type as never)) return false;
+    if (isCoach && MARKET_THREAD_TYPES.has(type as never) && !isListingDM(t)) return false;
     return true;
   });
 
@@ -261,10 +262,11 @@ export async function GET(req: Request) {
       // represent a live transaction even before the first message.
       // An explicitly opened DM can be brand new. Keep it out of the recipient's
       // normal inbox until a message exists. Never return an email as its title.
-      const startingChat = !lastMsg && t.thread_type === 'coach_inquiry' && requested === t.id;
+      const dm = isListingDM(t);
+      const startingChat = !lastMsg && (dm || t.thread_type === 'coach_inquiry') && requested === t.id;
       if (
         !lastMsg && !startingChat &&
-        (t.thread_type === 'session' ||
+        (dm || t.thread_type === 'session' ||
           t.thread_type === 'group_session' ||
           t.thread_type === 'coach_inquiry')
       ) {
@@ -276,7 +278,7 @@ export async function GET(req: Request) {
       let href = `${MESSAGES_HOME_PATH}?thread=${t.id}`;
       if (t.thread_type === 'trade') href = `/market/trade/${t.trade_id}`;
       else if (t.thread_type === 'order') href = `/market/orders/${t.order_id}`;
-      else if (t.thread_type === 'offer') href = `/market/offers`;
+      else if (!dm && t.thread_type === 'offer') href = `/market/offers`;
       else if (t.thread_type === 'listing_qa' && t.listing_id) {
         href = `/market/listing/${t.listing_id}`;
       } else if (t.thread_type === 'session' && t.session_id) {
@@ -285,7 +287,7 @@ export async function GET(req: Request) {
 
       return {
         id: t.id as string,
-        thread_type: t.thread_type as string,
+        thread_type: dm ? 'listing_dm' : t.thread_type as string,
         title:
           t.thread_type === 'order' && order?.order_ref
             ? listingTitle

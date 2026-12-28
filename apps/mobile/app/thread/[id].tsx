@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Image,
   KeyboardAvoidingView,
@@ -62,6 +63,7 @@ export default function ThreadScreen() {
 function Conversation({ id, initialDraft }: { id: string; initialDraft?: string }) {
   const router = useRouter();
   const [kind, setKind] = useState<string>();
+  const [isSeller, setIsSeller] = useState(false);
   const [isGroup, setIsGroup] = useState(false);
   const isInquiry = kind === 'coach_inquiry';
   const isPublic = kind === 'listing_qa';
@@ -93,11 +95,13 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
         messages: Message[];
         thread_type?: string;
         is_public?: boolean;
+        is_seller?: boolean;
         is_group?: boolean;
         unread?: number;
         listing?: ThreadListing | null;
       }>(`/api/guild/messages/threads/${id}`);
       const nextMessages = (res.messages ?? []).filter(m => m.thread_id === id);
+      setIsSeller(!!res.is_seller);
       setIsGroup(!!res.is_group);
       setKind(res.is_public ? 'listing_qa' : res.thread_type);
       setListing(res.listing ?? null);
@@ -118,6 +122,18 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
       setLoading(false);
     }
   }, [firstUnreadId, id, markRead, user?.id]);
+
+  async function openDM(questionId?: string) {
+    if (!listing) return;
+    try {
+      const chat = await apiFetch<{id:string}>('/api/guild/messages/threads', {
+        method:'POST', body:JSON.stringify({listingId:listing.id,questionId}),
+      });
+      router.push(`/thread/${chat.id}`);
+    } catch {
+      Alert.alert('DM unavailable', 'Nothing was posted.');
+    }
+  }
 
   const send = useCallback(async () => {
     const body = draft.trim();
@@ -289,6 +305,11 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
                     </Pressable>
                   ) : null}
                 </View>
+                {isPublic && isSeller && !own && listing && (
+                  <Pressable onPress={() => void openDM(item.id)} style={styles.offerButton}>
+                    <Text style={styles.offerButtonText}>Reply privately</Text>
+                  </Pressable>
+                )}
                 <Text style={styles.meta}>
                   {new Date(item.created_at).toLocaleString(undefined, {
                     month: 'short',
@@ -313,8 +334,13 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
             <Text style={styles.offerRowText}>⚡ Offer a session</Text>
           </Pressable>
         ) : null}
+        {isPublic && !isSeller && listing && (
+          <Pressable onPress={() => void openDM()} style={styles.offerRow}>
+            <Text style={styles.offerRowText}>DM seller</Text>
+          </Pressable>
+        )}
         <Text style={styles.channelHint}>
-          {isPublic ? 'Public on this listing. Leave out contact and payment details.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
+          {isPublic ? 'Public on this listing. Leave out contact and payment details.' : kind === 'listing_dm' ? 'Private DM. This stays off the listing.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
         </Text>
         <View style={styles.inputRow}>
           <TextInput

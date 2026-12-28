@@ -21,13 +21,7 @@ import { apiFetch } from '@/lib/api';
 import { useMarketAttention } from '@/lib/use-market-attention';
 import { marketColors as colors, typography } from '@/lib/theme';
 import { shoeName, sizeLabel, pairLabel, type StoryShoe } from '@/lib/market-stories';
-import {
-  vaultMode,
-  vaultLabel,
-  vaultPatch,
-  verifyVaultSave,
-  type VaultMode,
-} from '@/lib/vault';
+import { vaultMode, vaultLabel, vaultPatch, verifyVaultSave, type VaultMode } from '@/lib/vault';
 import { VaultChoices } from '@/components/vault-choices';
 
 type Pair = StoryShoe & {
@@ -195,6 +189,9 @@ export default function MyMarketScreen() {
         contentContainerStyle={s.content}
         ListHeaderComponent={
           <View style={s.head}>
+            <Pressable style={s.secondary} onPress={() => router.push('/collect')}>
+              <Text style={s.name}>Private Vault &amp; Wanted →</Text>
+            </Pressable>
             <View style={s.row}>
               <Pressable style={s.secondary} onPress={() => router.push('/market-activity')}>
                 <Text style={s.name}>Activity{attention.total ? ' · ' + attention.total : ''}</Text>
@@ -203,11 +200,7 @@ export default function MyMarketScreen() {
                 <Text style={s.dark}>＋ Add pair</Text>
               </Pressable>
             </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 6 }}
-            >
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {tabs.map(([id, label]) => {
                 const count = rows(id).length;
                 if (!count && id !== tab && id !== 'all' && id !== 'watching') return null;

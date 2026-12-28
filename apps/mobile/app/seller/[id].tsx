@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
+  Share,
+  Alert,
   ActivityIndicator,
   FlatList,
   Image,
@@ -10,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { WEB_ORIGIN } from '@/lib/config';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { promptSignIn } from '@/lib/guest';
@@ -26,6 +29,9 @@ type InventoryItem = {
 };
 
 type SellerResponse = {
+  pins?: string[];
+  slots?: Record<string, number>;
+  founding?: boolean;
   seller: { id: string; displayName: string; school?: string | null; photoUrl?: string | null };
   stats: { reviewCount: number; averageRating: number | null; soldCount?: number };
   inventory: { forSale: InventoryItem[]; trading: InventoryItem[]; collection: InventoryItem[] };
@@ -61,7 +67,11 @@ export default function SellerScreen() {
     }
   }, [id]);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+    }, [load]),
+  );
 
   const toggleFollow = async () => {
     if (!session) return promptSignIn(router, 'follow a seller');
@@ -100,12 +110,21 @@ export default function SellerScreen() {
     );
   }
 
-  const items = [
-    ...data.inventory.forSale,
-    ...data.inventory.trading,
-    ...data.inventory.collection,
-  ];
+  const items = [...data.inventory.forSale, ...data.inventory.trading, ...data.inventory.collection];
   const { seller, stats } = data;
+  const rank = (id: string) => ((data.pins || []).indexOf(id) === -1 ? 4 : data.pins!.indexOf(id));
+  items.sort((a, b) => rank(a.id) - rank(b.id));
+  const pin = async (listing: string, slot: number) => {
+    try {
+      await apiFetch('/api/market/collector', {
+        method: 'POST',
+        body: JSON.stringify({ kind: 'pin', listing, slot }),
+      });
+      await load();
+    } catch {
+      setError('Could not change pinned pairs. Try again.');
+    }
+  };
 
   return (
     <FlatList
@@ -133,12 +152,19 @@ export default function SellerScreen() {
               {seller.school ? <Text style={styles.school}>{seller.school}</Text> : null}
               <Text style={styles.metaLine}>
                 {stats.averageRating != null ? `★ ${stats.averageRating.toFixed(1)} · ` : ''}
-                {stats.reviewCount} review{stats.reviewCount === 1 ? '' : 's'} · {data.followerCount}{' '}
-                follower{data.followerCount === 1 ? '' : 's'}
+                {stats.reviewCount} review{stats.reviewCount === 1 ? '' : 's'} · {data.followerCount} follower
+                {data.followerCount === 1 ? '' : 's'}
               </Text>
             </View>
           </View>
 
+          {data.founding && <Text style={styles.name}>Founding Collector</Text>}
+          <Pressable
+            style={styles.followButton}
+            onPress={() => void Share.share({ message: WEB_ORIGIN + '/market/seller/' + id })}
+          >
+            <Text style={styles.followText}>Share storefront</Text>
+          </Pressable>
           {!data.viewer.isOwnProfile ? (
             <Pressable
               style={[styles.followButton, data.following && styles.followButtonActive]}
@@ -150,9 +176,7 @@ export default function SellerScreen() {
               </Text>
             </Pressable>
           ) : null}
-          <Text style={styles.followHint}>
-            Followers get notified whenever this seller lists a new pair.
-          </Text>
+          <Text style={styles.followHint}>Followers get notified whenever this seller lists a new pair.</Text>
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <Text style={styles.sectionTitle}>
@@ -175,7 +199,27 @@ export default function SellerScreen() {
           <Text style={styles.cardTitle} numberOfLines={1}>
             {item.title || [item.brand, item.model].filter(Boolean).join(' ') || 'Listing'}
           </Text>
-          <Text style={styles.cardMeta}>Size {item.size}</Text>
+          <Text style={styles.cardMeta}>
+            Size {item.size}
+            {data.pins?.includes(item.id) ? ' · Pinned' : ''}
+          </Text>
+          {data.viewer.isOwnProfile && (
+            <Pressable
+              style={{ minHeight: 44, justifyContent: 'center' }}
+              onPress={(e) => {
+                e.stopPropagation();
+                Alert.alert('Storefront', 'Choose a position. This replaces the pair in that spot.', [
+                  ...[1, 2, 3, 0].map((n) => ({
+                    text: n ? 'Pin ' + n : 'Unpin',
+                    onPress: () => void pin(item.id, n),
+                  })),
+                  { text: 'Cancel', style: 'cancel' },
+                ]);
+              }}
+            >
+              <Text style={styles.followText}>{data.slots?.[item.id] ? 'Change pin' : 'Pin pair'}</Text>
+            </Pressable>
+          )}
         </Pressable>
       )}
       ListEmptyComponent={
@@ -189,37 +233,71 @@ export default function SellerScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.background },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: colors.background,
+  },
   list: { padding: 16, paddingBottom: 48 },
   columns: { gap: 12 },
   header: { marginBottom: 8 },
   identityRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   photo: { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: colors.accent },
   photoPlaceholder: {
-    width: 64, height: 64, borderRadius: 32, backgroundColor: colors.surfaceRaised,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.accent,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: colors.surfaceRaised,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.accent,
   },
   photoInitial: { ...typography.display, color: colors.accent, fontSize: 26 },
   name: { ...typography.display, color: colors.text, fontSize: 24 },
   school: { ...typography.body, color: colors.textMuted, fontSize: 13, marginTop: 1 },
   metaLine: { ...typography.bodyMedium, color: colors.textSecondary, fontSize: 12, marginTop: 4 },
   followButton: {
-    marginTop: 14, backgroundColor: colors.accent, borderRadius: 999,
-    paddingVertical: 12, alignItems: 'center',
+    marginTop: 14,
+    backgroundColor: colors.accent,
+    borderRadius: 999,
+    paddingVertical: 12,
+    alignItems: 'center',
   },
   followButtonActive: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.accent },
   followText: { ...typography.bodyBold, color: colors.black, fontSize: 15 },
   followTextActive: { color: colors.accent },
-  followHint: { ...typography.body, color: colors.textMuted, fontSize: 12, marginTop: 8, textAlign: 'center' },
+  followHint: {
+    ...typography.body,
+    color: colors.textMuted,
+    fontSize: 12,
+    marginTop: 8,
+    textAlign: 'center',
+  },
   error: { ...typography.body, color: colors.danger, marginTop: 8 },
   sectionTitle: { ...typography.brand, color: colors.accent, fontSize: 12, marginTop: 20, marginBottom: 10 },
-  card: { flex: 1, backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.border, padding: 10, marginBottom: 12 },
+  card: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 10,
+    marginBottom: 12,
+  },
   imageWrap: { position: 'relative' },
   image: { width: '100%', height: 120, borderRadius: 6, backgroundColor: colors.surfaceRaised },
   imagePlaceholder: {},
   typeBadge: {
-    position: 'absolute', top: 6, left: 6, backgroundColor: colors.accent,
-    borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3,
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    backgroundColor: colors.accent,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
   },
   typeBadgeText: { ...typography.bodyBold, color: colors.white, fontSize: 12, letterSpacing: 0.5 },
   cardTitle: { ...typography.bodySemi, color: colors.text, fontSize: 13, marginTop: 8 },

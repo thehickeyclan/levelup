@@ -1,4 +1,13 @@
-import { descriptionHint, descriptionExample, pairDescription, listingSummary, samePhotoOrder, shoeSize, shoeSteps, shoeNext } from '@/lib/shoe-wizard';
+import {
+  descriptionHint,
+  descriptionExample,
+  pairDescription,
+  listingSummary,
+  samePhotoOrder,
+  shoeSize,
+  shoeSteps,
+  shoeNext,
+} from '@/lib/shoe-wizard';
 import { dollars } from '@/lib/market-stories';
 import { calcMarketFees } from '@/lib/market-fees';
 import { VaultChoices } from '@/components/vault-choices';
@@ -554,6 +563,11 @@ export default function AddShoeScreen() {
       setError('Add at least one photo.');
       return;
     }
+    if (photos.length < 3 && (listingType !== 'collection' || acceptsOffers)) {
+      setStep('photos');
+      setError('Show both shoes, both soles and the size tag. Add at least three photos.');
+      return;
+    }
     const numericSize = Number(size);
     if (
       !Number.isFinite(numericSize) ||
@@ -727,7 +741,10 @@ export default function AddShoeScreen() {
         <View pointerEvents={busy ? 'none' : 'auto'}>
           {step === 'photos' ? (
             <>
-              <Text style={styles.photoTip}>Your public photos can appear in shoe stories. {photoTip}</Text>
+              <Text style={styles.photoTip}>
+                For deals, add three photos. Show both shoes, both soles and the size tag. Add a close-up of
+                any damage. {photoTip}
+              </Text>
               <Text style={styles.label}>PHOTOS · {photos.length}/6</Text>
               <ScrollView
                 horizontal
@@ -1009,9 +1026,7 @@ export default function AddShoeScreen() {
                 <Text style={styles.sub}>{disclosureTags.map(disclosureLabel).join(' · ')}</Text>
               )}
               {!!publicCopy && <Text style={styles.sub}>{publicCopy}</Text>}
-              <Text style={styles.sub}>
-                Anyone can see this pair. Leave out personal details.
-              </Text>
+              <Text style={styles.sub}>Anyone can see this pair. Leave out personal details.</Text>
             </>
           )}
           {aiMessage && step !== 'review' && <Text style={styles.sub}>{aiMessage}</Text>}

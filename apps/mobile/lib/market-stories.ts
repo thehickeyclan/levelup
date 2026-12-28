@@ -9,6 +9,7 @@ export type StoryShoe = {
   accepts_offers?: boolean | null;
   open_to_trade?: boolean | null;
   size?: number | null;
+  available_sizes?: number[];
   condition?: string | null;
   wear_state?: string | null;
   rarity?: string | null;
@@ -51,6 +52,7 @@ export function shoeName(p: StoryShoe) {
   );
 }
 export function sizeLabel(p: StoryShoe) {
+  if (p.available_sizes && p.available_sizes.length > 1) return 'US M ' + p.available_sizes.join(', ');
   const size = Number(p.size);
   return size > 0 && Number.isFinite(size) ? size + 'M / ' + (size + 1.5) + 'W' : 'See sizes';
 }

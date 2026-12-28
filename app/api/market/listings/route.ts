@@ -1,10 +1,17 @@
-import {listingAmountError} from '@/lib/market/fees';
+import { listingAmountError } from '@/lib/market/fees';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 import { primaryListingImage, primaryListingImageUrl, storyImages } from '@/lib/market/listing-images';
 import { fetchMarketBrandCatalog, resolveListingBrand } from '@/lib/market/market-brand-catalog';
-import { isMissingColumnError, withoutColorFamily, withoutColumn, isMissingPurchasePrivateListingColumnError, withoutPurchasePrivateListingFields, hasPurchasePrivateListingFields } from '@/lib/market/listing-column-fallback';
+import {
+  isMissingColumnError,
+  withoutColorFamily,
+  withoutColumn,
+  isMissingPurchasePrivateListingColumnError,
+  withoutPurchasePrivateListingFields,
+  hasPurchasePrivateListingFields,
+} from '@/lib/market/listing-column-fallback';
 import { normalizeMarketRarity } from '@/lib/market/rarity';
 import { normalizeDisclosureTags } from '@/lib/market/disclosure-tags';
 import { normalizeListingAcceptsOffers, normalizeListingTypeForWrite } from '@/lib/market/accepts-offers';
@@ -25,20 +32,20 @@ export async function GET(req: NextRequest) {
   const size = sp.get('size');
   // Number(null) is 0, so a missing param must stay NaN to hit the 50 default.
   const requestedLimit = sp.get('limit') == null ? NaN : Number(sp.get('limit'));
-  const limit = Number.isFinite(requestedLimit)
-    ? Math.min(Math.max(Math.floor(requestedLimit), 1), 150)
-    : 50;
+  const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(Math.floor(requestedLimit), 1), 150) : 50;
 
   if (sellerMe && !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const query = async (optional: string) => {
     let q = supabase
       .from('market_listings')
-      .select(`
+      .select(
+        `
         id, title, brand, model, model_year, size, condition, wear_state, price_cents, shipping_cents,
         listing_type, status, open_to_trade, ${optional} created_at, seller_id,
         market_listing_images(id, public_url, clean_public_url, use_clean, display_order),
         market_ai_analysis(analyzed_at)
-      `)
+      `,
+      )
       .eq('tenant_slug', ctx.tenant.slug)
       .order('created_at', { ascending: false })
       .limit(limit);
@@ -58,23 +65,26 @@ export async function GET(req: NextRequest) {
     return q;
   };
   let result = await query('accepts_offers, rarity,');
-  if (result.error && isMissingColumnError(result.error.message,'rarity')) result = await query('accepts_offers,');
-  if (result.error && isMissingColumnError(result.error.message,'accepts_offers')) result = await query('');
+  if (result.error && isMissingColumnError(result.error.message, 'rarity'))
+    result = await query('accepts_offers,');
+  if (result.error && isMissingColumnError(result.error.message, 'accepts_offers')) result = await query('');
   const { data, error } = result;
   if (error) {
     console.error('market listings GET:', error);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const listings = ((data ?? []) as unknown as Record<string,unknown>[]).map((row) => {
+  const listings = ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
     const ai = row.market_ai_analysis as { analyzed_at?: string } | { analyzed_at?: string }[] | null;
     const aiRow = Array.isArray(ai) ? ai[0] : ai;
-    const images = row.market_listing_images as {
-      public_url: string;
-      clean_public_url?: string | null;
-      use_clean?: boolean;
-      display_order: number;
-    }[] | null;
+    const images = row.market_listing_images as
+      | {
+          public_url: string;
+          clean_public_url?: string | null;
+          use_clean?: boolean;
+          display_order: number;
+        }[]
+      | null;
     const primaryImage = primaryListingImage(images);
     const { market_ai_analysis: _omit, ...rest } = row as Record<string, unknown>;
     return {
@@ -126,9 +136,11 @@ export async function POST(req: NextRequest) {
 
   const isDraft = body.draft === true || !body.brand;
 
+  if (!isDraft)
+    return NextResponse.json({ error: 'Save a draft and add photos before publishing.' }, { status: 400 });
   const listingType = normalizeListingTypeForWrite((body.listing_type || 'sell') as string);
   const priceCents =
-    listingType === 'collection' || listingType === 'trade' ? null : body.price_cents ?? null;
+    listingType === 'collection' || listingType === 'trade' ? null : (body.price_cents ?? null);
 
   const amountError = listingAmountError(isDraft ? null : priceCents, body.shipping_cents);
   if (amountError) return NextResponse.json({ error: amountError }, { status: 400 });
@@ -143,15 +155,15 @@ export async function POST(req: NextRequest) {
     model: body.model?.trim() || '',
     size: body.size ?? 10,
     condition: body.condition || 'good',
-    condition_source: body.condition_source === 'seller' || body.condition_source === 'ai' ? body.condition_source : null,
+    condition_source:
+      body.condition_source === 'seller' || body.condition_source === 'ai' ? body.condition_source : null,
     price_cents: priceCents,
-    shipping_cents: listingType === 'collection' ? 0 : body.shipping_cents ?? 800,
+    shipping_cents: listingType === 'collection' ? 0 : (body.shipping_cents ?? 800),
     open_to_trade: body.open_to_trade ?? false,
     accepts_offers: normalizeListingAcceptsOffers(listingType, priceCents, body.accepts_offers),
     open_to_boot: body.open_to_boot ?? false,
     description: body.description?.trim() || null,
-    collector_notes:
-      typeof body.collector_notes === 'string' ? body.collector_notes.trim() || null : null,
+    collector_notes: typeof body.collector_notes === 'string' ? body.collector_notes.trim() || null : null,
     weight_class: body.weight_class || null,
     model_year: body.model_year ?? null,
     wear_state: body.wear_state === 'bnib' || body.wear_state === 'new_no_box' ? body.wear_state : 'used',
@@ -161,22 +173,19 @@ export async function POST(req: NextRequest) {
         ? body.color_family.trim().toLowerCase()
         : null,
     rarity: normalizeMarketRarity(body.rarity ?? null),
-    purchase_source:
-      typeof body.purchase_source === 'string' ? body.purchase_source.trim() || null : null,
+    purchase_source: typeof body.purchase_source === 'string' ? body.purchase_source.trim() || null : null,
     purchase_price_cents:
       typeof body.purchase_price_cents === 'number' && body.purchase_price_cents > 0
         ? Math.round(body.purchase_price_cents)
         : null,
     purchased_at:
-      typeof body.purchased_at === 'string' && body.purchased_at.trim()
-        ? body.purchased_at.trim()
-        : null,
+      typeof body.purchased_at === 'string' && body.purchased_at.trim() ? body.purchased_at.trim() : null,
     disclosure_tags: normalizeDisclosureTags(body.disclosure_tags) ?? [],
   };
 
   row.brand = resolveListingBrand(
     row.brand,
-    await fetchMarketBrandCatalog(createAdminClient(tenant.slug), tenant.slug)
+    await fetchMarketBrandCatalog(createAdminClient(tenant.slug), tenant.slug),
   );
 
   let insertRow: Record<string, unknown> = { ...row };
@@ -194,7 +203,7 @@ export async function POST(req: NextRequest) {
       insertRow = withoutPurchasePrivateListingFields(insertRow);
     } else if (isMissingColumnError(msg, 'accepts_offers') && 'accepts_offers' in insertRow) {
       if (row.accepts_offers === false && (listingType === 'collection' || listingType === 'sell')) {
-        return NextResponse.json({error:'Could not turn off offers. Please try again.'},{status:503});
+        return NextResponse.json({ error: 'Could not turn off offers. Please try again.' }, { status: 503 });
       }
       insertRow = withoutColumn(insertRow, 'accepts_offers');
     } else if (isMissingColumnError(msg, 'collector_notes') && 'collector_notes' in insertRow) {

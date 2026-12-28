@@ -46,7 +46,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
   const { data: order } = await admin
     .from('market_orders')
     .select(
-      'stripe_payment_intent_id,amount_cents,shipping_cents,platform_fee_cents,seller_payout_cents,seller_id,payout_recipient_id,delivered_at'
+      'stripe_payment_intent_id,amount_cents,shipping_cents,platform_fee_cents,seller_payout_cents,seller_id,payout_recipient_id,delivered_at',
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', orderId)
@@ -57,10 +57,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
   if (
     !order?.stripe_payment_intent_id ||
     !order.delivered_at ||
-    due == null || body.amountCents !== due ||
+    due == null ||
+    body.amountCents !== due ||
     order.payout_recipient_id !== (await resolvePayoutRecipientId(admin, order.seller_id))
   )
     return NextResponse.json({ error: 'Verify delivery, seller and payout first.' }, { status: 409 });
+  const linked = await admin
+    .from('market_offers')
+    .select('accepted_trade_id')
+    .eq('tenant_slug', tenant.slug)
+    .eq('accepted_order_id', orderId)
+    .maybeSingle();
+  if (linked.error) return NextResponse.json({ error: 'Check trade status.' }, { status: 409 });
+  if (linked.data?.accepted_trade_id) {
+    const { data: swap } = await admin
+      .from('market_trades')
+      .select('fulfillment')
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', linked.data.accepted_trade_id)
+      .eq('status', 'completed')
+      .maybeSingle();
+    if (!swap?.fulfillment?.initiator?.received || !swap.fulfillment.receiver?.received)
+      return NextResponse.json(
+        { error: 'Manual review required. Verify both trade deliveries before payout.' },
+        { status: 409 },
+      );
+  }
   const pi = await getStripeInstance(tenant.slug).paymentIntents.retrieve(order.stripe_payment_intent_id, {
     expand: ['latest_charge'],
   });
@@ -92,7 +114,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
       .select('id')
       .in(
         'thread_id',
-        threads.map((t) => t.id)
+        threads.map((t) => t.id),
       )
       .eq('reason', 'marketplace_dispute')
       .in('status', ['open', 'reviewing'])
@@ -127,7 +149,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
   if (!recorded)
     return NextResponse.json(
       { error: 'Payout unavailable. Verify delivery, disputes and prior payment.' },
-      { status: 409 }
+      { status: 409 },
     );
 
   return NextResponse.json({ success: true });

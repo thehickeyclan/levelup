@@ -35,17 +35,28 @@ function mapRow(row: Row): SellerInventoryItem {
 
 export async function fetchSellerActiveInventory(
   supabase: SupabaseClient,
-  sellerId: string
-): Promise<{ forSale: SellerInventoryItem[]; trading: SellerInventoryItem[]; collection: SellerInventoryItem[] }> {
+  sellerId: string,
+  tenant: string,
+): Promise<{
+  forSale: SellerInventoryItem[];
+  trading: SellerInventoryItem[];
+  collection: SellerInventoryItem[];
+}> {
   const { data } = await supabase
     .from('market_listings')
-    .select(`
+    .select(
+      `
       id, title, brand, model, size, listing_type,
       market_listing_images(public_url, clean_public_url, use_clean, display_order)
-    `)
+    `,
+    )
+    .eq('tenant_slug', tenant)
+    .is('locked_buyer_id', null)
     .eq('seller_id', sellerId)
     .eq('status', 'active')
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .order('id')
+    .limit(250);
 
   const rows = (data ?? []) as Row[];
   const forSale: SellerInventoryItem[] = [];

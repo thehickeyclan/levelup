@@ -1,3 +1,4 @@
+import { conversationOffer } from '@/lib/market/accepts-offers';
 import { isListingDM, validListingDMIdentity } from '@/lib/market/listing-dm';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
@@ -70,15 +71,18 @@ export async function GET(req: Request) {
   }
   const inbox = admin
     .from('guild_threads')
-    .select(`
+    .select(
+      `
       id, tenant_slug, thread_type, is_public, listing_id, offer_id, trade_id, order_id, session_id,
       participant_ids, inquiry_parent_id, inquiry_coach_id, created_at,
-      market_listings(brand, model, title, size, colorway, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
+      market_listings(brand, model, title, size, colorway, color_family, listing_type, status, price_cents, accepts_offers, open_to_trade, locked_buyer_id, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
       market_offers(id),
       market_trades(id),
       market_orders(order_ref)
-    `)
+    `,
+    )
     .eq('tenant_slug', tenant.slug)
+    .eq('market_listings.tenant_slug', tenant.slug)
     .contains('participant_ids', [user.id])
     .order('created_at', { ascending: false })
     .limit(80);
@@ -101,7 +105,7 @@ export async function GET(req: Request) {
     use_clean?: boolean | null;
     display_order?: number | null;
   };
-  type InboxListing = {
+  type InboxListing = NonNullable<Parameters<typeof conversationOffer>[0]> & {
     brand?: string | null;
     model?: string | null;
     title?: string | null;
@@ -113,24 +117,25 @@ export async function GET(req: Request) {
   };
   const listingImageUrl = (listing: InboxListing | null): string | null => {
     const images = [...(listing?.market_listing_images ?? [])].sort(
-      (a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)
+      (a, b) => (a.display_order ?? 0) - (b.display_order ?? 0),
     );
     const primary = images[0];
     if (!primary) return null;
     return primary.use_clean && primary.clean_public_url
       ? primary.clean_public_url
-      : primary.public_url ?? null;
+      : (primary.public_url ?? null);
   };
 
   const rows = await Promise.all(
-    (visibleThreads).map(async (t) => {
-      const listing = t.market_listings as InboxListing | null;
-      if (t.thread_type === 'listing_dm' &&
-          !(await validListingDMIdentity(t, listing?.seller_id))) return null;
+    visibleThreads.map(async (t) => {
+      const listing = (
+        Array.isArray(t.market_listings) ? t.market_listings[0] : t.market_listings
+      ) as InboxListing | null;
+      if (t.thread_type === 'listing_dm' && !(await validListingDMIdentity(t, listing?.seller_id)))
+        return null;
       let listingId = t.listing_id as string | null;
       let details = listing;
-      let listingTitle =
-        [listing?.brand, listing?.model].filter(Boolean).join(' ') || listing?.title || null;
+      let listingTitle = [listing?.brand, listing?.model].filter(Boolean).join(' ') || listing?.title || null;
       // The shoe photo and buyer/seller role make a marketplace row readable
       // at a glance in the inbox list.
       let listingImage = listingImageUrl(listing);
@@ -150,6 +155,7 @@ export async function GET(req: Request) {
             const { data: offer } = await admin
               .from('market_offers')
               .select('listing_id')
+              .eq('tenant_slug', tenant.slug)
               .eq('id', t.offer_id)
               .maybeSingle();
             resolvedListingId = (offer?.listing_id as string | null) ?? null;
@@ -158,6 +164,7 @@ export async function GET(req: Request) {
             const { data: orderRow } = await admin
               .from('market_orders')
               .select('listing_id')
+              .eq('tenant_slug', tenant.slug)
               .eq('id', t.order_id)
               .maybeSingle();
             resolvedListingId = (orderRow?.listing_id as string | null) ?? null;
@@ -165,7 +172,10 @@ export async function GET(req: Request) {
           if (resolvedListingId) {
             const { data: l } = await admin
               .from('market_listings')
-              .select('brand, model, title, size, colorway, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)')
+              .select(
+                'brand, model, title, size, colorway, color_family, listing_type, status, price_cents, accepts_offers, open_to_trade, locked_buyer_id, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)',
+              )
+              .eq('tenant_slug', tenant.slug)
               .eq('id', resolvedListingId)
               .maybeSingle();
             const resolved = (l as InboxListing | null) ?? null;
@@ -192,9 +202,7 @@ export async function GET(req: Request) {
           .eq('id', t.session_id)
           .maybeSingle();
         const coach = sess?.athletes as { first_name?: string; last_name?: string } | null;
-        const coachName = coach
-          ? [coach.first_name, coach.last_name].filter(Boolean).join(' ')
-          : 'Coach';
+        const coachName = coach ? [coach.first_name, coach.last_name].filter(Boolean).join(' ') : 'Coach';
         const when = sess?.scheduled_datetime
           ? formatEST(new Date(sess.scheduled_datetime as string), 'MMM d h:mm a')
           : '';
@@ -209,23 +217,13 @@ export async function GET(req: Request) {
         if (otherId) {
           if (isCoach) {
             const [{ data: otherCoach }, { data: otherUser }] = await Promise.all([
-              admin
-                .from('athletes')
-                .select('first_name, last_name')
-                .eq('id', otherId)
-                .maybeSingle(),
-              admin
-                .from('users')
-                .select('first_name, last_name')
-                .eq('id', otherId)
-                .maybeSingle(),
+              admin.from('athletes').select('first_name, last_name').eq('id', otherId).maybeSingle(),
+              admin.from('users').select('first_name, last_name').eq('id', otherId).maybeSingle(),
             ]);
             const displayName = otherCoach
               ? [otherCoach.first_name, otherCoach.last_name].filter(Boolean).join(' ').trim()
               : [otherUser?.first_name, otherUser?.last_name].filter(Boolean).join(' ').trim();
-            contextTitle = otherCoach
-              ? `Coach ${displayName || 'Guild coach'}`
-              : displayName || 'Parent';
+            contextTitle = otherCoach ? `Coach ${displayName || 'Guild coach'}` : displayName || 'Parent';
           } else {
             const { data: coach } = await admin
               .from('athletes')
@@ -242,8 +240,7 @@ export async function GET(req: Request) {
                 .eq('id', otherId)
                 .maybeSingle();
               contextTitle =
-                [parentUser?.first_name, parentUser?.last_name].filter(Boolean).join(' ').trim() ||
-                'Member';
+                [parentUser?.first_name, parentUser?.last_name].filter(Boolean).join(' ').trim() || 'Member';
             }
           }
         }
@@ -267,8 +264,10 @@ export async function GET(req: Request) {
       const dm = isListingDM(t);
       const startingChat = !lastMsg && (dm || t.thread_type === 'coach_inquiry') && requested === t.id;
       if (
-        !lastMsg && !startingChat &&
-        (dm || t.thread_type === 'session' ||
+        !lastMsg &&
+        !startingChat &&
+        (dm ||
+          t.thread_type === 'session' ||
           t.thread_type === 'group_session' ||
           t.thread_type === 'coach_inquiry')
       ) {
@@ -295,7 +294,9 @@ export async function GET(req: Request) {
             ? listingTitle
               ? `Order #${order.order_ref} · ${listingTitle}`
               : `Order #${order.order_ref}`
-            : contextTitle ?? listingTitle ?? threadLabel(t.thread_type as string, null).replace(/^\S+\s+/, ''),
+            : (contextTitle ??
+              listingTitle ??
+              threadLabel(t.thread_type as string, null).replace(/^\S+\s+/, '')),
         category: MARKET_THREAD_TYPES.has(t.thread_type as never)
           ? 'marketplace'
           : t.thread_type === 'coach_inquiry'
@@ -305,7 +306,7 @@ export async function GET(req: Request) {
           t.thread_type as string,
           t.thread_type === 'order' && order?.order_ref
             ? `Order #${order.order_ref}`
-            : contextTitle ?? listingTitle
+            : (contextTitle ?? listingTitle),
         ),
         preview: lastMsg?.body
           ? `${lastMsg.sender_id === user.id ? 'You: ' : ''}${lastMsg.body as string}`
@@ -317,12 +318,13 @@ export async function GET(req: Request) {
         is_public: t.is_public,
         is_group: (t.participant_ids?.length ?? 0) > 2,
         listing_id: MARKET_THREAD_TYPES.has(t.thread_type as never) ? listingId : null,
+        listing_action: dm && marketRole === 'buying' ? conversationOffer(details) : null,
         listing_size: details?.size ?? null,
         listing_color: details?.colorway?.trim() || details?.color_family || null,
         listing_image_url: MARKET_THREAD_TYPES.has(t.thread_type as never) ? listingImage : null,
         market_role: MARKET_THREAD_TYPES.has(t.thread_type as never) ? marketRole : null,
       };
-    })
+    }),
   );
 
   const visibleRows = rows.filter((row): row is NonNullable<typeof row> => row !== null);
@@ -345,11 +347,12 @@ export async function GET(req: Request) {
     }
   }
 
-  const searched = visibleRows.filter((row) =>
-    matchingMessageThreadIds.has(row.id) ||
-    row.label.toLowerCase().includes(query) ||
-    row.title.toLowerCase().includes(query) ||
-    row.preview.toLowerCase().includes(query)
+  const searched = visibleRows.filter(
+    (row) =>
+      matchingMessageThreadIds.has(row.id) ||
+      row.label.toLowerCase().includes(query) ||
+      row.title.toLowerCase().includes(query) ||
+      row.preview.toLowerCase().includes(query),
   );
   return NextResponse.json({ threads: searched, userRole });
 }

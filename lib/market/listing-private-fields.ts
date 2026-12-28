@@ -3,6 +3,8 @@ export const SELLER_PRIVATE_LISTING_FIELDS = [
   'purchase_source',
   'purchase_price_cents',
   'purchased_at',
+  'collector_notes',
+  'locked_buyer_id',
 ] as const;
 
 export type SellerPrivateListingField = (typeof SELLER_PRIVATE_LISTING_FIELDS)[number];

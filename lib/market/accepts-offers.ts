@@ -32,7 +32,7 @@ export function sellAcceptsOffers(listing: {
 export function normalizeListingAcceptsOffers(
   listingType: string,
   priceCents: number | null | undefined,
-  acceptsOffers: boolean | undefined | null
+  acceptsOffers: boolean | undefined | null,
 ): boolean {
   const type = normalizeListingTypeForWrite(listingType);
   if (type === 'collection') {
@@ -59,11 +59,24 @@ export function listingAllowsCashOffer(listing: {
   return sellAcceptsOffers(listing);
 }
 
-export function listingAllowsTradeOffer(listing: {
-  listing_type: string;
-  open_to_trade?: boolean;
-}): boolean {
+export function listingAllowsTradeOffer(listing: { listing_type: string; open_to_trade?: boolean }): boolean {
   if (listing.listing_type === 'trade') return true;
   if (listing.listing_type === 'sell' && listing.open_to_trade) return true;
   return false;
+}
+
+/** The thread never exposes a reservation holder or the amount. Checkout rechecks eligibility. */
+export function conversationOffer(
+  pair?: {
+    listing_type: string;
+    status: string;
+    price_cents: number | null;
+    open_to_trade?: boolean;
+    accepts_offers?: boolean | null;
+    locked_buyer_id?: string | null;
+  } | null,
+) {
+  if (!pair || pair.status !== 'active' || pair.locked_buyer_id) return null;
+  if (listingAllowsCashOffer(pair)) return 'Make offer';
+  return listingAllowsTradeOffer(pair) ? 'Offer trade' : null;
 }

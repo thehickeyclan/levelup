@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Heart, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { useStock } from '@/apps/mobile/lib/use-stock';
+import { Camera, Heart, Plus, Search, ShieldCheck, X } from 'lucide-react';
 import {
   StoryRail,
   ShoeStory,
@@ -52,8 +53,10 @@ export function MarketBrowseClient({
   myCollectionCount?: number;
 }) {
   const router = useRouter();
-  const [query, setQuery] = useState('');
   const searchParams = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+  const [query, setQuery] = useState(initialQuery);
+  useEffect(() => setQuery(initialQuery), [initialQuery]);
 
   const [reel, setReel] = useState<MarketReel | null>(null);
   const [sheet, setSheet] = useState<'post' | 'help' | null>(null);
@@ -63,7 +66,9 @@ export function MarketBrowseClient({
   const [heartedIds, setHeartedIds] = useState<Set<string> | null>(null);
   // A seller can publish in another tab or return to a cached storefront.
   const lastFeed = useRef(0);
-  useEffect(() => { lastFeed.current = Date.now(); }, [initialListings]);
+  useEffect(() => {
+    lastFeed.current = Date.now();
+  }, [initialListings]);
   const refreshBrands = useCallback(() => {
     // Refresh a stale tab on demand without polling the marketplace.
     if (Date.now() - lastFeed.current < 30000) return;
@@ -205,6 +210,7 @@ export function MarketBrowseClient({
     params.delete('brand');
     params.delete('color');
     params.delete('size');
+    params.delete('q');
     params.delete('condition');
     params.delete('minPrice');
     params.delete('maxPrice');
@@ -212,7 +218,24 @@ export function MarketBrowseClient({
     router.replace(qs ? `/market?${qs}` : '/market', { scroll: false });
   }, [router, searchParams]);
 
-  const sourceListings = isCollectors ? collectionListings : initialListings;
+  const params = new URLSearchParams({
+    q: query,
+    size,
+    brand,
+    type,
+    condition: conditionMatch,
+    minPrice,
+    maxPrice,
+  });
+  const stock = useStock<MarketBrowseListing>(
+    !savedOnly && !isCollectors ? params.toString() : '',
+    async (path) => {
+      const res = await fetch(path);
+      if (!res.ok) throw Error();
+      return res.json();
+    },
+  );
+  const sourceListings = isCollectors ? collectionListings : stock.rows || initialListings;
 
   const filteredCollectionListings = useMemo(() => {
     if (!isCollectors) return [];
@@ -246,7 +269,7 @@ export function MarketBrowseClient({
     const max = maxPrice ? Number(maxPrice) : undefined;
 
     const result = sourceListings.filter((l) => {
-      if ((savedOnly && !heartedIds?.has(l.id)) || !matchesText(l, query)) return false;
+      if ((savedOnly && !heartedIds?.has(l.id)) || (!stock.rows && !matchesText(l, query))) return false;
       if (type === 'all' && !savedOnly && !buyNow(l) && !canTrade(l) && !takesOffers(l)) return false;
       if (type === 'buy' && !buyNow(l)) return false;
       if (type === 'offer' && !takesOffers(l)) return false;
@@ -275,6 +298,7 @@ export function MarketBrowseClient({
     return type === 'all' ? newest.sort((a, b) => marketOrder(a) - marketOrder(b)) : newest;
   }, [
     sourceListings,
+    stock.rows,
     filteredCollectionListings,
     type,
     brand,
@@ -316,9 +340,12 @@ export function MarketBrowseClient({
                 <Heart size={20} fill={savedOnly ? '#bb2946' : 'none'} />
               </button>
             )}
-            <button className="gm-post" onClick={() => setSheet('post')}>
-              <Plus size={17} /> <span className="hidden min-[400px]:inline">List a pair</span><span className="min-[400px]:hidden">Sell</span>
-            </button>
+            {!signedIn && (
+              <button className="gm-post" onClick={() => setSheet('post')}>
+                <Plus size={17} /> <span className="hidden min-[400px]:inline">Add</span>
+                <span className="min-[400px]:hidden">Add</span>
+              </button>
+            )}
           </div>
         </div>
         {signedIn && (
@@ -344,6 +371,13 @@ export function MarketBrowseClient({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search shoes, brands or sizes"
           />
+          <Link
+            className="flex items-center justify-center min-w-11 min-h-11 text-accent"
+            href="/market/collect?mode=scan"
+            aria-label="Find by photo"
+          >
+            <Camera size={22} />
+          </Link>
           {query && (
             <button onClick={() => setQuery('')} aria-label="Clear search">
               <X size={18} />
@@ -434,6 +468,10 @@ export function MarketBrowseClient({
               })}
             </div>
           )
+        ) : stock.busy && !stock.rows && hasActiveFilters ? (
+          <p role="status" className="py-10 text-center">
+            Checking available pairs…
+          </p>
         ) : filtered.length === 0 ? (
           <div className="py-16 text-center">
             <p className="text-sm text-muted-foreground">
@@ -455,6 +493,15 @@ export function MarketBrowseClient({
                 See all pairs
               </Link>
             </Button>
+            <Link
+              className="block py-4 text-accent"
+              href={
+                '/market/collect?mode=want&' +
+                new URLSearchParams({ size, model: query, brand: brand === 'all' ? '' : brand })
+              }
+            >
+              Add to Wanted →
+            </Link>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4">
@@ -468,6 +515,11 @@ export function MarketBrowseClient({
               />
             ))}
           </div>
+        )}
+        {(stock.more || stock.failed) && (
+          <button disabled={stock.busy} onClick={stock.next} className="block py-5 mx-auto text-accent">
+            {stock.failed ? 'Full search unavailable · Retry' : stock.busy ? 'Loading…' : 'Load more pairs'}
+          </button>
         )}
       </div>
     </div>

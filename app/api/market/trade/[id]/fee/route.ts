@@ -16,7 +16,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   const { data: trade } = await admin
     .from('market_trades')
     .select(
-      'id, initiator_id, receiver_id, status, expires_at, initiator_stripe_session_id,receiver_stripe_session_id,boot_amount_cents, initiator_fee_paid, receiver_fee_paid'
+      'id, initiator_id, receiver_id, status, expires_at, initiator_stripe_session_id,receiver_stripe_session_id,boot_amount_cents, initiator_fee_paid, receiver_fee_paid',
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', tradeId)
@@ -78,7 +78,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
         {
           price_data: {
             currency: 'usd',
-            product_data: { name: 'Guild Market trade protection fee' },
+            product_data: { name: 'Guild Market trade fee' },
             unit_amount: tradeFees.baseFeeCents,
           },
           quantity: 1,
@@ -111,7 +111,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
         total_fee_cents: String(tradeFees.totalFeeCents),
       },
     },
-    { idempotencyKey: 'guild-fee-' + tradeId + '-' + payerSide + '-' + (previous ?? 'initial') }
+    { idempotencyKey: 'guild-fee-' + tradeId + '-' + payerSide + '-' + (previous ?? 'initial') },
   );
   let save = admin
     .from('market_trades')

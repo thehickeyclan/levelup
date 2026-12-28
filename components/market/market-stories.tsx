@@ -92,14 +92,28 @@ export function PostSheet({ close }: { close: () => void }) {
     <Sheet label="Post your shoes" close={close}>
       <div className="gm-prompt">
         <p className="gm-kicker">Guild Market</p>
-        <h2>Post a pair</h2>
-        <p>Pick a goal. Your listing photos become a shoe story when your pair goes live.</p>
+        <h2>Add to Guild</h2>
+        <Link href="/market/collect?mode=scan" onClick={close}>
+          <Camera />
+          <strong>Scan a shoe</strong>
+          <ArrowRight />
+        </Link>
+        <Link href="/market/collect?mode=private" onClick={close}>
+          <Images />
+          <strong>Private Vault</strong>
+          <ArrowRight />
+        </Link>
+        <Link href="/market/collect?mode=want" onClick={close}>
+          <Tag />
+          <strong>Add to Wanted</strong>
+          <ArrowRight />
+        </Link>
         {(
           [
             ['sell', 'Sell', 'Set a price and choose whether to take offers.', Tag],
             ['trade', 'Trade', 'Show your pair and say what you want in return.', ArrowRightLeft],
             ['offers', 'Accept offers', 'Get bids without setting a price.', Tag],
-            ['vault', 'Vault', 'Show your pair publicly with offers off.', Images],
+            ['vault', 'Showcase', 'Show your pair publicly with offers off.', Images],
           ] as const
         ).map(([id, name, copy, Icon]) => (
           <Link key={id} href={'/market/listing/new?type=' + id} onClick={close}>
@@ -201,13 +215,7 @@ export function ReportPair({ id, signedIn }: { id: string; signedIn: boolean }) 
     </div>
   );
 }
-export function StoryRail({
-  reels,
-  open,
-}: {
-  reels: MarketReel[];
-  open: (r: MarketReel) => void;
-}) {
+export function StoryRail({ reels, open }: { reels: MarketReel[]; open: (r: MarketReel) => void }) {
   if (!reels.length) return null;
   return (
     <nav className="gm-rail" aria-label="Shoe stories">

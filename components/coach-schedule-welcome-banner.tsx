@@ -46,6 +46,9 @@ export function CoachScheduleWelcomeBanner({ coachFirstName, calendarLastUpdated
           </>
         )}
       </p>
+      <Link className="inline-flex min-h-11 items-center text-sm text-accent" href="/coach-welcome">
+        First session guide
+      </Link>
     </section>
   );
 }

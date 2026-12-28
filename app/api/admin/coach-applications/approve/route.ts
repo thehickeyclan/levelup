@@ -6,7 +6,6 @@ import { sendCoachApplicationApproved } from '@/lib/email/coach-application-emai
 import { getRequestBaseUrl } from '@/lib/request-base-url';
 import { announceDiscoverableCoach } from '@/lib/announce-discoverable-coach';
 import { createNotification } from '@/lib/notifications';
-import { sendSms } from '@/lib/twilio';
 
 export async function POST(req: NextRequest) {
   try {
@@ -53,8 +52,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Coach is not in pending status' }, { status: 400 });
     }
 
-    // Approve the coach
-    const { error: updateError } = await admin
+    // Directory listing only. Scheduling already works by direct link.
+    const { data: changed, error: updateError } = await admin
       .from('athletes')
       .update({
         status: 'active',
@@ -62,17 +61,21 @@ export async function POST(req: NextRequest) {
         admin_notes: adminNotes || null,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', coachId);
+      .eq('id', coachId)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
-      return NextResponse.json({ error: `Failed to approve: ${updateError.message}` }, { status: 500 });
+      return NextResponse.json({ error: `Failed to add directory listing: ${updateError.message}` }, { status: 500 });
     }
 
+    if (!changed) return NextResponse.json({error:'Account changed. Refresh and try again.'},{status:409});
     await announceDiscoverableCoach(admin, coachId);
 
     const { data: coachUser } = await admin
       .from('users')
-      .select('email, phone')
+      .select('email')
       .eq('id', coachId)
       .single();
 
@@ -89,33 +92,17 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Email alone gets missed — most applicants signed up in the app and
-    // never re-check their inbox. Push (if they have the app) and text them
-    // with a clear first step.
     await createNotification(admin, {
       user_id: coachId,
       type: 'coach_application_approved',
-      title: "You're approved — welcome to The Guild",
-      body: 'Create your first session and share your booking link. Families can book and pay you today.',
+      title: "Your page is in the Guild directory",
+      body: 'Families can find your coaching page. Check your schedule and prices.',
       data: { link: '/create-session' },
     }).catch((e) => console.error('[push] coach approval notify failed:', e));
 
-    if (coachUser?.phone) {
-      await sendSms(
-        coachUser.phone,
-        `${coach.first_name}, you're approved to coach on The Guild! Open the app to set your training times and share your booking link — families can book you today. https://www.wrestlingguild.com/coach-welcome`,
-        {
-          admin,
-          messageType: 'coach_application_approved',
-          recipientId: coachId,
-          recipientLabel: coach.first_name,
-        }
-      ).catch((e) => console.error('[sms] coach approval notify failed:', e));
-    }
-
     return NextResponse.json({
       success: true,
-      message: `${coach.first_name} ${coach.last_name} has been approved`,
+      message: `${coach.first_name} ${coach.last_name} was added to the directory`,
     });
   } catch (error) {
     console.error('Approve coach error:', error);

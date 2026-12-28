@@ -5,7 +5,7 @@ import { BackLink } from '@/components/back-link';
 
 export const metadata = {
   title: 'Requirements | The Guild',
-  description: 'Requirements to join The Guild as an NCAA wrestler or coach.',
+  description: 'Set up your coaching page and review your responsibilities before training athletes.',
 };
 
 export default function RequirementsPage() {
@@ -16,6 +16,8 @@ export default function RequirementsPage() {
           <CardTitle className="font-serif text-2xl">Coach requirements</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <p>Create your account and start scheduling right away. You are responsible for safe training.
+            A Guild account does not certify your qualifications.</p>
           <ul className="space-y-2 text-muted-foreground">
             <li className="flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-accent flex-shrink-0" />
@@ -23,16 +25,16 @@ export default function RequirementsPage() {
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-accent flex-shrink-0" />
-              SafeSport & background check certified
+              Keep your SafeSport training and background check current.
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-accent flex-shrink-0" />
-              Commit to 10 sessions in 6 months
+              Set your own hours and rates. Share a booking link when you’re ready.
             </li>
           </ul>
           <p>
             <Link href="/signup/coach" className="text-accent hover:underline">
-              Apply to Join The Guild →
+              Create your coach account →
             </Link>
           </p>
           <p>

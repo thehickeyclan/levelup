@@ -83,10 +83,10 @@ export default function SignupPage() {
     }
   }, [refFromUrl]);
 
-  // Coach recruitment funnel: business landing page before coach signup
+  // Go straight to account creation when a coach selected signup.
   useEffect(() => {
     if (roleParam === 'coach') {
-      router.replace('/coaches');
+      router.replace('/signup/coach');
     }
   }, [roleParam, router]);
 
@@ -371,7 +371,7 @@ export default function SignupPage() {
             </p>
             <p className="text-muted-foreground">
               Want to coach?{' '}
-              <Link href="/coaches" className="text-accent hover:underline">
+              <Link href="/signup/coach" className="text-accent hover:underline">
                 Create a coach account
               </Link>
             </p>

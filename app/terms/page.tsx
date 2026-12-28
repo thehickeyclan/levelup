@@ -21,7 +21,7 @@ export default function TermsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="font-serif text-2xl">Terms of Service</CardTitle>
-          <p className="text-sm text-muted-foreground">Last updated: August 13, 2026</p>
+          <p className="text-sm text-muted-foreground">Draft updated December 27, 2026</p>
         </CardHeader>
         <CardContent className="space-y-6 text-sm text-muted-foreground leading-relaxed">
           <p>
@@ -33,15 +33,15 @@ export default function TermsPage() {
             <ul className="list-disc pl-5 space-y-1">
               <li>Parent, coach, and athlete accounts are available. Athlete accounts require the wrestler to be 13 or older; younger wrestlers are added and managed from a parent account.</li>
               <li>You are responsible for your account and for keeping your password private.</li>
-              <li>Coach accounts require an application and Guild approval before coach tools unlock.</li>
+              <li>Coaches can set up a schedule and share a booking link as soon as the account is created. A directory listing is separate. Creating an account does not certify a coach or establish a background check.</li>
             </ul>
           </Section>
 
           <Section title="Training sessions">
             <ul className="list-disc pl-5 space-y-1">
-              <li>Coaches offer small groups, privates, and partner sessions. Booking and payment happen through the platform; payments are processed by Stripe.</li>
+              <li>The Guild provides scheduling, booking and payment software. The coach provides the training, sets the price and chooses the time and place. Stripe processes card payments.</li>
               <li>Each session shows its price, time, location, and roster before you book. Cancellation and refund handling are shown at booking or arranged through the coach and Guild staff.</li>
-              <li>The Guild connects families and coaches — coaches are independent and responsible for the sessions they run.</li>
+              <li>The coach is responsible for instruction, supervision and safe conduct. Review the <a className="underline" href="/coach-agreement">coach agreement</a> and <a className="underline" href="/waiver">participation waiver</a>. Any charges for Guild software are separate from session fees.</li>
             </ul>
           </Section>
 

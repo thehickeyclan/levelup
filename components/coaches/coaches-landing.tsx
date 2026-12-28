@@ -1,3 +1,4 @@
+import { coachSignupOffer, coachBookingFee } from '@/apps/mobile/lib/coach-start';
 import Image from 'next/image';
 import Link from 'next/link';
 import QRCode from 'qrcode';
@@ -19,8 +20,12 @@ const steps = [
 ] as const;
 const questions = [
   [
+    'When do I start paying?',
+    `Create your coach page, post sessions and share your link for free. ${coachBookingFee} A request or a free session costs you nothing.`,
+  ],
+  [
     'Who can coach?',
-    'Current and former college wrestlers and experienced club and high school coaches can apply. Complete verification before taking paid bookings.',
+    'Current and former college wrestlers and club and high school coaches can create an account and start scheduling right away.',
   ],
   [
     'Do I need to bring my own athletes?',
@@ -69,7 +74,9 @@ export async function CoachesLanding({ tenant }: { tenant: string }) {
             <p className="mt-5 max-w-[28rem] text-base leading-relaxed text-zinc-300 sm:text-lg">
               Give families one place to book and pay. Manage your calendar, roster and messages in The Guild.
             </p>
-            <div className="mt-6 flex w-full max-w-md flex-col gap-3 lg:flex-row">
+            <p className="mt-4 font-bold text-accent-light">Coaches, it’s free until your first booking.</p>
+            <p className="mt-1 text-sm text-zinc-300">{coachBookingFee}</p>
+            <div className="mt-4 flex w-full max-w-md flex-col gap-3 lg:flex-row">
               <a
                 href={guildAppUrl}
                 className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[#dbb570] px-4 font-bold text-black hover:bg-[#ebc989]"
@@ -167,7 +174,8 @@ export async function CoachesLanding({ tenant }: { tenant: string }) {
             <p className="pb-5 leading-relaxed text-zinc-300">{answer}</p>
           </details>
         ))}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6">
+        <p className="mt-8 text-center font-semibold text-accent-light">{coachSignupOffer}</p>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-x-6">
           <a
             href={guildAppUrl}
             className="inline-flex min-h-12 items-center rounded-lg bg-[#dbb570] px-6 font-bold text-black"

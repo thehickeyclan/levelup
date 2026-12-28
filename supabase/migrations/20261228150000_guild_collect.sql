@@ -32,7 +32,9 @@ set search_path = pg_catalog, public as $$
 declare n int; leg jsonb := new.fulfillment->'receiver';
 begin
  -- Old webhook workers may finish during rollout. Never infer shipment or receipts.
- if old.status='fees_pending' and new.status='completed' and new.revision=0 then return new; end if;
+ if old.status in ('fees_pending','completed') and new.status='completed'
+  and old.revision=0 and new.revision=0 and old.fulfillment='{}' and new.fulfillment='{}'
+  then return new; end if;
  if new.status='shipping' and old.status='fees_pending' then
   if not (new.initiator_fee_paid and new.receiver_fee_paid) then raise exception 'Fees pending'; end if;
   update public.market_listings set status='traded',locked_buyer_id=null,locked_at=null

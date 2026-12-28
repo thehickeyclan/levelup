@@ -366,17 +366,17 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
         ) : null}
         {isPublic && !isSeller && listing && (
           <Pressable onPress={() => void openDM()} style={styles.offerRow}>
-            <Text style={styles.offerRowText}>DM seller</Text>
+            <Text style={styles.offerRowText}>Private DM to seller</Text>
           </Pressable>
         )}
         <Text style={styles.channelHint}>
-          {isPublic ? 'Public on this listing. Leave out contact and payment details.' : kind === 'listing_dm' ? 'Private DM. Guild staff can review reports.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
+          {isPublic ? 'Public on this listing. Keep contact details private.' : kind === 'listing_dm' ? 'Private DM · Off the listing. Guild staff can review reports.' : isGroup ? 'Everyone in this group can read your reply.' : 'Sent in The Guild.'}
         </Text>
         <View style={styles.inputRow}>
           <TextInput
             value={draft}
             onChangeText={(value) => setDraft(value.slice(0, 1000))}
-            placeholder={isPublic ? 'Write a public reply…' : 'Write a message…'}
+            placeholder={isPublic ? 'Public reply…' : kind === 'listing_dm' ? 'Private DM…' : 'Write a message…'}
             placeholderTextColor={colors.textSecondary}
             multiline
             style={styles.input}
@@ -387,12 +387,12 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
             onPress={() => void send()}
             disabled={!draft.trim() || sending}
             accessibilityRole="button"
-            accessibilityLabel={isPublic ? 'Post public reply' : 'Send Guild message'}
+            accessibilityLabel={isPublic ? 'Post public reply' : kind === 'listing_dm' ? 'Send DM' : 'Send Guild message'}
           >
             {sending ? (
               <ActivityIndicator size="small" color={colors.background} />
             ) : (
-              <Text style={styles.sendText}>{isPublic ? 'Post' : 'Send'}</Text>
+              <Text style={styles.sendText}>{isPublic ? 'Post publicly' : kind === 'listing_dm' ? 'Send DM' : 'Send'}</Text>
             )}
           </Pressable>
         </View>
@@ -483,7 +483,8 @@ const styles = StyleSheet.create({
   },
   sendButton: {
     minWidth: 64,
-    height: 44,
+    paddingHorizontal: 10,
+    minHeight: 44,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',

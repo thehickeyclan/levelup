@@ -134,7 +134,7 @@ function ThreadBody({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !initialDraft && !isPublic && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !initialDraft && !isPublic && !privateListing && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send();
     }
@@ -275,28 +275,28 @@ function ThreadBody({
       {!readOnly ? (
         <div className="border-t border-border p-2 bg-background space-y-2">
           <p className="text-[11px] text-muted-foreground">
-            {isPublic ? 'Public on this listing. Leave out contact and payment details.' : privateListing ? 'Private DM. Guild staff can review reports.' : 'Sent in The Guild.'}
+            {isPublic ? 'Public on this listing. Keep contact details private.' : privateListing ? 'Private DM · Off the listing. Guild staff can review reports.' : 'Sent in The Guild.'}
           </p>
           <div className="flex gap-2 items-end">
             <Textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
               onKeyDown={onKeyDown}
-              placeholder={isPublic ? 'Write a public reply…' : privateListing ? 'Write a private message…' : placeholder}
-              aria-label={isPublic ? 'Public reply' : 'Message'}
+              placeholder={isPublic ? 'Public reply…' : privateListing ? 'Private DM…' : placeholder}
+              aria-label={isPublic ? 'Public reply' : privateListing ? 'Private DM' : 'Message'}
               disabled={loading || !!error || sending}
               rows={1}
-              className="min-h-[44px] max-h-[72px] resize-none"
+              className="min-h-[44px] min-w-0 max-h-[88px] resize-none text-base"
             />
             <Button
               type="button"
-              size={isPublic ? 'sm' : 'icon'}
+              size={isPublic || privateListing ? 'sm' : 'icon'}
               className="shrink-0 bg-accent text-accent-foreground"
               disabled={loading || !!error || !draft.trim() || sending}
               onClick={() => void send()}
-              aria-label={isPublic ? 'Post public reply' : 'Send Guild message'}
+              aria-label={isPublic ? 'Post public reply' : privateListing ? 'Send DM' : 'Send Guild message'}
             >
-              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : isPublic ? 'Post' : <Send className="h-4 w-4" />}
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : isPublic ? 'Post publicly' : privateListing ? 'Send DM' : <Send className="h-4 w-4" />}
             </Button>
           </div>
         </div>

@@ -81,3 +81,15 @@ it('rejects a public, mismatched or unrelated conversation even when pair metada
     await expect(lookup([row])).rejects.toThrow('conversation members');
   }
 });
+
+it('keeps the audience visible on both send buttons and never shares a draft between them', () => {
+  const dm = { ...pair, id: 'private', thread_type: 'listing_dm', href: '/messages?thread=private' };
+  const render = (row: typeof pair) => renderToStaticMarkup(React.createElement(InboxConversation, { row, currentUserId: 'seller' }));
+  expect(render(dm)).toContain('Send DM');
+  expect(render(dm)).toContain('Private DM');
+  expect(render(dm)).not.toContain('Post publicly');
+  expect(render(question)).toContain('Post publicly');
+  expect(render(question)).not.toContain('Send DM');
+  expect(MessageThread({threadId: dm.id, currentUserId: 'buyer', privateListing: true}).key)
+    .not.toBe(MessageThread({threadId: question.id, currentUserId: 'buyer', isPublic: true}).key);
+});

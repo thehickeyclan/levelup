@@ -653,7 +653,7 @@ export default function ListingDetailClient() {
                 key={id}
                 listingId={id}
                 sellerId={sellerId}
-                allowDM={isActive && (!isCollection || collectionOffersOpen)}
+                allowDM={isActive && (!isCollection || (collectionOffersOpen && l.accepts_offers !== false))}
                 currentUserId={(data.viewer as { id?: string } | undefined)?.id ?? null}
               />
             )}

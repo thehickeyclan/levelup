@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { Globe } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { ListingDMButton } from './listing-dm-button';
 import { Button } from '@/components/ui/button';
@@ -111,29 +112,31 @@ export function ListingQaSection({
     <section className="space-y-3">
       {!isSeller && currentUserId ? (
         <div className="space-y-3">
-          <div className={allowDM ? 'grid grid-cols-2 gap-2' : ''}>
+          {!showAskForm && <div className={allowDM ? 'grid grid-cols-2 gap-2' : ''}>
             {allowDM && <ListingDMButton listingId={listingId} />}
             <Button
               type="button"
               variant="outline"
               aria-expanded={showAskForm}
-              className="min-h-11 w-full rounded-xl border border-border text-foreground"
+              className="min-h-16 w-full flex-col gap-0.5 rounded-xl border border-border px-1 text-foreground"
               onClick={() => setShowAskForm(true)}
             >
-              Ask publicly
+              <span className="inline-flex items-center gap-1.5"><Globe size={16} aria-hidden />Ask publicly</span>
+              <span className="text-xs font-normal">Visible on listing</span>
             </Button>
-          </div>
+          </div>}
           {showAskForm ? (
             <div className="space-y-2">
               <p className="text-sm text-muted-foreground">
-                Questions are public. Leave out contact details.
+                Anyone viewing this listing can read your question. Keep contact details private.
               </p>
               <Textarea
                 value={question}
                 onChange={(e) => setQuestion(e.target.value.slice(0, 500))}
-                placeholder="Ask the seller anything about this shoe..."
+                aria-label="Public question"
+                placeholder="How much wear is on the soles?"
                 rows={3}
-                className="resize-none"
+                className="resize-none text-base"
                 autoFocus
               />
               <div className="flex gap-2">
@@ -149,6 +152,7 @@ export function ListingQaSection({
                   type="button"
                   variant="ghost"
                   className="min-h-[44px]"
+                  disabled={asking}
                   onClick={() => {
                     setQuestion('');
                     setShowAskForm(false);
@@ -169,7 +173,7 @@ export function ListingQaSection({
           href={`/login?redirect=/market/listing/${listingId}`}
           className="flex min-h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold"
         >
-          {allowDM ? 'Sign in to DM or ask publicly' : 'Sign in to ask publicly'}
+          {allowDM ? 'Sign in to send a private DM or ask publicly' : 'Sign in to ask publicly'}
         </Link>
       )}
       {qaPairs.length > 0 && (
@@ -199,7 +203,7 @@ export function ListingQaSection({
               href={'/messages?filter=market&thread=' + encodeURIComponent(threadId)}
               className="flex min-h-11 items-center justify-center text-accent"
             >
-              Open public conversation
+              Reply publicly on this listing
             </Link>
           ) : null}
         </details>

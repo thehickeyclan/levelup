@@ -16,8 +16,8 @@ import { File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { WEB_ORIGIN } from '@/lib/config';
 import { apiFetch } from '@/lib/api';
-import { shareText, type Cabinet, type Entry } from '@/lib/collector';
-import { shoeName, pairLabel, type StoryShoe } from '@/lib/market-stories';
+import { favoritePhotos, favoriteLabel, type FavoritePair, shareText, type Cabinet, type Entry } from '@/lib/collector';
+import { shoeName, sizeLabel, pairLabel, type StoryShoe } from '@/lib/market-stories';
 import { marketColors as c } from '@/lib/theme';
 import { useAuth } from '@/lib/auth';
 export default function Collect() {
@@ -33,7 +33,7 @@ function SignedIn() {
     router = useRouter();
   const [data, set] = useState<Cabinet>(),
     [pairs, list] = useState<StoryShoe[]>([]),
-    [favorites, fav] = useState<StoryShoe[]>([]),
+    [favorites, fav] = useState<FavoritePair[]>([]),
     [mode, pick] = useState(args.mode || 'saved'),
     [brand, b] = useState(args.brand || ''),
     [model, m] = useState(args.model || ''),
@@ -54,7 +54,7 @@ function SignedIn() {
       fav([]);
       fail('');
       void refresh().catch((e) => fail(e.message));
-      void apiFetch<{ groups: { pairs: StoryShoe[] }; watching: StoryShoe[] }>('/api/market/my')
+      void apiFetch<{ groups: { pairs: StoryShoe[] }; watching: FavoritePair[] }>('/api/market/my')
         .then((d) => {
           list(d.groups.pairs);
           fav(d.watching);
@@ -213,11 +213,7 @@ function SignedIn() {
           {data && button('My storefront', () => router.push(('/seller/' + data.store) as never))}
           {!!favorites.length && <Text style={t.h}>Favorites</Text>}
           {favorites.map((p) => (
-            <View key={p.id}>
-              {button(shoeName(p) + ' · ' + (p.status === 'active' ? pairLabel(p) : p.status), () =>
-                router.push(('/listing/' + p.id) as never),
-              )}
-            </View>
+            <FavoriteRow key={p.id} pair={p} />
           ))}
         </>
       ) : (
@@ -281,7 +277,41 @@ function SignedIn() {
     </ScrollView>
   );
 }
+function FavoriteRow({ pair }: { pair: FavoritePair }) {
+  const router = useRouter();
+  const [index, setIndex] = useState(0);
+  const photo = favoritePhotos(pair)[index];
+  return (
+    <Pressable
+      accessibilityRole="link"
+      style={t.favorite}
+      onPress={() => router.push(('/listing/' + pair.id) as never)}
+    >
+      {photo ? (
+        <Image
+          source={{ uri: photo }}
+          resizeMode="contain"
+          style={t.cover}
+          onError={() => setIndex(index + 1)}
+        />
+      ) : (
+        <View style={[t.cover, { justifyContent: 'center', backgroundColor: c.surface }]}>
+          <Text style={{ color: c.textMuted, textAlign: 'center' }}>No photo</Text>
+        </View>
+      )}
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={t.text}>{shoeName(pair)}</Text>
+        <Text style={{ color: c.textMuted }}>{sizeLabel(pair)}</Text>
+        <Text style={{ color: c.accent, fontWeight: '600' }}>{favoriteLabel(pair)}</Text>
+      </View>
+      <Text accessible={false} style={{ color: c.textMuted, fontSize: 22 }}>›</Text>
+    </Pressable>
+  );
+}
+
 const t = StyleSheet.create({
+  favorite: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 12, backgroundColor: c.surface },
+  cover: { width: 80, height: 80, borderRadius: 8, backgroundColor: '#fff' },
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   h: { color: c.text, fontSize: 22, fontWeight: '700' },
   text: { fontSize: 15, fontWeight: '600', color: c.text },

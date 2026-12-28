@@ -3,8 +3,9 @@ import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Camera, LockKeyhole, Share2 } from 'lucide-react';
+import { FavoriteRow } from './favorite-row';
 import { MarketSubNav } from './market-sub-nav';
-import { type Cabinet, type Choice, type Entry, safeShare, shareText } from '@/apps/mobile/lib/collector';
+import { type FavoritePair, type Cabinet, type Choice, type Entry, safeShare, shareText } from '@/apps/mobile/lib/collector';
 import { shoeName, pairLabel, type StoryShoe } from '@/apps/mobile/lib/market-stories';
 const btn =
   'inline-flex items-center justify-center min-h-11 rounded-xl border border-white/20 px-3 text-sm font-semibold gap-2';
@@ -36,7 +37,7 @@ export function Collector() {
     router = useRouter();
   const [mode, switchTo] = useState(params.get('mode') || 'saved'),
     [data, set] = useState<Cabinet>(),
-    [favorites, heart] = useState<StoryShoe[]>([]),
+    [favorites, heart] = useState<FavoritePair[]>([]),
     [pairs, mine] = useState<StoryShoe[]>([]);
   const [brand, b] = useState(params.get('brand') || ''),
     [model, m] = useState(params.get('model') || ''),
@@ -239,11 +240,9 @@ export function Collector() {
             {!!favorites.length && (
               <section>
                 <h2 className="text-xl font-bold">Favorites</h2>
-                {favorites.map((p) => (
-                  <Link className="block py-3" key={p.id} href={'/market/listing/' + p.id}>
-                    {shoeName(p)} · {p.status === 'active' ? pairLabel(p) : p.status} →
-                  </Link>
-                ))}
+                <div className="mt-3 grid gap-3">
+                  {favorites.map((p) => <FavoriteRow key={p.id} pair={p} />)}
+                </div>
               </section>
             )}
             {data && (

@@ -24,7 +24,7 @@ SQL migrations in `supabase/migrations/` are hand-applied by Matt. Verify presen
 | --- | --- | --- |
 | `20261228120000_guild_listing_dm.sql` | Listing DM shape and restrictive client insert policies | Both server-only insert policies visible in the Guild project. The REST schema does not expose the check constraint definition. |
 | `20261228150000_guild_collect.sql` | Collector table, stock view, fulfillment, revision, inventory and order triggers | Owner reported completion. Dashboard displayed success and both trigger bindings. App reads passed and anonymous table/view reads failed with 42501. Local PostgreSQL checked behavior. |
-| `20261228170000_guild_dm_participant_reads.sql` | Narrow direct SELECT access for listing DMs and messages | Proposed after reviewing legacy admin access. Locally tested. Requires Matt before enabling #23. |
+| `20261228170000_guild_dm_participant_reads.sql` | Narrow direct SELECT access for listing DMs and messages | Production dashboard confirmed both participant SELECT policies for anon and authenticated on December 28. Isolated PostgreSQL confirmed participant access and denied an unrelated admin. Do not replay. |
 
 ### Search, collections and sharing in #24
 

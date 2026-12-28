@@ -2,7 +2,7 @@
 
 As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
 
-**Current verdict — hold the two application releases.** Existing production stays operational. The collector schema is present. The private messaging release needs a narrower read policy. Trade address handling and cash payout policy are unresolved.
+**Current verdict — hold the two application releases.** Existing production stays operational. The collector schema is present. Both participant-read policies are installed. Signed-in test account verification remains open. Trade address handling and cash payout policy are unresolved.
 
 ## Production baseline
 
@@ -16,19 +16,21 @@ As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) 
 | [#16](https://github.com/thehickeyclan/levelup/pull/16) through [#20](https://github.com/thehickeyclan/levelup/pull/20) | Market-first homepage, header, curated photos and mobile storefront code |
 | [#21](https://github.com/thehickeyclan/levelup/pull/21) and [#22](https://github.com/thehickeyclan/levelup/pull/22) | Opening inbox messages, clearer listing notes, colors and Market inbox entry |
 
+[Documentation release #25](https://github.com/thehickeyclan/levelup/pull/25) deployed successfully at e6783760. Public Market returned HTTP 200. Customer application code remained at #22.
+
 ## Pending web and native changes
 
 | Work | Evidence | Hold |
 | --- | --- | --- |
-| [#23](https://github.com/thehickeyclan/levelup/pull/23) · [DM preview](https://levelup-git-feat-guild-listing-dm-matthickey-gyaanais-projects.vercel.app/market) | Original head 339770e1 passed 345 tests. Independent re-review found an admin read gap, missing preference handling, inaccessible public replies and empty draft crowding. | Verify the follow-up fixes and participant policy before enabling listing DMs. |
-| [#24](https://github.com/thehickeyclan/levelup/pull/24) · [Market preview](https://levelup-git-feat-guild-coll-04eaa0-matthickey-gyaanais-projects.vercel.app/market) | Original head 4b878dd5 passed 358 tests, both type checks, web build, iOS bundle export, security and traffic reads and Vercel preview. Tested sample components at 320, 375 and 390 px. | 4b878dd5 includes #23 at 339770e1 and needs the follow-up changes. Hold transaction activation pending address exchange, payout policy and two-account payment validation. |
+| [#23](https://github.com/thehickeyclan/levelup/pull/23) · [DM preview](https://levelup-git-feat-guild-listing-dm-matthickey-gyaanais-projects.vercel.app/market) | Original head 339770e1 passed 345 tests. Independent re-review found an admin read gap, missing preference handling, inaccessible public replies and empty draft crowding. | Fixes included in c7aa255e. Test with signed-in accounts before enabling listing DMs. |
+| [#24](https://github.com/thehickeyclan/levelup/pull/24) · [Market preview](https://levelup-git-feat-guild-coll-04eaa0-matthickey-gyaanais-projects.vercel.app/market) | Original head 4b878dd5 passed 358 tests, both type checks, web build, iOS bundle export, security and traffic reads and Vercel preview. Tested sample components at 320, 375 and 390 px. | 8dcc3948 includes the #23 fixes. 370 tests, both type checks, build, iOS export and preview search passed. Hold transaction activation pending address exchange, payout policy and two-account payment validation. |
 
 ## Verification log
 
 - **Database.** Matt reported running the collector migration. Supabase showed success, both trade triggers and both earlier DM insert policies. Bounded app reads succeeded for the stock view, collector table and new trade columns. Anonymous reads of the two new objects returned permission denied. No production SQL was run by engineering.
 - **Search.** The reported “Full search unavailable” warning did not recur on the #24 web preview after migration. All pairs loaded 60 plus one more. ASICS returned listings and ASICS size 11 returned two. This is consistent with the 61 eligible records in the database. The original request failure was not captured. A missing view before migration is plausible, not established.
 - **Local transactions.** Isolated PostgreSQL verified rollback on a mismatched reservation, two receipts, both hold directions, refund, cancellation, expiry, old webhook retry and stock size filtering. This is not a live payment or installed-device test.
-- **Privacy.** The original DM migration protected inserts. A legacy general admin SELECT exception remained. The proposed supplemental policies passed an isolated participant, unrelated admin and report-scoped server test. No private customer messages were opened.
+- **Privacy.** The original DM migration protected inserts. A legacy general admin SELECT exception remained. The supplemental policies passed an isolated participant, unrelated admin and report-scoped server test. No private customer messages were opened.
 
 ## Handoff rules
 
@@ -38,4 +40,12 @@ For every release append the date, owner, PR, exact commit, verification environ
 
 ### #23 follow-up · December 28
 
-[5365bc8c](https://github.com/thehickeyclan/levelup/commit/5365bc8ce48dcd53fdc413d36476d3404ebb3342) includes public listing replies, draft filtering before the inbox limit, push suppression when preferences are missing and a supplemental participant-only read policy. Local results were 349 tests, web and iPhone type checks, Next.js build and independent security and notification reviews passed. The isolated database test allowed both participants and denied an unrelated admin. Report review remained available through the server. No production application of the third migration has been verified. Keep the release in draft until that policy and a two-account check are verified.
+[5365bc8c](https://github.com/thehickeyclan/levelup/commit/5365bc8ce48dcd53fdc413d36476d3404ebb3342) includes public listing replies, draft filtering before the inbox limit, push suppression when preferences are missing and a supplemental participant-only read policy. Local results were 349 tests, web and iPhone type checks, Next.js build and independent security and notification reviews passed. The isolated database test allowed both participants and denied an unrelated admin. Report review remained available through the server. The production policy verification below supersedes the original database hold.
+
+### December 28 · #23 database verification and route checks
+
+Engineering verified the Guild production dashboard showed a successful result and both listing_dm_participant_threads and listing_dm_participant_messages for SELECT by anon and authenticated. The two server-only INSERT policies remain present. No engineering production SQL or customer sends.
+
+The [#23 preview](https://github.com/thehickeyclan/levelup/commit/c7aa255eacb935aa88b015d9db37f1b132355a9f) passed Vercel. On that app code, the expanded local suite passed 350 tests. The new route test uses simulated identities and mocked database and notification clients. It covers opening from a listing, replying from a public question, both send directions, shoe context, unread count, bystander and unrelated admin denial, blocking and private notification content. The isolated PostgreSQL policy test also passed. Neither check used real customer accounts.
+
+Engineering still needs a signed-in exchange with dedicated test accounts in an isolated environment. Preserve the restrictive policies and existing messages if application rollback is necessary. Verify the web deployment and native distribution separately.

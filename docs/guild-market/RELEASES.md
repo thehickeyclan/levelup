@@ -60,3 +60,7 @@ The local exchange below supersedes the isolated test hold. Preserve the restric
 - The collector release separates search, scanner, Vault, Wanted, matching, sharing, seller and listing improvements, message actions and activity reporting from [#24](https://github.com/thehickeyclan/levelup/pull/24). The exchange branch retains both shipment legs, receipt confirmation, linked order updates, dispute handling and payout guards. Payment, order, trade, shipping and webhook routes stay at the production baseline.
 - 362 tests, both type checks, web build, isolated iOS bundle export and independent security and traffic reviews passed. Native distribution and physical-device testing are outstanding. The database already has the collector migration. Do not run it again.
 - Check Vercel and public search after merge. Roll back the collector application independently to a3f0ccf0 if needed. Preserve collector data, privacy policies and all transaction records. Never mark a hosted or App Store release based solely on local checks.
+
+### December 28 · Market search focus
+
+The web search field uses one rounded gold outline while typing. Keyboard focus moves separately to photo search and Clear. Browsers without CSS :has support retain the normal field indicator. No changes to search requests, inventory, native code or access. Local verification passed 362 tests, TypeScript, production build and independent CSS review.

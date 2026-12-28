@@ -1,7 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validListingDMIdentity, isListingDM, openListingDM, verifyListingDM } from './listing-dm';
 import { threadKind } from '@/apps/mobile/lib/inbox-display';
+
+import { NextRequest } from 'next/server';
+import { POST as compose } from '@/app/api/guild/messages/threads/route';
+import { POST as send } from '@/app/api/guild/messages/threads/[id]/messages/route';
+import { GET as read } from '@/app/api/guild/messages/threads/[id]/route';
+import { createNotification } from '@/lib/notifications';
+import { sendSms } from '@/lib/twilio';
+
+let viewer: string;
+let client: SupabaseClient;
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
+vi.mock('@/lib/market/auth', () => ({
+  requireMarketUser: async () => ({ tenant: { slug: tenant }, user: { id: viewer } }),
+}));
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => client }));
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => client }));
+vi.mock('@/config/tenants', () => ({ getTenantFromRequestHeaders: () => ({ slug: tenant }) }));
+vi.mock('@/lib/notifications', () => ({ createNotification: vi.fn() }));
+vi.mock('@/lib/twilio', () => ({ sendSms: vi.fn(), normalizePhone: vi.fn() }));
 
 const listing = '12345678-0000-4000-9000-000000000001';
 const listing2 = '12345678-0000-4000-9000-000000000002';
@@ -28,12 +47,31 @@ function fixture() {
       },
     ],
     guild_messages: [{ id: question, thread_id: 'public', sender_id: 'a' }],
+    athletes: [],
     guild_message_blocks: [],
   };
   const db = {
+    auth: { getUser: async () => ({ data: { user: { id: viewer } } }) },
     from(name: string) {
       let data = rows[name];
       return {
+        get data() {
+          return data;
+        },
+        single() {
+          return this.maybeSingle();
+        },
+        order() {
+          return this;
+        },
+        neq(key: string, v: unknown) {
+          data = data.filter((row) => row[key] !== v);
+          return this;
+        },
+        filter(key: string, op: string, value: string) {
+          if (op !== 'not.cs') throw new Error('Unexpected operator');
+          return { count: data.filter((row) => !row[key]?.includes(value.slice(1, -1))).length };
+        },
         select() {
           return this;
         },
@@ -52,6 +90,12 @@ function fixture() {
           return { data: data[0] };
         },
         insert(row: Record<string, unknown>) {
+          if (name === 'guild_messages') {
+            const message = { ...row, id: String(data.length), read_by: [] };
+            data.push(message);
+            data = [message];
+            return this;
+          }
           if (name !== 'guild_threads') throw new Error('Unexpected write');
           if (data.some((r) => r.id === row.id)) return { error: { code: '23505' } };
           data.push(row);
@@ -129,4 +173,53 @@ describe('private messages about a pair', () => {
     });
     await expect(open('a')).rejects.toThrow();
   });
+});
+
+it('routes buyer and seller replies to the same pair while excluding a third account and public Q&A', async () => {
+  const { db, rows } = fixture();
+  client = db;
+  rows.market_listings[0].model = 'Combat Speed 4';
+  rows.users.push({ id: 'staff', role: 'admin' });
+  const request = (body: Record<string, unknown>) =>
+    new NextRequest('https://example.test/', { method: 'POST', body: JSON.stringify(body) });
+  viewer = 'a';
+  const result = await compose(request({ listingId: listing }));
+  expect(result.status).toBe(200);
+  const { id } = await result.json();
+  const params = { params: Promise.resolve({ id }) };
+  const load = () => read(new NextRequest('https://example.test/'), params);
+  const post = (body: string, deliveryChannel = 'in_app') => send(request({ body, deliveryChannel }), params);
+  expect(createNotification).not.toHaveBeenCalled();
+  expect((await post('Buyer question')).status).toBe(200);
+  viewer = 'seller';
+  expect(await (await compose(request({ listingId: listing, questionId: question }))).json()).toEqual({ id });
+  expect(await (await load()).json()).toMatchObject({
+    listing: { id: listing, title: 'Combat Speed 4' },
+    is_seller: true,
+    unread: 1,
+    is_public: false,
+    messages: [{ body: 'Buyer question' }],
+  });
+  expect((await post('Seller answer')).status).toBe(200);
+  viewer = 'a';
+  expect(await (await load()).json()).toMatchObject({
+    is_seller: false,
+    unread: 1,
+    messages: [{ body: 'Buyer question' }, { body: 'Seller answer' }],
+  });
+  expect((await post('No SMS', 'sms')).status).toBe(403);
+  for (const outsider of ['b', 'staff']) {
+    viewer = outsider;
+    expect((await load()).status).toBe(403);
+    expect((await post('Uninvited')).status).toBe(403);
+  }
+  viewer = 'a';
+  rows.guild_message_blocks.push({ blocker_id: 'seller', blocked_id: 'a' });
+  expect((await post('Blocked')).ok).toBe(false);
+  expect(rows.guild_messages.map((m) => m.thread_id)).toEqual(['public', id, id]);
+  expect(vi.mocked(createNotification).mock.calls.map(([, n]) => n.user_id)).toEqual(['seller', 'a']);
+  expect(JSON.stringify(vi.mocked(createNotification).mock.calls.map(([, n]) => n))).not.toMatch(
+    /Buyer question|Seller answer/,
+  );
+  expect(sendSms).not.toHaveBeenCalled();
 });

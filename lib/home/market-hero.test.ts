@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { MarketHome } from '@/components/home/market-home';
 import { CoachesLanding } from '@/components/coaches/coaches-landing';
 import { fetchLandingContent } from './fetch-home-reviews';
 
@@ -15,7 +16,8 @@ async function renderPage(home: boolean, shoes: typeof pair[]) {
   vi.mocked(fetchLandingContent).mockResolvedValueOnce({
     reviews: [], stats: { coachCount: 0, sessionCount: 0 }, shoes,
   });
-  return renderToStaticMarkup(await CoachesLanding({ tenant: 'guild', home }));
+  const Page = home ? MarketHome : CoachesLanding;
+  return renderToStaticMarkup(await Page({ tenant: 'guild' }));
 }
 
 describe('Guild homepage', () => {
@@ -27,15 +29,23 @@ describe('Guild homepage', () => {
     expect(page.match(/<h1\b/g)).toHaveLength(1);
     expect(page).toContain('href="/market/listing/pair-1"');
     expect(page).toContain('href="/signup/coach"');
-    expect(page.indexOf('/market/listing/pair-1')).toBeLessThan(page.indexOf('data-guild-hero'));
+    expect(page.indexOf('/market/listing/pair-1')).toBeLessThan(page.indexOf('/signup/coach'));
   });
 
   it('still offers shopping, listing and training without an inventory response', async () => {
     const page = await renderPage(true, []);
-    expect(page).toContain('href="/market"');
+    expect(page).toContain('action="/market"');
     expect(page).toContain('href="/market/listing/new"');
     expect(page).toContain('href="/training?tab=coaches"');
     expect(page).not.toContain('Featured pairs');
+  });
+
+  it('shows photos before actions on mobile and passes US sizes to Market', async () => {
+    const page = await renderPage(true, [pair]);
+    expect(page).toContain('name="size"');
+    expect(page).toContain('value="9">9M / 10.5W');
+    expect(page.indexOf('/market/listing/pair-1')).toBeLessThan(page.indexOf('Shop shoes'));
+    expect(page).not.toContain('data-guild-hero');
   });
 
   it('keeps the dedicated coaches page focused on training', async () => {

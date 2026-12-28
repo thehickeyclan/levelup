@@ -132,6 +132,9 @@ export function Header() {
     router.push('/admin');
   };
 
+  const home = pathname === '/';
+  const training = pathname === '/training' || pathname === '/coaches';
+  const showSections = home || pathname === '/market' || training;
   const isAdmin = userRole === 'admin';
   const onMarketingPage = isMarketingRoute(pathname);
   if (pathname === '/market/giveaway') return null;
@@ -157,6 +160,25 @@ export function Header() {
             />
           </Link>
 
+          {showSections && (!user || (!isAdmin && effectiveRole !== 'coach')) && (
+            <nav aria-label="The Guild" className="flex items-center gap-1 text-sm font-semibold min-[375px]:gap-3 md:hidden">
+              <Link
+                href="/market"
+                aria-current={!training ? 'location' : undefined}
+                className="inline-flex min-h-11 items-center border-b-2 border-transparent px-1.5 text-white/80 aria-[current=location]:border-accent aria-[current=location]:text-accent-light"
+              >
+                Market
+              </Link>
+              <Link
+                href="/training"
+                aria-current={training ? 'location' : undefined}
+                className="inline-flex min-h-11 items-center border-b-2 border-transparent px-1.5 text-white/80 aria-[current=location]:border-accent aria-[current=location]:text-accent-light"
+              >
+                Training
+              </Link>
+            </nav>
+          )}
+
           {user ? (
             <>
             <div className="ml-auto flex shrink-0 items-center md:min-w-0 md:shrink">
@@ -169,7 +191,7 @@ export function Header() {
                 effectiveRole === 'admin' ||
                 effectiveRole === 'youth_wrestler') && (
                 <div className="md:hidden">
-                  {onMarketingPage ? (
+                  {onMarketingPage || (showSections && !isAdmin) ? (
                     <PublicHeaderMobile variant="logged-in" />
                   ) : (
                     <Link
@@ -492,16 +514,16 @@ export function Header() {
             {/* Pre-login: public menu (matches signup flow: parent = Browse / Book; coach = For Coaches) */}
             <nav className="hidden md:flex flex-wrap items-center justify-end gap-x-3 text-sm lg:gap-x-6 lg:text-base">
               <Link
-                href="/training?tab=coaches"
-                className="text-white hover:text-accent transition-colors font-medium"
-              >
-                Browse Coaches
-              </Link>
-              <Link
                 href="/market"
-                className="text-accent font-semibold hover:text-accent/90 transition-colors"
+                className={training ? 'text-white hover:text-accent font-medium' : 'text-accent font-semibold hover:text-accent/90'}
               >
                 Guild Market
+              </Link>
+              <Link
+                href="/training"
+                className={training ? 'text-accent font-semibold hover:text-accent/90' : 'text-white hover:text-accent font-medium'}
+              >
+                Training
               </Link>
               <Link
                 href="/coaches"
@@ -530,11 +552,16 @@ export function Header() {
                 Login
               </Link>
               <Button asChild variant="premium" size="default">
-                <Link href="/signup">Book Training</Link>
+                <Link href={home ? '/market/listing/new' : '/signup'}>{home ? 'List a pair' : 'Book Training'}</Link>
               </Button>
             </nav>
 
-            {showLoggedOutMobileHeaderLinks(pathname) && (
+            {showSections ? (
+              <div className="flex shrink-0 items-center gap-1 md:hidden">
+                <Link href="/login" className="inline-flex min-h-11 items-center px-1 text-xs font-semibold min-[375px]:text-sm">Log in</Link>
+                <PublicHeaderMobile />
+              </div>
+            ) : showLoggedOutMobileHeaderLinks(pathname) && (
               <nav
                 className="md:hidden flex items-center justify-end gap-1 min-[400px]:gap-2 shrink-0"
                 aria-label="Log in, sign up, and coach account"

@@ -77,10 +77,10 @@ export async function fetchLandingContent(tenantSlug: string, home: boolean) {
   const admin = createAdminClientIfAvailable(tenantSlug);
   const emptyStats = { sessionCount: 0, coachCount: 0 };
   if (!admin) return { reviews: [], stats: emptyStats, shoes: [] };
-  const [reviews, stats, shoes] = await Promise.all([
+  if (home) return { reviews: [], stats: emptyStats, shoes: await fetchHomeShoes(admin, tenantSlug) };
+  const [reviews, stats] = await Promise.all([
     fetchHomeReviews(admin, 5).catch(() => []),
     fetchHomeReviewStats(admin).catch(() => emptyStats),
-    home ? fetchHomeShoes(admin, tenantSlug) : [],
   ]);
-  return { reviews, stats, shoes };
+  return { reviews, stats, shoes: [] };
 }

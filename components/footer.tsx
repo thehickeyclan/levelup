@@ -11,7 +11,9 @@ export function Footer() {
   const tenant = useTenant();
   const { effectiveRole, loading, user } = useAuth();
 
-  if (usePathname() === '/market/giveaway') return null;
+  const pathname = usePathname();
+  if (pathname === '/market/giveaway') return null;
+  const home = pathname === '/';
 
   /** Logged-in coaches were hitting /earnings (marketing) instead of payouts. */
   const wrestlerCoachesEarningsHref =
@@ -22,19 +24,30 @@ export function Footer() {
   return (
     <footer className="bg-primary text-white py-12 mt-auto border-t border-accent/20">
       <div className="container mx-auto px-4">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
-          <div className="md:col-span-1">
-            <div className="mb-4">
-              <h3 className="text-3xl font-serif font-bold text-accent">
-                THE GUILD
-              </h3>
-              <div className="h-1 w-16 bg-accent mt-2" />
+        <div className={home ? 'grid grid-cols-2 gap-5 mb-6 md:grid-cols-4' : 'grid grid-cols-1 md:grid-cols-4 gap-8 mb-8'}>
+          {home ? (
+            <nav aria-label="Guild Market">
+              <h4 className="mb-4 text-lg font-semibold text-accent">Guild Market</h4>
+              <Link className="flex min-h-11 items-center text-sm text-white/80 hover:text-accent" href="/market">Shop all shoes</Link>
+              <Link className="flex min-h-11 items-center text-sm text-white/80 hover:text-accent" href="/market?type=buy">Buy now</Link>
+              <Link className="flex min-h-11 items-center text-sm text-white/80 hover:text-accent" href="/market?type=trade">Trades</Link>
+              <Link className="flex min-h-11 items-center text-sm text-white/80 hover:text-accent" href="/market?type=offer">Open to offers</Link>
+              <Link className="flex min-h-11 items-center text-sm text-white/80 hover:text-accent" href="/market/listing/new">List a pair</Link>
+            </nav>
+          ) : (
+            <div className="md:col-span-1">
+              <div className="mb-4">
+                <h3 className="text-3xl font-serif font-bold text-accent">
+                  THE GUILD
+                </h3>
+                <div className="h-1 w-16 bg-accent mt-2" />
+              </div>
+              <p className="text-white/80 text-sm mb-2">
+                Connecting Division I programs to the wrestling community.
+              </p>
+              <p className="text-white/60 text-sm">{tenant.tagline}</p>
             </div>
-            <p className="text-white/80 text-sm mb-2">
-              Connecting Division I programs to the wrestling community.
-            </p>
-            <p className="text-white/60 text-sm">{tenant.tagline}</p>
-          </div>
+          )}
           <div>
             <h4 className="font-semibold text-lg mb-4 text-accent">
               For Parents
@@ -150,7 +163,7 @@ export function Footer() {
               </li>
             </ul>
             <div className="text-sm">
-              <p className="text-white/80 mb-1">{tenant.supportEmail}</p>
+              <p className="break-words text-white/80 mb-1">{tenant.supportEmail}</p>
               <p className="text-white/80 mb-1">{tenant.phone}</p>
             </div>
           </div>

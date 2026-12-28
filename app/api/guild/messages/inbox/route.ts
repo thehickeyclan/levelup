@@ -78,15 +78,19 @@ export async function GET(req: Request) {
       market_listings(brand, model, title, size, colorway, color_family, listing_type, status, price_cents, accepts_offers, open_to_trade, locked_buyer_id, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
       market_offers(id),
       market_trades(id),
-      market_orders(order_ref)
+      market_orders(order_ref), sent:guild_messages()
     `,
     )
     .eq('tenant_slug', tenant.slug)
     .eq('market_listings.tenant_slug', tenant.slug)
     .contains('participant_ids', [user.id])
     .order('created_at', { ascending: false })
+    .order('id')
     .limit(80);
-  const { data: threads, error: threadsError } = await (requested ? inbox.eq('id', requested) : inbox);
+  // Opening a composer creates a thread. Empty DMs must not consume the inbox limit.
+  const { data: threads, error: threadsError } = await (requested
+    ? inbox.eq('id', requested)
+    : inbox.or('thread_type.neq.listing_dm,sent.not.is.null'));
 
   if (threadsError) {
     console.error('guild inbox threads error:', threadsError);

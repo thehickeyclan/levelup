@@ -28,18 +28,42 @@ export function ShoeCarousel({ shoes }: { shoes: HomeShoe[] }) {
 
   function move(direction: number) {
     const el = rail.current!;
-    el.scrollBy({ left: direction * el.clientWidth * 0.86 });
+    const [first, next] = el.querySelectorAll('li');
+    if (next) el.scrollBy({ left: direction * (next.offsetLeft - first.offsetLeft) });
   }
 
   return (
-    <div className="relative mt-5">
+    <div className="min-w-0">
+      <div className="mb-3 flex min-h-11 items-center justify-between">
+        <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-accent-light">Latest pairs</h2>
+        {!(edges.start && edges.end) && (
+          <div className="flex gap-2">
+            <button
+              aria-label="Previous shoes"
+              disabled={edges.start}
+              onClick={() => move(-1)}
+              className="grid size-11 place-items-center rounded-full border border-white/25 hover:border-accent disabled:opacity-30"
+            >
+              <ChevronLeft aria-hidden size={20} />
+            </button>
+            <button
+              aria-label="Next shoes"
+              disabled={edges.end}
+              onClick={() => move(1)}
+              className="grid size-11 place-items-center rounded-full border border-white/25 hover:border-accent disabled:opacity-30"
+            >
+              <ChevronRight aria-hidden size={20} />
+            </button>
+          </div>
+        )}
+      </div>
       <ul
         ref={rail}
         aria-label="Recently listed wrestling shoes"
         className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 motion-safe:scroll-smooth sm:gap-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {shoes.map((shoe) => (
-          <li key={shoe.id} className="w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[calc(25%-12px)]">
+        {shoes.map((shoe, index) => (
+          <li key={shoe.id} className="w-[calc(50%-6px)] shrink-0 snap-start sm:w-[calc((100%-32px)/3)] md:w-[calc(50%-8px)] lg:w-[calc((100%-32px)/3)]">
             <Link
               href={'/market/listing/' + shoe.id}
               prefetch={false}
@@ -49,38 +73,18 @@ export function ShoeCarousel({ shoes }: { shoes: HomeShoe[] }) {
                 <img
                   src={shoe.image}
                   alt=""
-                  loading="lazy"
+                  loading={index < 3 ? 'eager' : 'lazy'}
                   decoding="async"
                   className="h-full w-full object-contain motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105"
                 />
               </div>
-              <h3 className="mt-3 truncate text-sm font-semibold sm:text-base">{shoe.name}</h3>
+              <h3 className="mt-2 line-clamp-2 min-h-10 break-words text-sm font-semibold">{shoe.name}</h3>
               <p className="mt-0.5 text-sm text-zinc-400">{shoe.size}</p>
               <p className="mt-1 text-sm font-bold text-accent-light sm:text-base">{shoe.label}</p>
             </Link>
           </li>
         ))}
       </ul>
-      {!(edges.start && edges.end) && (
-        <div className="absolute -top-[88px] right-0 hidden gap-2 sm:flex">
-          <button
-            aria-label="Previous shoes"
-            disabled={edges.start}
-            onClick={() => move(-1)}
-            className="grid size-11 place-items-center rounded-full border border-white/25 hover:border-accent disabled:opacity-30"
-          >
-            <ChevronLeft aria-hidden size={20} />
-          </button>
-          <button
-            aria-label="Next shoes"
-            disabled={edges.end}
-            onClick={() => move(1)}
-            className="grid size-11 place-items-center rounded-full border border-white/25 hover:border-accent disabled:opacity-30"
-          >
-            <ChevronRight aria-hidden size={20} />
-          </button>
-        </div>
-      )}
     </div>
   );
 }

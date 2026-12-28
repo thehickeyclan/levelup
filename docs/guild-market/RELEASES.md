@@ -72,3 +72,9 @@ Web and iPhone source changes include visible guest signup and a three-coach pre
 **Historical preview · The original hold was superseded by Matt’s request to publish the simplified signup now.** At d7b5d4af, guest homepage and signup navigation rendered at 320, 375, 390, 430, 1000 and 1440 pixels without horizontal overflow. The preview showed three of 32 coaches and a working empty state for open sessions. These are preview observations. No account, booking, photo upload or payment was submitted. The follow-up adds an optional athlete photo at initial setup and a retry path. It does not introduce private image storage.
 
 December 28 · PR #30 release candidate replaces the signup role picker with a shared web and iPhone age screen. Local validation passed 380 tests, both type checks, the Next build and an iOS export. No SQL, pricing or payout changes. Native distribution is separate. Verify the production Vercel deployment after merge.
+
+## December 28 · Live signup and next listing release
+
+[PR 30](https://github.com/thehickeyclan/levelup/pull/30) merged at 42f16314. Production Vercel succeeded. Verified guest navigation, coach preview, Create Free Account and the age step on the public domain. Existing family roles and waiver rules remain. Native distribution is blocked by Expo project access.
+
+Listing candidate replaces the homepage lineup, removes the size selector, hides public grades and trades' AI commentary, adds seller aliases and allows a description-only correction. Local checks passed 386 tests and both type checks. The iOS export is a bundle check only. Verify deployment separately. No database migration.

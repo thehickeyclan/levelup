@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { homeShoes } from './home-shoes';
+import { featuredPhotoIds, homeShoes } from './home-shoes';
 
 const shoe = {
   id: 'one',
@@ -48,6 +48,19 @@ describe('Homepage Market carousel', () => {
       { id: 'one', name: 'Nike Tawa', image: 'other', label: '$95', size: '9M / 10.5W' },
     ]);
     expect(homeShoes([newest, shoe], ['missing'])).toEqual([]);
+  });
+
+  it('keeps the four launch views in order and removes unavailable pairs', () => {
+    const rows = featuredPhotoIds.map((id, i) => ({
+      ...shoe, id: String(i), market_listing_images: [{ id, display_order: 0, public_url: 'original' }],
+    })).reverse();
+    const result = homeShoes(rows, featuredPhotoIds);
+    expect(result.map(pair => pair.name)).toEqual([
+      'Cronin Combat Speed', 'adidas Combat Speed 4 Custom', 'ASICS EX-EO Russians', 'adidas Combat Speed III',
+    ]);
+    expect(result.map(pair => pair.id)).toEqual(['0','1','2','3']);
+    rows[0].status = 'sold';
+    expect(homeShoes(rows, featuredPhotoIds)).toHaveLength(3);
   });
 
   it('fills vacancies in editorial order and stops after ten available pairs', () => {

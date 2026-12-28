@@ -33,7 +33,7 @@ Return ONLY a valid JSON object. Do not wrap it in markdown. Use this exact shap
 {
   "wrestle_score": 7,
   "cosmetic_score": 6,
-  "summary": "Short wrestle-focused condition summary.",
+  "summary": "Private note about visible wear and any missing views. Never speculate about honesty or performance.",
   "cosmetic_summary": "Short appearance summary.",
   "breakdown": {
     "sole": { "score": 7, "note": "Tread/grip note." },
@@ -94,10 +94,10 @@ Return ONLY valid JSON: suggested_low_cents, suggested_mid_cents, suggested_high
 
 /** Shown on seller create/edit flow only — AI tools are private. */
 export const SELLER_AI_DISCLAIMER =
-  'Buyers can see the photo grade and summary. Price guidance and seller tips stay private.';
+  'Photo feedback and price guidance are private. Buyers see the condition and description you choose.';
 
 /** Buyer-facing listing copy — one abbreviated flowing paragraph; fields live elsewhere on the listing. */
-export const LISTING_DESCRIPTION_FORMAT = `Write one or two short sentences, at most 35 words. Describe this actual pair. Use plain language, visible colors, visible wear and seller-confirmed facts. Leave out unknowns, years, catalog history, hype, performance claims, price, scores and contact details. Never imply that unseen parts are undamaged. Return the colorway separately if visible.`;
+export const LISTING_DESCRIPTION_FORMAT = `Write one or two short sentences, at most 35 words. Describe this actual pair. Use plain language, visible colors, visible wear and seller-confirmed facts. Leave out sole construction, traction, materials, unknowns, years, catalog history, hype, performance claims, price, scores and contact details. Never imply that unseen parts are undamaged. Return the colorway separately if visible.`;
 
 export const AGENT_SYSTEM_PROMPT = `You are a listing assistant for The Guild Market wrestling shoe marketplace.
 

@@ -68,3 +68,11 @@ The checked-in users role constraint has no neutral Market member. The short sig
 The waiver is marked draft. Booking and registration check acceptance in some paths. Cart accepts missing consent, and the writer logs failures without stopping checkout. The current iPhone cart lacks the web checkbox. Require a verifiable signer and persist the approved version, athlete, session and timestamp before confirming. Reconcile older app clients before enforcing. Keep the separate guest roster access issue open.
 
 PR #30 uses market as a signup intent. The server maps declared ages 13–17 to youth_wrestler with the existing self-managed record and adults to the existing parent role. The Market form skips ZIP. Birth inputs are not stored by signup. Existing account roles and payout routing remain unchanged. Clients without birth details must sign up on the web or update. This is self-declaration. Full separation of training roles is still pending.
+
+## December 28 · Seller corrections and campaign
+
+The homepage joins reviewed photo IDs to tenant-scoped, active, unreserved listings. Campaign WebP assets contain the shoe only. Prices, sizes and links use current listing data. Remove static assets when retiring the campaign. Aliases are deterministic display labels and can collide. Route and authorize with the seller ID only.
+
+Web and native owners can PATCH only the description. Existing ownership, status and lock checks apply. The photo policy compares effective options including price changes. New deals still need three photos. Buyers receive no condition read, and trade review no longer joins the AI table. Seller tools retain private observations. No schema, grants, payout, price or message changes.
+
+Signup currently auto-confirms email and collects a phone without proof of ownership. Neither is a verified contact signal.

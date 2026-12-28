@@ -17,28 +17,15 @@ import {
 type Row = StoryShoe & { market_listing_images: MarketListingImageRow[] | null };
 export type HomeShoe = { id: string; name: string; image: string; size: string; label: string };
 
-// In display order, with backup pairs for sold listings or removed photos.
-// Use public Market photo IDs, never a position in the seller’s gallery.
-const featuredPhotoIds = [
-  '8b7e5c1d-5932-433a-919a-f317f4a248ef', // Adidas Combat Speed 4
-  'bf55e874-63a6-4cbc-9227-2dcb8dbd689a', // Nidrogen GEN-ONE
-  '0f17ab19-69d9-4c04-b243-f1ec9e3cf39b', // Nike Inflict 4
-  '5f04f6e8-48f0-4819-bf89-a61f5bdfc3c8', // Asics Dan Gable Classic
-  '4d147b27-536d-46f0-b1d8-2c9223f52a28', // RUDIS JB1
-  'c9a20278-19f7-4eb2-aa9e-f61b2b9a9420', // Nike Freek
-  '0c013942-0773-43f5-9832-6451bd6e7c31', // Spartan YIANNI
-  '5a2e1cd9-ff8a-4b5d-9a35-698693327e42', // Nike TAWA SE
-  '164b3125-a803-4c05-b573-341584409dd3', // Other Matbourne
-  '5c202c5e-b403-4afe-931f-12e14261a995', // Dscmfrt Georgio Poullas X Scavangers
-  'a339f42c-35a5-46ca-935e-66997fb1d6df', // Adidas Combat Speed 4
-  '62ea63ec-46df-4a1d-b0e9-511fc1cbcb1a', // Asics Matflex 3
-  '16af8bbd-5463-4faa-a86f-f26872f0350e', // Nidrogen AERO
-  '8c6cd5c0-2acf-4c1b-acc0-1c2ad1194b98', // Spartan YIANNI
-  'a889ff87-e23b-452f-9471-78cce0947211', // Nike Freek
-  'b91b3f5e-f2e2-42d9-8274-f453e3d2fea5', // Nike Inflict 4
-  '3e1a4f65-fba0-447a-9206-c8d0b25ffd24', // Adidas Combat Speed 4
-  '2d32474c-4d1a-4772-85df-43867f23af40', // Cronin Handcrafted 88
-];
+// Campaign photography is keyed to reviewed Market photos. Keep prices, sizes,
+// availability and destinations live. Never substitute a seller's next upload.
+const campaign: Record<string, { image: string; name: string }> = {
+  '0149c826-ff4d-4370-96cc-acbc9ac3ac2f': { image: 'cronin-combat-speed', name: 'Cronin Combat Speed' },
+  '63b97a2f-ecb5-4cbf-b4dd-0b330f7e92cf': { image: 'combat-speed-4-custom', name: 'adidas Combat Speed 4 Custom' },
+  'b786a64b-1fa0-474f-b132-693ce34b4861': { image: 'ex-eo-russians', name: 'ASICS EX-EO Russians' },
+  'f0925a82-a142-418b-903a-6cfc89e3b360': { image: 'combat-speed-iii', name: 'adidas Combat Speed III' },
+};
+export const featuredPhotoIds = Object.keys(campaign);
 
 // Only the reviewed image can represent a pair here. Sellers can still change
 // the cover and photo order in Market without changing the homepage lineup.
@@ -60,7 +47,14 @@ export function homeShoes(rows: Row[], photoIds: readonly string[]): HomeShoe[] 
     if (row.listing_type === 'collection' && row.accepts_offers !== true) continue;
     if (!image || !(canBuy(row) || canTrade(row) || takesOffers(row))) continue;
     const name = shoeName(row.brand?.trim().toLowerCase() === 'other' ? { ...row, brand: null } : row);
-    cards.push({ id: row.id, name, image, size: sizeLabel(row), label: pairLabel(row) });
+    const feature = campaign[id];
+    cards.push({
+      id: row.id,
+      name: feature?.name ?? name,
+      image: feature ? '/market/featured/' + feature.image + '.webp' : image,
+      size: sizeLabel(row),
+      label: pairLabel(row),
+    });
     seen.add(row.id);
     if (cards.length === 10) break;
   }
@@ -77,6 +71,7 @@ export async function fetchHomeShoes(db: SupabaseClient, tenant: string): Promis
       )
       .eq('tenant_slug', tenant)
       .eq('status', 'active')
+      .is('locked_buyer_id', null)
       .or('listing_type.in.(sell,trade),and(listing_type.eq.collection,accepts_offers.eq.true)')
       .in('market_listing_images.id', featuredPhotoIds)
       .order('id')

@@ -69,7 +69,7 @@ export function ShoeCarousel({ shoes }: { shoes: HomeShoe[] }) {
               prefetch={false}
               className="group block rounded-xl focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-accent-light"
             >
-              <div className="aspect-square overflow-hidden rounded-xl bg-white">
+              <div className="aspect-[4/3] overflow-hidden rounded-xl bg-white">
                 <img
                   src={shoe.image}
                   alt=""

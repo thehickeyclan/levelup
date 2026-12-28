@@ -6,6 +6,8 @@ export function safeShoeDraft(input: unknown): string {
     /\b(?:19|20)\d{2}\b|https?:|@|www\.|(?:\d[ .()+-]*){7,}|\b[\w-]+\.[a-z]{2,}\b|\b\d+\s*\/\s*10\b/i.test(
       copy,
     ) ||
+    /\b(?:unisoles?|split[- ]soles?|full[- ]length|traction|grip|lockdown|deadstock claim|wrestle[- ]ready)\b/i.test(copy) ||
+    copy.split(/\s+/).length > 35 ||
     copy.length > 320
   )
     return '';

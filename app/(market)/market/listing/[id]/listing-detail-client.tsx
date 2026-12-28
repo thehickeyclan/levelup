@@ -38,15 +38,7 @@ import {
 
 import { copyTextToClipboard } from '@/lib/copy-to-clipboard';
 
-import type { ListingConditionRead } from '@/lib/market/listing-condition-read';
-
-const ListingConditionReadSection = dynamic(
-  () =>
-    import('@/components/market/listing-condition-read-section').then((m) => ({
-      default: m.ListingConditionReadSection,
-    })),
-  { ssr: false },
-);
+import { PairDescription } from '@/components/market/pair-description';
 
 const ListingQaSection = dynamic(
   () =>
@@ -145,7 +137,6 @@ export default function ListingDetailClient() {
   const [selectedSizeUs, setSelectedSizeUs] = useState<number | null>(null);
   const [inventorySizes, setInventorySizes] = useState<ListingSizeRow[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [conditionRead, setConditionRead] = useState<ListingConditionRead | null>(null);
   const gallery = useRef<HTMLDivElement>(null);
   const zoom = useRef<HTMLDialogElement>(null);
   const [magnify, setMagnify] = useState(false);
@@ -177,7 +168,6 @@ export default function ListingDetailClient() {
           setStoryOpen(true);
           window.history.replaceState(window.history.state, '', location.pathname);
         }
-        setConditionRead((d.condition_read as ListingConditionRead | null) ?? null);
         setFollowing(Boolean(d.following));
         setActiveImage(0);
         const sizes = (d.sizes as ListingSizeRow[] | undefined) ?? [];
@@ -280,16 +270,7 @@ export default function ListingDetailClient() {
       accepts_offers: l.accepts_offers as boolean | null,
     });
   const wearState = (l.wear_state as 'bnib' | 'new_no_box' | 'used') || 'used';
-  const conditionSource = (l.condition_source as string | null) ?? null;
   const conditionBase = listingConditionDisplay(wearState, l.condition as string);
-  // Flag who graded the pair: the seller's own word or the AI's photo read.
-  const conditionLabel = conditionBase
-    ? conditionSource === 'seller'
-      ? `${conditionBase} · Seller-set`
-      : conditionSource === 'ai'
-        ? `${conditionBase} · AI-assessed`
-        : conditionBase
-    : conditionBase;
   const viewsCount = (l.views_count as number) ?? 0;
   const offerCount = data.pending_offer_count ?? 0;
   const followerCount = data.follower_count ?? 0;
@@ -716,11 +697,13 @@ export default function ListingDetailClient() {
               </Sheet>
             )}
             <ListingSellerCard sellerId={sellerId} displayName={sellerDisplayName} stats={stats} />
-            {description && (
-              <p className="whitespace-pre-line text-[15px] leading-relaxed text-neutral-200">
-                {description}
-              </p>
-            )}
+            <PairDescription
+              key={id}
+              id={id}
+              text={description}
+              editable={canEdit && !l.reserved}
+              original={String(l.description ?? '')}
+            />
             <h2 className="text-lg font-semibold">Public questions</h2>
             {sellerId && (
               <ListingQaSection
@@ -801,12 +784,6 @@ export default function ListingDetailClient() {
                 ) : null}
 
                 <SellerPurchaseNotesCard listing={l} />
-              </details>
-            )}
-            {wearState === 'used' && conditionRead && (
-              <details>
-                <summary>Condition · {conditionLabel}</summary>
-                <ListingConditionReadSection read={conditionRead} sellerView={isSeller} />
               </details>
             )}
             {!!l.collector_notes && (

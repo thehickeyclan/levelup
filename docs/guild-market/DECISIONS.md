@@ -26,3 +26,7 @@ Ship messaging first, then the collector subset of #24. Leave the exchange chang
 3. **Founder attribution.** Confirm the founder and staff-test account mapping through private deployment configuration. No account IDs in Git. Approve any public badge cohort separately.
 
 A decision is effective when the owner accepts it. A code change or applied schema alone does not grant approval for an access, payment, pricing or activation change.
+
+## December 28 · Condition belongs to the seller
+
+Stale image analysis contradicted seller updates. Restrict analysis to seller assistance, keep public condition and descriptions factual, and never make a text correction conditional on adding photos to an already active deal. Keep the publication standard for newly enabled deals.

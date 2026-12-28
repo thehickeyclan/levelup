@@ -25,7 +25,7 @@ import { feedListingToCatalog } from '@/lib/market/catalog-from-listing';
 import { createMarketListingActivityPost } from '@/lib/activity-feed/market-listing-post';
 import { fetchCatalogListingEnrichment } from '@/lib/market/catalog-listing-enrich';
 import { fetchShoeModelAbout, shoeModelHistoryNeedsRegeneration } from '@/lib/market/shoe-model-content';
-import { extractListingConditionRead, publicListingConditionRead } from '@/lib/market/listing-condition-read';
+import { requiredListingPhotos } from '@/lib/market/listing-photo-policy';
 import type { MarketWearState } from '@/lib/market/wear-state';
 import { normalizeListingAcceptsOffers, normalizeListingTypeForWrite } from '@/lib/market/accepts-offers';
 import { normalizeDisclosureTags } from '@/lib/market/disclosure-tags';
@@ -226,8 +226,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       : {
           ...stripSellerPrivateListingFields(listing),
           views_count: displayViews,
-          market_ai_analysis: undefined,
-          ai_assisted: aiAssisted,
         };
 
     const shoeAbout =
@@ -247,11 +245,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
             (listing.colorway as string | null) ?? null,
           )
         : null;
-
-    const conditionRead = publicListingConditionRead(
-      extractListingConditionRead(listing, wearState),
-      isOwner,
-    );
 
     // Seller-only (Matt, 18 Nov): the value reference and evidence are
     // pricing guidance for the pair's owner, never public content — buyers
@@ -322,7 +315,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       shoe_about: shoeAbout,
       shoe_history_stale: shoeHistoryStale,
       colorway_aliases: catalogEnrichment?.colorway_aliases ?? [],
-      condition_read: conditionRead,
       value_reference: valueReference,
       value_evidence: valueAssessment.evidence,
       reprice_hint: repriceHint,
@@ -355,7 +347,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   let existingResult = await supabase
     .from('market_listings')
     .select(
-      'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity, accepts_offers',
+      'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, open_to_trade, open_to_boot, rarity, accepts_offers',
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', id)
@@ -365,7 +357,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     existingResult = await supabase
       .from('market_listings')
       .select(
-        'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, rarity',
+        'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, open_to_trade, open_to_boot, rarity',
       )
       .eq('tenant_slug', tenant.slug)
       .eq('id', id)
@@ -463,18 +455,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     updates.accepts_offers = normalizeListingAcceptsOffers(nextType, nextPrice, acceptsOffersInput);
   }
 
-  if (
-    updates.status === 'active' ||
-    (existing.status === 'active' &&
-      (updates.listing_type !== undefined || updates.accepts_offers !== undefined))
-  ) {
-    const publicDeal =
-      nextType !== 'collection' || (updates.accepts_offers ?? existing.accepts_offers) !== false;
+  const requiredPhotos = requiredListingPhotos(
+    { ...existing, listing_type: prevType },
+    { ...existing, ...updates, listing_type: nextType, price_cents: nextPrice ?? null },
+  );
+  if (requiredPhotos > 0) {
     const { count } = await supabase
       .from('market_listing_images')
       .select('id', { count: 'exact', head: true })
       .eq('listing_id', id);
-    if (publicDeal && (count ?? 0) < 3)
+    if (requiredPhotos === 3 && (count ?? 0) < 3)
       return NextResponse.json(
         {
           error:

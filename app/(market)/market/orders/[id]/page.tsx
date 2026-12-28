@@ -19,6 +19,7 @@ import {
 } from '@/lib/market/shipping';
 
 type OrderDetail = {
+  trade_id?: string | null;
   fee_trade?: string | null;
   deadline?: string | null;
   size_us?: number | null;
@@ -59,9 +60,9 @@ function payoutStatusLine(order: OrderDetail): string {
     return `Sent${method}${when ? ` · ${when}` : ''}`;
   }
   if (order.payout_status === 'ready')
-    return 'Processing — the Guild sends payouts within a few days of completion.';
+    return 'Delivery confirmed. Guild checks payment, trade receipts and open issues before payout.';
   if (order.payout_status === 'na') return 'No payout — this order was cancelled or refunded.';
-  return 'Held until the buyer confirms delivery, then sent within a few days.';
+  return 'Waiting for delivery confirmation. If the buyer is unresponsive, contact info@wrestlingguild.com with the order number.';
 }
 
 type LabelScan = {
@@ -310,6 +311,11 @@ function OrderDetails({ orderId }: { orderId: string }) {
           )}
           <button onClick={() => void load()}>Refresh status</button>
         </section>
+      )}
+      {order.trade_id && order.status !== 'pending_payment' && (
+        <Link className="market-action" href={'/market/trade/' + order.trade_id}>
+          View trade and both shipments →
+        </Link>
       )}
       {order.status === 'disputed' && (
         <p role="status">Dispute open. Check with Guild support before shipping or arranging a payout.</p>

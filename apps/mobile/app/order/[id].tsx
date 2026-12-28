@@ -28,6 +28,7 @@ import { apiFetch } from '@/lib/api';
 import { marketColors as colors, typography } from '@/lib/theme';
 
 type OrderDetail = {
+  trade_id?: string | null;
   fee_trade?: string | null;
   deadline?: string | null;
   size_us?: number | null;
@@ -68,8 +69,8 @@ function payoutStatusLine(order: OrderDetail): string {
     return `Sent${method}${when ? ` · ${when}` : ''}`;
   }
   if (order.payout_status === 'ready')
-    return 'Processing — the Guild sends payouts within a few days of completion.';
-  return 'Held until the buyer confirms delivery, then sent within a few days.';
+    return 'Delivery confirmed. Guild checks payment, trade receipts and open issues before payout.';
+  return 'Waiting for delivery confirmation. If the buyer is unresponsive, contact info@wrestlingguild.com with the order number.';
 }
 
 type ReviewState = {
@@ -328,7 +329,9 @@ export default function OrderDetailScreen() {
           <Text style={styles.statusText}>{order.status_label}</Text>
         </View>
         {order.created_at ? <Text style={styles.line}>Created {formatDate(order.created_at)}</Text> : null}
-        {order.shipped_at ? <Text style={styles.line}>Shipped {formatDate(order.shipped_at)}</Text> : null}
+        {order.shipped_at ? (
+          <Text style={styles.line}>Tracking added {formatDate(order.shipped_at)}</Text>
+        ) : null}
         {order.delivered_at ? (
           <Text style={styles.line}>Completed {formatDate(order.delivered_at)}</Text>
         ) : null}
@@ -339,6 +342,14 @@ export default function OrderDetailScreen() {
         ) : null}
       </View>
 
+      {order.trade_id && order.status !== 'pending_payment' && (
+        <Pressable
+          style={{ paddingVertical: 16 }}
+          onPress={() => router.push(('/market-trade/' + order.trade_id) as never)}
+        >
+          <Text style={styles.heading}>View trade and both shipments →</Text>
+        </Pressable>
+      )}
       {order.status === 'pending_payment' && (
         <View style={styles.panel}>
           <Text style={styles.panelTitle}>

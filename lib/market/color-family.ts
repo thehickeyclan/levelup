@@ -4,6 +4,7 @@ export type ColorFamilyId =
   | 'red'
   | 'black'
   | 'white'
+  | 'yellow'
   | 'gold'
   | 'green'
   | 'orange'
@@ -17,6 +18,7 @@ export const BROWSE_COLOR_FAMILIES: { id: ColorFamilyId; label: string }[] = [
   { id: 'red', label: 'Red' },
   { id: 'black', label: 'Black' },
   { id: 'white', label: 'White' },
+  { id: 'yellow', label: 'Yellow' },
   { id: 'gold', label: 'Gold' },
   { id: 'green', label: 'Green' },
   { id: 'orange', label: 'Orange' },
@@ -42,7 +44,8 @@ const COLOR_FAMILY_RULES: { id: ColorFamilyId; pattern: RegExp }[] = [
     id: 'white',
     pattern: /\b(white|cream|ivory|pearl|platinum|pewter|silver\/white|silver)\b/,
   },
-  { id: 'gold', pattern: /\b(gold|yellow|maize|volt|amber|mustard|lemon)\b/ },
+  { id: 'yellow', pattern: /\b(yellow|maize|volt|lemon|mustard)\b/ },
+  { id: 'gold', pattern: /\b(gold|golden)\b/ },
   { id: 'green', pattern: /\b(green|olive|camo|forest|lime|neon green)\b/ },
   { id: 'orange', pattern: /\b(orange|coral)\b/ },
   { id: 'pink', pattern: /\b(pink|rose|magenta|fuchsia)\b/ },
@@ -117,13 +120,20 @@ export function inferColorFamilyFromColorway(colorway: string | null | undefined
   return families.find((f) => f !== 'multi' && f !== 'other') ?? families[0];
 }
 
+// Older listings may have saved yellow under the former combined gold category.
+function storedFamily(value: string | null | undefined, colorway: string | null | undefined) {
+  const family = parseColorFamily(value);
+  if (family === 'gold' && colorway && /\b(yellow|maize|volt|lemon|mustard)\b/i.test(colorway) && !/\b(gold|golden)\b/i.test(colorway)) return null;
+  return family;
+}
+
 /** All color families for browse filter — union of stored family + every color in the colorway. */
 export function listingBrowseColorFamilies(
   colorFamily: string | null | undefined,
   colorway: string | null | undefined
 ): ColorFamilyId[] {
   const found = new Set<ColorFamilyId>(inferColorFamiliesFromColorway(colorway));
-  const stored = parseColorFamily(colorFamily);
+  const stored = storedFamily(colorFamily, colorway);
   if (stored) found.add(stored);
 
   const concrete = [...found].filter((f) => f !== 'other' && f !== 'multi');
@@ -149,24 +159,13 @@ export function effectiveListingColorFamily(
   colorFamily: string | null | undefined,
   colorway: string | null | undefined
 ): ColorFamilyId | null {
-  return parseColorFamily(colorFamily) ?? inferColorFamilyFromColorway(colorway);
+  return storedFamily(colorFamily, colorway) ?? inferColorFamilyFromColorway(colorway);
 }
 
-/** Card/detail chip: "Blue · Glacier" or "Blue" when no colorway name. */
+/** Search categories should never replace or prefix the listed colors. */
 export function formatListingColorLabel(
   colorFamily: string | null | undefined,
   colorway: string | null | undefined
 ): string | null {
-  const family = effectiveListingColorFamily(colorFamily, colorway);
-  const familyLabel = family ? colorFamilyLabel(family) : null;
-  const cw = colorway?.trim() || null;
-
-  if (familyLabel && cw) {
-    const cwLower = cw.toLowerCase();
-    const famLower = familyLabel.toLowerCase();
-    if (cwLower === famLower || cwLower.includes(famLower)) return familyLabel;
-    return `${familyLabel} · ${cw}`;
-  }
-  if (familyLabel) return familyLabel;
-  return cw;
+  return colorway?.trim() || colorFamilyLabel(colorFamily);
 }

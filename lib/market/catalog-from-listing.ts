@@ -95,7 +95,6 @@ type ListingFeedRow = {
   rarity: string | null;
   weight_class: string | null;
   model_year: number | null;
-  description: string | null;
 };
 
 /**
@@ -110,7 +109,7 @@ export async function feedListingToCatalog(
   const { data: listing, error: listingErr } = await admin
     .from('market_listings')
     .select(
-      'id, brand, model, colorway, listing_type, rarity, weight_class, model_year, description'
+      'id, brand, model, colorway, listing_type, rarity, weight_class, model_year'
     )
     .eq('id', listingId)
     .maybeSingle();
@@ -167,10 +166,7 @@ export async function feedListingToCatalog(
       patch.rarity = listingRarity;
     }
 
-    if (!existing.collector_notes && row.description?.trim()) {
-      patch.collector_notes = row.description.trim().slice(0, 500);
-    }
-
+    // Notes describe one pair, never the whole model.
     const { error } = await admin
       .from('wrestling_shoes_catalog')
       .update(patch)
@@ -189,7 +185,6 @@ export async function feedListingToCatalog(
     normalizeMarketRarity(row.rarity) ??
     ('uncommon' as MarketRarity);
 
-  const notes = row.description?.trim().slice(0, 500) || null;
 
   const { data: created, error: createErr } = await admin
     .from('wrestling_shoes_catalog')
@@ -200,7 +195,6 @@ export async function feedListingToCatalog(
       reference_image_urls: imageUrls,
       weight: row.weight_class?.trim() || null,
       years_produced: row.model_year ? String(row.model_year) : null,
-      collector_notes: notes,
       colorway_profiles: row.colorway?.trim()
         ? [{ name: row.colorway.trim(), availability: 'unknown' }]
         : [],

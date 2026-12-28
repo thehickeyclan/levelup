@@ -72,7 +72,7 @@ export async function GET(req: Request) {
     .select(`
       id, thread_type, is_public, listing_id, offer_id, trade_id, order_id, session_id,
       participant_ids, inquiry_parent_id, inquiry_coach_id, created_at,
-      market_listings(brand, model, title, size, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
+      market_listings(brand, model, title, size, colorway, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
       market_offers(id),
       market_trades(id),
       market_orders(order_ref)
@@ -105,6 +105,7 @@ export async function GET(req: Request) {
     model?: string | null;
     title?: string | null;
     size?: number | null;
+    colorway?: string | null;
     color_family?: string | null;
     seller_id?: string | null;
     market_listing_images?: ListingImageRow[] | null;
@@ -161,7 +162,7 @@ export async function GET(req: Request) {
           if (resolvedListingId) {
             const { data: l } = await admin
               .from('market_listings')
-              .select('brand, model, title, size, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)')
+              .select('brand, model, title, size, colorway, color_family, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)')
               .eq('id', resolvedListingId)
               .maybeSingle();
             const resolved = (l as InboxListing | null) ?? null;
@@ -313,7 +314,7 @@ export async function GET(req: Request) {
         is_group: (t.participant_ids?.length ?? 0) > 2,
         listing_id: MARKET_THREAD_TYPES.has(t.thread_type as never) ? listingId : null,
         listing_size: details?.size ?? null,
-        listing_color: details?.color_family ?? null,
+        listing_color: details?.colorway?.trim() || details?.color_family || null,
         listing_image_url: MARKET_THREAD_TYPES.has(t.thread_type as never) ? listingImage : null,
         market_role: MARKET_THREAD_TYPES.has(t.thread_type as never) ? marketRole : null,
       };

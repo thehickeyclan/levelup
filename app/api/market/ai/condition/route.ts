@@ -12,8 +12,7 @@ import {
 } from '@/lib/market/ai/prompts';
 import { ConditionAnalysisSchema, conditionGradeForWearState, type ConditionAnalysis } from '@/lib/market/ai/schemas';
 import type { MarketWearState } from '@/lib/market/wear-state';
-import { conditionForWearState, wearStateLabel } from '@/lib/market/wear-state';
-import { buildListingDescription } from '@/lib/market/listing-description';
+import { wearStateLabel } from '@/lib/market/wear-state';
 
 function promptForWearState(wearState: MarketWearState): string {
   if (wearState === 'bnib') return BNIB_CONDITION_PROMPT;
@@ -136,27 +135,9 @@ export async function POST(req: NextRequest) {
     cost_estimate_cents: 1,
   });
 
-  const suggestedDescription = buildListingDescription({
-    brand: (listing.brand as string) || 'Other',
-    model: (listing.model as string) || '',
-    colorway: listing.colorway as string | null,
-    modelYear: listing.model_year as number | null,
-    size: Number(listing.size) || 10,
-    wearState,
-    condition: conditionForWearState(
-      wearState,
-      (listing.condition as string) || 'good'
-    ),
-    analysis: {
-      summary: analysis.summary,
-      cosmetic_summary: analysis.cosmetic_summary,
-    },
-  });
-
   return NextResponse.json({
     analysis,
     wear_state: wearState,
-    suggested_description: suggestedDescription,
     remaining: usage.remaining,
   });
 }

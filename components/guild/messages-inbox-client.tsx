@@ -59,12 +59,13 @@ function Preview({ row }: { row: InboxRow }) {
 }
 
 function openThread(id: string) {
-  window.history.pushState({ fromInbox: true }, '', '/messages?thread=' + encodeURIComponent(id));
+  window.history.pushState({ fromInbox: true }, '', '/messages?thread=' + encodeURIComponent(id) +
+    (new URLSearchParams(window.location.search).get('filter') === 'market' ? '&filter=market' : ''));
 }
 
 function closeThread() {
   if (window.history.state?.fromInbox) window.history.back();
-  else window.history.replaceState(null, '', '/messages');
+  else window.history.replaceState(null, '', new URLSearchParams(window.location.search).get('filter') === 'market' ? '/messages?filter=market' : '/messages');
 }
 
 export function InboxConversation({ row, currentUserId }: { row: InboxRow; currentUserId: string }) {
@@ -113,12 +114,17 @@ export function MessagesInboxClient({
   showCoachSessionHub?: boolean;
 }) {
   const isCoach = userRole === 'coach' || showCoachSessionHub;
-  const threadId = useSearchParams().get('thread')?.trim() || null;
+  const params = useSearchParams();
+  const fromMarket = params.get('filter') === 'market' && !isCoach;
+  const threadId = params.get('thread')?.trim() || null;
   const [threads, setThreads] = useState<InboxRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [filter, setFilter] = useState<FilterTab>(isCoach ? 'coaching' : 'all');
+  const [filter, setFilter] = useState<FilterTab>(isCoach ? 'coaching' : fromMarket ? 'market' : 'all');
+  useEffect(() => {
+    if (fromMarket) setFilter('market');
+  }, [fromMarket]);
   const [query, setQuery] = useState('');
   const active = threads.find((row) => row.id === threadId);
   const search = query.trim();
@@ -188,7 +194,11 @@ export function MessagesInboxClient({
   return (
     <div className="mx-auto max-w-xl px-4 pt-3 pb-24 space-y-3">
       <div className="flex items-center gap-3">
-        <BackLink fallbackHref={isCoach ? '/athlete-dashboard' : '/dashboard'} label="Back" className="min-h-11" />
+        {fromMarket ? (
+          <Link href="/market" className="inline-flex min-h-11 items-center gap-1 text-sm text-accent">
+            <ArrowLeft size={16} /> Market
+          </Link>
+        ) : <BackLink fallbackHref={isCoach ? '/athlete-dashboard' : '/dashboard'} label="Back" className="min-h-11" />}
         <h1 className="flex-1 text-xl font-bold">Messages</h1>
         {showNewMessage && <Link href="/inbox/new" aria-label="New message" className="grid h-11 w-11 place-items-center rounded-full bg-accent text-black">
           <Plus className="h-5 w-5" />

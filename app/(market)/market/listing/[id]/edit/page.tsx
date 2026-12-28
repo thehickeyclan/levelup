@@ -6,14 +6,13 @@ import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/m
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { descriptionHint, descriptionExample } from '@/apps/mobile/lib/shoe-wizard';
 import { Loader2, Plus, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { BackLink } from '@/components/back-link';
 import { SELLER_AI_DISCLAIMER } from '@/lib/market/ai/prompts';
-import { buildListingAgentPrompt, resolveListingDescriptionForSave } from '@/lib/market/listing-description';
-import { sanitizeBuyerListingDescription } from '@/lib/market/sanitize-listing-description';
 import {
   WEAR_STATE_OPTIONS,
   USED_CONDITIONS,
@@ -106,18 +105,11 @@ export default function EditListingPage() {
   const [identifyingShoe, setIdentifyingShoe] = useState(false);
   const [shoeIdResult, setShoeIdResult] = useState<ShoeIdResult | null>(null);
   const [shoeIdUserOverride, setShoeIdUserOverride] = useState(true);
-  const [agentLoading, setAgentLoading] = useState(false);
-  const [agentReply, setAgentReply] = useState<string | null>(null);
-  const [agentInput, setAgentInput] = useState('');
-  const [agentExpanded, setAgentExpanded] = useState(false);
-  const [descriptionTouched, setDescriptionTouched] = useState(false);
+  const [hasCollectorNotes, setHasCollectorNotes] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [catalogEnriching, setCatalogEnriching] = useState(false);
   const [aiCondition, setAiCondition] = useState<AiCondition | null>(null);
   const [conditionOverridden, setConditionOverridden] = useState(false);
-  const [catalogCollectorNotes, setCatalogCollectorNotes] = useState<string | null>(null);
-  const [catalogUpperMaterial, setCatalogUpperMaterial] = useState<string | null>(null);
-  const [catalogSoleDescription, setCatalogSoleDescription] = useState<string | null>(null);
   const [purchaseNotes, setPurchaseNotes] = useState<CollectionPurchaseNotes>(
     emptyCollectionPurchaseNotes()
   );
@@ -132,8 +124,6 @@ export default function EditListingPage() {
   const shoeIdUserLocked = useRef(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const photoUploadLock = useRef(false);
-  const descriptionTouchedRef = useRef(false);
-  const descriptionEditedDuringAgentRef = useRef(false);
   const photosDirtyRef = useRef(false);
   const pipelineRunning = useRef(false);
   const conditionAutoKey = useRef<string | null>(null);
@@ -158,9 +148,6 @@ export default function EditListingPage() {
     weight_class: '',
   });
 
-  useEffect(() => {
-    descriptionTouchedRef.current = descriptionTouched;
-  }, [descriptionTouched]);
 
   useEffect(() => {
     void (async () => {
@@ -205,6 +192,7 @@ export default function EditListingPage() {
           sellerBrands.find((b) => b.toLowerCase() === listingBrand.trim().toLowerCase()) ??
           listingBrand;
         const rawType = String(l.listing_type ?? 'collection');
+        setHasCollectorNotes(Boolean(String(l.collector_notes ?? '').trim()));
         setForm({
           brand: resolvedBrand,
           model: String(l.model ?? ''),
@@ -259,10 +247,6 @@ export default function EditListingPage() {
           setSizeInventory([emptySizeInventoryRow(String(l.size ?? '10'))]);
         } else {
           setSizeInventory([emptySizeInventoryRow(String(l.size ?? '10'))]);
-        }
-        if (String(l.description ?? '').trim()) {
-          setDescriptionTouched(true);
-          descriptionTouchedRef.current = true;
         }
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : 'Failed to load listing');
@@ -406,7 +390,6 @@ export default function EditListingPage() {
       setError(null);
 
       let merged = { ...form };
-      let collectorNotes: string | null = null;
 
       try {
         const lookupRes = await fetch('/api/market/catalog/lookup', {
@@ -422,39 +405,15 @@ export default function EditListingPage() {
         });
         const lookupData = await lookupRes.json();
         if (lookupRes.ok) {
-          collectorNotes =
-            typeof lookupData.collector_notes === 'string' && lookupData.collector_notes.trim()
-              ? lookupData.collector_notes.trim()
-              : null;
-          setCatalogCollectorNotes(collectorNotes);
-          setCatalogUpperMaterial(
-            typeof lookupData.upper_material === 'string' && lookupData.upper_material.trim()
-              ? lookupData.upper_material.trim()
-              : null
-          );
-          setCatalogSoleDescription(
-            typeof lookupData.sole_description === 'string' && lookupData.sole_description.trim()
-              ? lookupData.sole_description.trim()
-              : null
-          );
-
           const enrichment: ListingEnrichment = {
             model_year: lookupData.model_year ?? undefined,
             weight_class: lookupData.weight_class ?? undefined,
             rarity: lookupData.rarity ? normalizeMarketRarity(lookupData.rarity) ?? undefined : undefined,
-            colorway:
-              typeof lookupData.colorway === 'string' && lookupData.colorway.trim()
-                ? lookupData.colorway.trim()
-                : undefined,
           };
           const patch = enrichmentToFormPatch(enrichment, merged);
           if (Object.keys(patch).length) {
             merged = { ...merged, ...patch };
             setForm((f) => ({ ...f, ...patch }));
-          }
-          if (collectorNotes && !merged.collector_notes.trim()) {
-            merged = { ...merged, collector_notes: collectorNotes };
-            setForm((f) => ({ ...f, collector_notes: collectorNotes! }));
           }
         }
 
@@ -474,17 +433,6 @@ export default function EditListingPage() {
             collector_notes: merged.collector_notes.trim() || null,
           }),
         });
-
-        void fetch('/api/market/ai/shoe-about', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            listingId,
-            brand: merged.brand,
-            model: merged.model.trim(),
-            modelYear: merged.model_year ? Number(merged.model_year) : null,
-          }),
-        }).catch(() => {});
 
         let conditionAnalysis: AiCondition | null = null;
         if (merged.wear_state === 'used' && images.length > 0) {
@@ -521,14 +469,6 @@ export default function EditListingPage() {
           }
         }
 
-        if (!descriptionTouchedRef.current) {
-          await generateDescription(undefined, {
-            silent: true,
-            formSnapshot: merged,
-            collectorNotes,
-            conditionAnalysis,
-          });
-        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not refresh listing details');
       } finally {
@@ -555,17 +495,6 @@ export default function EditListingPage() {
     runUsedConditionAnalysis,
   ]);
 
-  const descriptionInput = () => ({
-    brand: form.brand,
-    model: form.model,
-    colorway: form.colorway.trim() || null,
-    modelYear: form.model_year ? Number(form.model_year) : null,
-    size: Number(form.size) || 10,
-    wearState: form.wear_state,
-    condition: conditionForWearState(form.wear_state, form.condition),
-    analysis: null,
-  });
-
   const saveShoeIdentity = async () => {
     if (!form.model.trim()) {
       setError('Add a model before saving.');
@@ -583,108 +512,6 @@ export default function EditListingPage() {
       setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setIdentitySaving(false);
-    }
-  };
-
-  const generateDescription = async (
-    sellerNote?: string,
-    opts?: {
-      silent?: boolean;
-      formSnapshot?: typeof form;
-      collectorNotes?: string | null;
-      conditionAnalysis?: AiCondition | null;
-    }
-  ) => {
-    const snapshot = opts?.formSnapshot ?? form;
-    const conditionForPrompt = opts?.conditionAnalysis ?? aiCondition;
-    if (!snapshot.model.trim()) {
-      if (!opts?.silent) setError('Add a model before generating a description.');
-      return;
-    }
-    if (opts?.silent && descriptionTouchedRef.current) return;
-
-    if (!opts?.silent) {
-      descriptionEditedDuringAgentRef.current = false;
-      setAgentLoading(true);
-      setAgentReply(null);
-      setError(null);
-    }
-    try {
-      const res = await fetch('/api/market/ai/agent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          draftId: listingId,
-          include_listing_photos: true,
-          messages: [
-            {
-              role: 'user',
-              content: buildListingAgentPrompt({
-                brand: snapshot.brand,
-                model: snapshot.model,
-                colorway: snapshot.colorway,
-                modelYear: snapshot.model_year ? Number(snapshot.model_year) : null,
-                size: Number(snapshot.size) || 10,
-                wearState: snapshot.wear_state,
-                condition: conditionForWearState(snapshot.wear_state, snapshot.condition),
-                listingType: snapshot.listing_type,
-                rarity: snapshot.rarity || null,
-                weightClass: snapshot.weight_class.trim() || null,
-                collectorNotes:
-                  snapshot.collector_notes.trim() ||
-                  opts?.collectorNotes?.trim() ||
-                  catalogCollectorNotes?.trim() ||
-                  null,
-                upperMaterial: catalogUpperMaterial,
-                soleDescription: catalogSoleDescription,
-                sellerNote,
-                conditionAnalysis: conditionForPrompt
-                  ? {
-                      summary: conditionForPrompt.summary,
-                      listing_tip: conditionForPrompt.listing_tip,
-                      breakdown: conditionForPrompt.breakdown,
-                    }
-                  : null,
-              }),
-            },
-          ],
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Description failed');
-      if (descriptionEditedDuringAgentRef.current || (opts?.silent && descriptionTouchedRef.current)) return;
-      if (data.has_draft && (data.draft?.description || data.draft?.colorway)) {
-        const clean = data.draft?.description
-          ? sanitizeBuyerListingDescription(data.draft.description)
-          : '';
-        const draftColorway = data.draft?.colorway?.trim() || '';
-        setForm((f) => ({
-          ...f,
-          ...(clean ? { description: clean } : {}),
-          ...(draftColorway && !f.colorway.trim()
-            ? {
-                colorway: draftColorway,
-                color_family:
-                  inferColorFamilyFromColorway(draftColorway) || f.color_family,
-              }
-            : {}),
-        }));
-        if (clean) {
-          setDescriptionTouched(false);
-          descriptionTouchedRef.current = false;
-        }
-        setAgentInput('');
-      } else if (data.message) {
-        setAgentReply(data.message);
-      } else if (!opts?.silent) {
-        setError('Could not generate description — try again.');
-      }
-    } catch (err) {
-      if (!opts?.silent) {
-        setError(err instanceof Error ? err.message : 'Description failed');
-      }
-    } finally {
-      if (!opts?.silent) setAgentLoading(false);
     }
   };
 
@@ -853,17 +680,12 @@ export default function EditListingPage() {
         }
       }
 
-      const description = resolveListingDescriptionForSave(
-        form.description,
-        descriptionTouchedRef.current,
-        descriptionInput()
-      );
       const res = await fetch(`/api/market/listings/${listingId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...savePayload(),
-          description,
+          description: form.description.trim(),
           status: status === 'draft' || publishArchived ? 'active' : status,
         }),
       });
@@ -973,7 +795,7 @@ export default function EditListingPage() {
           <Label>Colorway (optional)</Label>
           <Input
             value={form.colorway}
-            onChange={(e) => setForm({ ...form, colorway: e.target.value, rarity: '' })}
+            onChange={(e) => setForm({ ...form, colorway: e.target.value, color_family: '', rarity: '' })}
             onBlur={() => {
               setForm((f) => {
                 if (f.color_family) return f;
@@ -981,7 +803,7 @@ export default function EditListingPage() {
                 return inferred ? { ...f, color_family: inferred } : f;
               });
             }}
-            placeholder="Marsteller, David Taylor…"
+            placeholder="Pink / Yellow / Blue"
           />
         </div>
         <div className="flex items-center gap-3">
@@ -1003,11 +825,11 @@ export default function EditListingPage() {
           </Button>
           {identitySavedFlash ? (
             <span className="text-xs text-accent font-medium">
-              Saved — catalog, condition, and description updated
+              Shoe details updated
             </span>
           ) : (
             <span className="text-xs text-muted-foreground">
-              Correct brand/model first — AI will re-check catalog details, condition, price, and description
+              Check the brand and model before refreshing. Your description stays as written.
             </span>
           )}
         </div>
@@ -1318,63 +1140,18 @@ export default function EditListingPage() {
       ) : null}
 
       <div>
-        <div className="flex items-center justify-between gap-2">
-          <Label>Description</Label>
-          <button
-            type="button"
-            onClick={() => void generateDescription()}
-            disabled={agentLoading || !form.model.trim()}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:text-accent/80 disabled:opacity-40"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {agentLoading ? 'Writing…' : 'Generate with AI'}
-          </button>
-        </div>
+        <Label htmlFor="pair-note">About this pair (optional)</Label>
+        <p className="text-xs text-muted-foreground">{descriptionHint}</p>
         <textarea
-          className="w-full min-h-[140px] rounded-md border border-input bg-background px-3 py-2 text-sm mt-1"
+          id="pair-note"
+          className="w-full min-h-[90px] rounded-md border border-input bg-background px-3 py-2 text-base mt-1"
           value={form.description}
-          onChange={(e) => {
-            if (agentLoading) descriptionEditedDuringAgentRef.current = true;
-            setDescriptionTouched(true);
-            descriptionTouchedRef.current = true;
-            setForm((f) => ({ ...f, description: e.target.value }));
-          }}
-          placeholder="What buyers see — condition, fit, story behind the pair."
+          onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          placeholder={descriptionExample}
         />
-        {agentReply ? <p className="text-xs text-muted-foreground mt-1">{agentReply}</p> : null}
-        {agentExpanded ? (
-          <div className="mt-2">
-            <Input
-              value={agentInput}
-              onChange={(e) => setAgentInput(e.target.value)}
-              placeholder="Optional note for AI"
-              disabled={agentLoading}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') void generateDescription(agentInput.trim() || undefined);
-              }}
-            />
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setAgentExpanded(true)}
-            className="text-xs text-muted-foreground hover:text-foreground mt-1"
-          >
-            + Add a personal note for AI
-          </button>
-        )}
-        {!descriptionTouched && !form.description.trim() ? (
-          <p className="text-xs text-muted-foreground mt-1">
-            Empty descriptions can be auto-filled from brand and model when you save.
-          </p>
-        ) : (
-          <p className="text-xs text-muted-foreground mt-1">
-            This is what buyers see on your listing.
-          </p>
-        )}
       </div>
 
-      <div>
+      {hasCollectorNotes && <div>
         <Label>Collector notes (optional)</Label>
         <p className="text-xs text-muted-foreground mt-0.5 mb-1">
           Release history, PE story, or catalog context — shown to buyers below the description.
@@ -1385,7 +1162,7 @@ export default function EditListingPage() {
           onChange={(e) => setForm((f) => ({ ...f, collector_notes: e.target.value }))}
           placeholder="e.g. David Taylor PE — limited run for Penn State wrestlers…"
         />
-      </div>
+      </div>}
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 

@@ -1,7 +1,7 @@
 'use client';
 
 import * as Dialog from '@radix-ui/react-dialog';
-import { shoeSteps as stages, shoeNext, listingSummary, samePhotoOrder } from '@/apps/mobile/lib/shoe-wizard';
+import { descriptionHint, descriptionExample, pairDescription, shoeSteps as stages, shoeNext, listingSummary, samePhotoOrder } from '@/apps/mobile/lib/shoe-wizard';
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
 import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
 
@@ -9,7 +9,6 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Camera, Images, ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { SELLER_AI_DISCLAIMER } from '@/lib/market/ai/prompts';
-import { buildListingDescription } from '@/lib/market/listing-description';
 
 import { USED_CONDITIONS, conditionForWearState, type MarketWearState } from '@/lib/market/wear-state';
 import { type MarketListingType } from '@/lib/market/listing-type-options';
@@ -51,7 +50,6 @@ import { calcMarketFees } from '@/lib/market/fees';
 
 import { DISCLOSURE_TAGS } from '@/lib/market/disclosure-tags';
 import { dollars } from '@/apps/mobile/lib/market-stories';
-import { safeShoeDraft } from '@/apps/mobile/lib/shoe-copy';
 
 const MAX_PHOTOS = 6;
 type ListingImage = MarketListingImageRow & { id: string };
@@ -100,7 +98,6 @@ export default function NewListingPage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const identified = useRef('');
   const drafted = useRef('');
-  const edited = useRef(false);
   const identityEdited = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -126,7 +123,6 @@ export default function NewListingPage() {
     price_cents: '',
     shipping_cents: '10',
     description: '',
-    collector_notes: '',
     rarity: '' as MarketRarity | '',
     weight_class: '',
   });
@@ -237,7 +233,6 @@ export default function NewListingPage() {
     setForm((f) => ({
       ...f,
       condition: '',
-      description: edited.current ? f.description : '',
       ...(!identityEdited.current ? { brand: '', model: '', colorway: '', rarity: '' as const } : {}),
     }));
   }
@@ -369,7 +364,6 @@ export default function NewListingPage() {
           ? merged.accepts_offers !== false
           : false,
       description: merged.description,
-      collector_notes: merged.collector_notes.trim() || null,
       rarity: merged.rarity || null,
       weight_class: merged.weight_class.trim() || null,
       ...(merged.listing_type === 'collection' ? collectionPurchaseNotesToPayload(purchaseNotes) : {}),
@@ -455,7 +449,6 @@ export default function NewListingPage() {
       setNotice('');
       setGrade('');
       setSuggestedTags([]);
-      if (!edited.current) setForm((f) => ({ ...f, description: '' }));
       try {
         const res = await fetch('/api/market/ai/listing-draft', {
           method: 'POST',
@@ -474,14 +467,11 @@ export default function NewListingPage() {
         setGrade(suggested || '');
         setSuggestedTags(analysis?.suggested_disclosures ?? []);
         const conflict = draft.colorway_check?.consistent === false;
-        const copy = conflict ? '' : safeShoeDraft(draft.description?.draft?.description);
         if (conflict) setNotice('The photo color may differ. Check the color before posting.');
-        if (!edited.current)
-          setForm((f) => ({
-            ...f,
-            description: copy,
-            rarity: f.rarity || normalizeMarketRarity(draft.catalog?.rarity) || '',
-          }));
+        setForm((f) => ({
+          ...f,
+          rarity: f.rarity || normalizeMarketRarity(draft.catalog?.rarity) || '',
+        }));
         if (isUsed && !suggested)
           setNotice('Choose the condition yourself. No reliable photo grade was available.');
         drafted.current = key;
@@ -548,18 +538,7 @@ export default function NewListingPage() {
   };
 
   function publicDescription() {
-    const copy = edited.current
-      ? form.description.trim()
-      : form.description.trim() ||
-        buildListingDescription({
-          brand: form.brand,
-          model: form.model,
-          colorway: form.colorway,
-          size: primarySize,
-          wearState: form.wear_state,
-          condition: form.condition,
-        });
-    return [copy, ...(isUsed && wearNotes.length ? ['Wear — ' + wearNotes.join(', ') + '.'] : [])].join('\n');
+    return pairDescription(form.description, isUsed ? wearNotes.join(', ') : '');
   }
   const publish = async () => {
     if (step !== 4 || submitting.current) return;
@@ -816,7 +795,7 @@ export default function NewListingPage() {
                       <input
                         value={form.colorway}
                         placeholder="Optional"
-                        onChange={(e) => changeIdentity({ colorway: e.target.value })}
+                        onChange={(e) => changeIdentity({ colorway: e.target.value, color_family: '' })}
                       />
                     </label>
                     <div className="gp-options">
@@ -934,24 +913,15 @@ export default function NewListingPage() {
                           {suggestedTags.includes(t.code) ? ' · Suggested' : ''}
                         </label>
                       ))}
-                      <label>
-                        Collector notes
-                        <input
-                          value={form.collector_notes}
-                          onChange={(e) => setForm({ ...form, collector_notes: e.target.value })}
-                        />
-                      </label>
                     </details>
                     <label>
-                      Description
+                      About this pair (optional)
+                      <span className="gp-note block">{descriptionHint}</span>
                       <textarea
                         rows={3}
                         value={form.description}
-                        placeholder="What should a buyer know?"
-                        onChange={(e) => {
-                          edited.current = true;
-                          setForm({ ...form, description: e.target.value });
-                        }}
+                        placeholder={descriptionExample}
+                        onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                       />
                     </label>
                   </>
@@ -1061,8 +1031,7 @@ export default function NewListingPage() {
                           .join(' · ')}
                       </p>
                     )}
-                    <p className="whitespace-pre-line font-normal">{publicDescription()}</p>
-                    {form.collector_notes && <p>{form.collector_notes}</p>}
+                    {publicDescription() && <p className="whitespace-pre-line font-normal">{publicDescription()}</p>}
                     <div className="gp-options">
                       {['Photos', 'Pair', 'Condition', 'Options'].map((label, i) => (
                         <button key={label} onClick={() => go(i)} aria-label={'Edit ' + label}>
@@ -1071,8 +1040,7 @@ export default function NewListingPage() {
                       ))}
                     </div>
                     <p className="gp-note">
-                      Anyone can see this pair. Leave out personal details. Under 18? Ask a parent before
-                      making a deal.
+                      Anyone can see this pair. Leave out personal details.
                     </p>
                   </>
                 )}

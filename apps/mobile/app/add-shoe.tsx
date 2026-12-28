@@ -1,7 +1,6 @@
-import { listingSummary, samePhotoOrder, shoeSize, shoeSteps, shoeNext } from '@/lib/shoe-wizard';
+import { descriptionHint, descriptionExample, pairDescription, listingSummary, samePhotoOrder, shoeSize, shoeSteps, shoeNext } from '@/lib/shoe-wizard';
 import { dollars } from '@/lib/market-stories';
 import { calcMarketFees } from '@/lib/market-fees';
-import { safeShoeDraft } from '@/lib/shoe-copy';
 import { VaultChoices } from '@/components/vault-choices';
 import { vaultSettings, saleCents, postageCents, type VaultMode } from '@/lib/vault';
 import { photoTip } from '@/lib/market-stories';
@@ -63,16 +62,7 @@ type ConditionResponse = {
     grade?: string;
     suggested_disclosures?: string[];
   };
-  suggested_description?: string;
   warning?: string;
-};
-type AgentResponse = {
-  has_draft?: boolean;
-  message?: string;
-  draft?: {
-    description?: string;
-    colorway?: string;
-  };
 };
 type ShoeIdResponse = {
   result?: {
@@ -89,7 +79,6 @@ type ListingDraftResponse = {
   catalog?: { found?: boolean; error?: string };
   condition?: ConditionResponse & { error?: string };
   price?: PriceResponse & { error?: string };
-  description?: AgentResponse & { error?: string };
   colorway_check?: { consistent: boolean; note: string } | null;
 };
 
@@ -120,7 +109,6 @@ export default function AddShoeScreen() {
   const shippingCents = postageCents(shipping);
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
-  const [descriptionTouched, setDescriptionTouched] = useState(false);
   const [aiSellerNote, setAiSellerNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [aiRefreshing, setAiRefreshing] = useState(false);
@@ -200,7 +188,6 @@ export default function AddShoeScreen() {
     setSuggestedGrade('');
     setSuggestedTags([]);
     setConditionSource(null);
-    if (!descriptionTouched) setDescription('');
     if (brand === aiGuess?.brand) setBrand('');
     if (model === aiGuess?.model) setModel('');
     if (colorway === aiGuess?.colorway) setColorway('');
@@ -316,12 +303,7 @@ export default function AddShoeScreen() {
     }
   }
 
-  const publicCopy = [
-    description.trim(),
-    wearState === 'used' && aiSellerNote.trim() ? 'Wear — ' + aiSellerNote.trim() : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const publicCopy = pairDescription(description, wearState === 'used' ? aiSellerNote : '');
   function listingPayload(status?: 'active') {
     const numericSize = Number(size);
     const numericPrice = Number(price);
@@ -502,7 +484,6 @@ export default function AddShoeScreen() {
       if (uploaded) setStep('details');
     }
   }
-  /** One call drafts the whole listing: catalog, condition, value, description. */
   async function runListingDraft(wearOverride?: WearState) {
     const wear = wearOverride ?? wearState;
     if (!wear) {
@@ -515,7 +496,7 @@ export default function AddShoeScreen() {
     setAiMessage(null);
     try {
       const { listingId } = await ensureDraftWithPhotos();
-      setUploadProgress('AI is drafting your listing — condition, value, and description…');
+      setUploadProgress('Checking the photos…');
       const draft = await apiFetch<ListingDraftResponse>('/api/market/ai/listing-draft', {
         method: 'POST',
         body: JSON.stringify({
@@ -533,19 +514,12 @@ export default function AddShoeScreen() {
         }),
       });
 
-      const conflict = draft.colorway_check?.consistent === false;
       const grade = draft.condition?.analysis?.grade;
       setSuggestedGrade(
         wear === 'used' && grade && ['good', 'like_new', 'fair'].includes(grade) ? grade : '',
       );
       const mid = draft.price?.price?.suggested_mid_cents;
       setValueEstimate(typeof mid === 'number' && mid > 0 ? mid : null);
-      if (!descriptionTouched)
-        setDescription(
-          conflict
-            ? ''
-            : safeShoeDraft(draft.description?.draft?.description || draft.condition?.suggested_description),
-        );
       const suggestions = (draft.condition?.analysis?.suggested_disclosures || []).filter(
         (code) => DISCLOSURE_TAGS.some((t) => t.code === code) && !dismissedDisclosuresRef.current.has(code),
       );
@@ -663,7 +637,6 @@ export default function AddShoeScreen() {
       setValueEstimate(null);
       setSuggestedTags([]);
       setColorwayCheck(null);
-      if (!descriptionTouched) setDescription('');
       void runListingDraft().then((ok) => {
         if (ok) lastDetails.current = key;
         setStep('condition');
@@ -688,7 +661,6 @@ export default function AddShoeScreen() {
       setConditionSource(null);
       setAiSellerNote('');
       setCondition(value === 'used' ? 'good' : 'new');
-      if (!descriptionTouched) setDescription('');
     }
     setWearState(value);
     setError(null);
@@ -917,16 +889,14 @@ export default function AddShoeScreen() {
                   ))}
                 </View>
               )}
-              <Text style={styles.label}>Description</Text>
+              <Text style={styles.label}>About this pair (optional)</Text>
+              <Text style={styles.sub}>{descriptionHint}</Text>
               <TextInput
-                accessibilityLabel="Description"
+                accessibilityLabel="About this pair (optional)"
                 multiline
                 value={description}
-                onChangeText={(v) => {
-                  setDescription(v);
-                  setDescriptionTouched(true);
-                }}
-                placeholder="What should a buyer know?"
+                onChangeText={setDescription}
+                placeholder={descriptionExample}
                 placeholderTextColor={colors.textSecondary}
                 style={[styles.input, styles.textarea]}
               />
@@ -1038,10 +1008,9 @@ export default function AddShoeScreen() {
               {!!disclosureTags.length && (
                 <Text style={styles.sub}>{disclosureTags.map(disclosureLabel).join(' · ')}</Text>
               )}
-              <Text style={styles.sub}>{publicCopy}</Text>
+              {!!publicCopy && <Text style={styles.sub}>{publicCopy}</Text>}
               <Text style={styles.sub}>
-                Anyone can see this pair. Leave out personal details. Under 18? Ask a parent before making a
-                deal.
+                Anyone can see this pair. Leave out personal details.
               </Text>
             </>
           )}

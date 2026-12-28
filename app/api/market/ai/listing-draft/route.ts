@@ -2,16 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 
-/**
- * One call that drafts the whole listing: catalog match, condition grade,
- * price, and buyer-facing description. It orchestrates the existing AI
- * routes server-side (each stays canonical and keeps its own rate-limit
- * accounting) so the app makes one round trip instead of four.
- *
- * Sections degrade independently: a failed stage returns an error string in
- * its slot and the rest of the draft still comes back.
- */
-
+// Suggest details from the photos. Sellers write the public note themselves.
 type StageError = { error: string };
 
 function forwardHeaders(req: NextRequest): HeadersInit {
@@ -89,7 +80,6 @@ export async function POST(req: NextRequest) {
     ),
     stage<{
       analysis?: { grade?: string; wrestle_score?: number; cosmetic_score?: number; summary?: string; listing_tip?: string | null; breakdown?: unknown };
-      suggested_description?: string;
       warning?: string;
     }>(req, '/api/market/ai/condition', {
       listingId,
@@ -104,8 +94,7 @@ export async function POST(req: NextRequest) {
     (listing.condition as string) ||
     'good';
 
-  // Stage 2: price and description in parallel — both want the grade from stage 1.
-  const [price, agent] = await Promise.all([
+  const price = await (
     body.defer_price || body.listing_type !== "sell" ? Promise.resolve({}) : stage<{ price?: { suggested_mid_cents?: number; suggested_low_cents?: number; suggested_high_cents?: number; confidence?: string; confidence_note?: string } }>(
       req,
       '/api/market/ai/price',
@@ -122,38 +111,9 @@ export async function POST(req: NextRequest) {
         model_year: 'model_year' in (catalog as object) ? (catalog as { model_year?: number | null }).model_year ?? null : null,
         colorway: colorway || ('colorway' in (catalog as object) ? (catalog as { colorway?: string | null }).colorway ?? undefined : undefined),
       }
-    ),
-    stage<{ has_draft?: boolean; draft?: { description?: string; colorway?: string } }>(
-      req,
-      '/api/market/ai/agent',
-      {
-        draftId: listingId,
-        include_listing_photos: true,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              'Write one or two short sentences about this pair, up to 35 words. Name only visible details, color and visible wear. Never invent a production year, condition, use history, rarity, fit, performance or damage. Do not include contact information.',
-              `Brand: ${brand}`,
-              `Model: ${model}`,
-              colorway ? `Colorway (seller-entered): ${colorway}` : 'Colorway: read it from the photo.',
-              `Size: ${size}`,
-              `Wear state: ${body.wear_state}`,
-              `Condition: ${grade}`,
-              body.seller_note?.trim() ? `Seller personal note: ${body.seller_note.trim()}` : null,
-              'Return valid JSON with has_draft true and draft.description, plus draft.colorway as seen in the photo.',
-            ]
-              .filter(Boolean)
-              .join('\n'),
-          },
-        ],
-      }
-    ),
-  ]);
+    )
+  );
 
-  // Colorway consistency: seller/form colorway vs what vision saw at identify
-  // time and what the description pass reads from the photo now. Soft signal
-  // only — the seller's word stands, but a mismatch is worth a look.
   let colorwayCheck: { consistent: boolean; note: string } | null = null;
   const { data: shoeId } = await admin
     .from('shoe_id_results')
@@ -164,7 +124,6 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
   const photoColorways = [
     shoeId?.identified_colorway as string | null,
-    'draft' in (agent as object) ? (agent as { draft?: { colorway?: string } }).draft?.colorway ?? null : null,
   ].filter((c): c is string => Boolean(c?.trim()));
   if (colorway && photoColorways.length) {
     const seller = normColor(colorway);
@@ -187,7 +146,6 @@ export async function POST(req: NextRequest) {
     catalog,
     condition,
     price,
-    description: agent,
     colorway_check: colorwayCheck,
   });
 }

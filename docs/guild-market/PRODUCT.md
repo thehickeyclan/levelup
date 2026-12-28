@@ -49,3 +49,9 @@ Market leads the homepage and stays open to browse. Training shows three active 
 ### Approved signup for PR #30
 
 Keep browsing public. Ask birth month and year before contact information, with day only for a boundary month. Below 13, direct the visitor to a guardian. General signup asks for first and last name, email, cell and password. Use existing youth and adult family roles internally. No new payout restrictions. Booking and waiver changes remain separate.
+
+## December 28 · Featured pairs and seller facts
+
+Show the four selected launch photos in campaign order with live listing links. Keep the two homepage actions, Shop shoes and List a pair. Sizes can be filtered inside Market. Keep Training immediately below the Market feature.
+
+Buyers see the seller's chosen condition, photos and description. Photo scores, wear suggestions and missing views belong in the seller tools. Show a stable Market alias once. Let owners correct descriptions without changing other settings or supplying extra photos.

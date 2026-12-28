@@ -29,3 +29,9 @@ December 28, 2026 through January 26, 2027, inclusive. [Product](PRODUCT.md) · 
 2. Collect missing training data at booking, including selecting an existing athlete or adding one from the parent account. Verify optional photo, cancellation, failed upload and retry without duplicate athletes.
 3. Confirm signer authority, approved waiver text, acceptance persistence, and web and native enforcement before payment, including credit and zero-cost bookings. Test failed writes and older mobile builds.
 4. Require independent review and explicit approval for any access change. The owner released the navigation and signup hold separately. Existing roster lookup and native feed policies stay unchanged per Matt.
+
+## December 28 · Immediate checks
+
+- Verify the four live homepage links and two actions at phone and desktop widths. Confirm Training remains next.
+- Check the founder's two-photo correction through the seller interface and verify public output and price afterward.
+- Test installed iPhone signup and editing when Expo distribution access is restored. Decide on contact verification separately before changing any access or message policies.

@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { descriptionHint } from '@/lib/shoe-wizard';
 import { Protection } from '@/components/protection';
 import { dealOptions } from '@/lib/market-guide';
 import { VaultSharePanel } from '@/components/vault-share-panel';
@@ -277,6 +278,7 @@ export default function ListingDetailScreen() {
     }
   }
 
+  const editDescription = isOwner && !listing.reserved && ['active','draft','archived'].includes(listing.status ?? '');
   const about = (
     <>
       {' '}
@@ -290,7 +292,7 @@ export default function ListingDetailScreen() {
             <Image source={{ uri: seller.photoUrl }} style={styles.sellerPhoto} />
           ) : (
             <View style={styles.sellerPhotoPlaceholder}>
-              <Text style={styles.sellerInitial}>{seller.displayName?.charAt(0) ?? 'G'}</Text>
+              <Text style={styles.sellerInitial}>{seller.displayName?.replace(/^@/, '').charAt(0) ?? 'G'}</Text>
             </View>
           )}
           <View style={{ flex: 1 }}>
@@ -300,10 +302,13 @@ export default function ListingDetailScreen() {
           {seller.id ? <Text style={styles.sellerViewLink}>View ›</Text> : null}
         </Pressable>
       ) : null}
-      {listing.description ? (
+      {listing.description || editDescription ? (
         <View style={styles.descriptionCard}>
-          <Text style={styles.sectionLabel}>ABOUT THIS PAIR</Text>
-          <Text style={styles.body}>{listing.description}</Text>
+          <Text style={styles.sectionLabel}>DESCRIPTION</Text>
+          {editDescription ? (
+            <OwnerDescription key={listing.id} listing={listing} saved={description =>
+              setListing(current => current?.id === listing.id ? { ...current, description } : current)} />
+          ) : <Text style={styles.body}>{listing.description}</Text>}
         </View>
       ) : null}
     </>
@@ -981,3 +986,47 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   error: { ...typography.body, color: colors.danger },
 });
+
+
+function OwnerDescription({ listing, saved }: { listing: Listing; saved: (value: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  async function submit() {
+    if (saving || draft === null) return;
+    setSaving(true);
+    try {
+      const result = await apiFetch<{ listing: Listing }>('/api/market/listings/' + listing.id, {
+        method: 'PATCH',
+        body: JSON.stringify({ description: draft.trim() || null }),
+      });
+      if (result.listing.id !== listing.id) throw new Error('Check this pair and try again.');
+      saved(result.listing.description ?? '');
+      setDraft(null);
+    } catch (error) {
+      Alert.alert('Could not save description', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+  if (draft === null) return (
+    <>
+      <Text style={styles.body}>{listing.description}</Text>
+      <Pressable accessibilityRole="button" style={styles.utilityButton} onPress={() => setDraft(listing.description ?? '')}>
+        <Text style={styles.utilityButtonText}>{listing.description ? 'Edit description' : 'Add description'}</Text>
+      </Pressable>
+    </>
+  );
+  return (
+    <>
+      <Text style={styles.askHelp}>{descriptionHint}</Text>
+      <TextInput accessibilityLabel="Description" multiline autoFocus editable={!saving} value={draft}
+        onChangeText={setDraft} style={styles.askInput} />
+      <Pressable accessibilityRole="button" disabled={saving} style={styles.utilityButton} onPress={submit}>
+        <Text style={styles.utilityButtonText}>{saving ? 'Saving…' : 'Save description'}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" disabled={saving} style={styles.utilityButton} onPress={() => setDraft(null)}>
+        <Text style={styles.utilityButtonText}>Cancel</Text>
+      </Pressable>
+    </>
+  );
+}

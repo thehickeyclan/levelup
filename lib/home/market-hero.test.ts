@@ -34,16 +34,18 @@ describe('Guild homepage', () => {
 
   it('still offers shopping, listing and training without an inventory response', async () => {
     const page = await renderPage(true, []);
-    expect(page).toContain('action="/market"');
+    expect(page).toContain('href="/market"');
     expect(page).toContain('href="/market/listing/new"');
     expect(page).toContain('href="/training?tab=coaches"');
     expect(page).not.toContain('Featured pairs');
   });
 
-  it('shows photos before actions on mobile and passes US sizes to Market', async () => {
+  it('shows photos before actions on mobile and keeps sizing in Market', async () => {
     const page = await renderPage(true, [pair]);
-    expect(page).toContain('name="size"');
-    expect(page).toContain('value="9">9M / 10.5W');
+    expect(page).not.toContain('name="size"');
+    expect(page).not.toContain('All shoe sizes');
+    expect(page).toContain('href="/market"');
+    expect(page).toContain('href="/market/listing/new"');
     expect(page.indexOf('/market/listing/pair-1')).toBeLessThan(page.indexOf('Shop shoes'));
     expect(page).not.toContain('data-guild-hero');
   });

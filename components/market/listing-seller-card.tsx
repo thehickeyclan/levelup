@@ -8,20 +8,12 @@ import type { MarketSellerStats } from '@/lib/market/seller-reputation';
 export function ListingSellerCard({
   sellerId,
   displayName,
-  school,
   stats,
 }: {
   sellerId: string;
   displayName: string;
-  school?: string | null;
   stats: MarketSellerStats;
 }) {
-  const affiliation = school?.trim()
-    ? `Guild member · ${school.trim()}`
-    : displayName.includes('Guild member ·')
-      ? displayName
-      : 'Guild member';
-
   return (
     <Link
       href={`/market/seller/${sellerId}`}
@@ -29,7 +21,6 @@ export function ListingSellerCard({
     >
       <div className="min-w-0">
         <p className="text-sm font-medium truncate">{displayName}</p>
-        <p className="text-xs text-muted-foreground mt-0.5">{affiliation}</p>
         {stats.reviewCount > 0 ? (
           <div className="mt-2">
             <StarRating averageRating={stats.averageRating} reviewCount={stats.reviewCount} size="sm" />

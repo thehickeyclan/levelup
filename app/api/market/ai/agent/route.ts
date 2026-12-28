@@ -1,3 +1,4 @@
+import { safeShoeDraft } from '@/apps/mobile/lib/shoe-copy';
 import { validatedSoleDraft, hasCustomSole } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -224,14 +225,14 @@ export async function POST(req: NextRequest) {
       ...response,
       draft: {
         ...response.draft,
-        description: validatedSoleDraft(clean, {
+        description: safeShoeDraft(validatedSoleDraft(clean, {
           brand: listingBrand,
           model: listingModel ?? '',
           photoCount: photoBlocks.length,
           photo: response.draft.outsole_photo,
           view: response.draft.outsole_view,
           custom: customSole,
-        }),
+        })),
       },
     };
     // Description is applied in the client form and persisted on listing save/publish.

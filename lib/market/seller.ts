@@ -56,10 +56,18 @@ export function sellerCollectionHeading(displayName: string): string {
   return `${firstName}'s Collection`;
 }
 
-/** When we cannot load a user row — still show a stable label (includes id tail). */
+// Display aliases only. Profile links and transactions always use the seller ID.
+const adjectives = ['Iron', 'Swift', 'Bold', 'Frost', 'Royal', 'Stone', 'Gold', 'Quick', 'Steel', 'Red', 'Blue', 'Silver', 'Onyx', 'Copper', 'Storm', 'Slate'];
+const mascots = ['Falcon', 'Hawk', 'Fox', 'Tiger', 'Eagle', 'Bear', 'Lion', 'Lynx', 'Wolf', 'Ram', 'Bison', 'Panther', 'Puma', 'Dragon', 'Raven', 'Cobra'];
+
 export function sellerFallbackDisplayName(sellerId: string): string {
-  const compact = sellerId.replace(/-/g, '').slice(0, 8);
-  return compact ? `Guild member · ${compact}` : 'Guild member';
+  if (!sellerId.trim()) return 'Guild member';
+  let hash = 2166136261;
+  for (const char of sellerId.trim().toLowerCase()) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  }
+  const number = String((hash >>> 8) % 100000).padStart(5, '0');
+  return `@${adjectives[hash & 15]}${mascots[(hash >>> 4) & 15]}${number}`;
 }
 
 export function resolveSellerDisplayName(

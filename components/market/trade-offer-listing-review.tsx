@@ -74,33 +74,6 @@ export function TradeOfferListingReviewCard({
           ))}
         </div>
 
-        {listing.wrestle_score != null || listing.cosmetic_score != null ? (
-          <div className="grid grid-cols-2 gap-2">
-            {listing.wrestle_score != null ? (
-              <div className="rounded-lg border border-border bg-background px-2.5 py-2 text-center">
-                <p className="text-base font-bold text-accent">{listing.wrestle_score.toFixed(1)}</p>
-                <p className="text-[9px] text-muted-foreground">Wrestle-ready</p>
-              </div>
-            ) : null}
-            {listing.cosmetic_score != null ? (
-              <div className="rounded-lg border border-border bg-background px-2.5 py-2 text-center">
-                <p className="text-base font-bold text-foreground">{listing.cosmetic_score.toFixed(1)}</p>
-                <p className="text-[9px] text-muted-foreground">Appearance</p>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-
-        {listing.condition_summary ? (
-          <p className={cn('text-xs text-foreground/80 leading-relaxed', compact && 'line-clamp-2')}>
-            {listing.condition_summary}
-          </p>
-        ) : null}
-
-        {!compact && listing.cosmetic_summary ? (
-          <p className="text-xs text-muted-foreground leading-relaxed">{listing.cosmetic_summary}</p>
-        ) : null}
-
         {listing.description ? (
           <p className={cn('text-xs text-muted-foreground whitespace-pre-line leading-relaxed', compact ? 'line-clamp-3' : 'line-clamp-5')}>
             {listing.description}

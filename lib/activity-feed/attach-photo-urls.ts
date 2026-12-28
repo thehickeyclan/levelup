@@ -11,7 +11,7 @@ export function activityPhotoDisplayUrl(photoId: string): string {
 
 export async function attachActivityPhotoUrls(
   db: SupabaseClient,
-  posts: ActivityFeedPost[]
+  posts: ActivityFeedPost[],
 ): Promise<ActivityFeedPost[]> {
   const photoPostIds = posts.filter((p) => p.trigger_type === 'photo_post').map((p) => p.id);
   if (photoPostIds.length === 0) return posts;
@@ -41,29 +41,28 @@ export async function attachActivityPhotoUrls(
     byPost.set(pid, list);
   }
 
-  return posts.map((p) =>
-    p.trigger_type === 'photo_post'
-      ? { ...p, photos: byPost.get(p.id) ?? [] }
-      : p
-  );
+  return posts.map((p) => (p.trigger_type === 'photo_post' ? { ...p, photos: byPost.get(p.id) ?? [] } : p));
 }
 
 async function attachMarketListingPhotos(
   db: SupabaseClient,
-  posts: ActivityFeedPost[]
+  posts: ActivityFeedPost[],
 ): Promise<ActivityFeedPost[]> {
   const listingIds = [
     ...new Set(
       posts
         .filter((p) => isMarketListingActivityPost(p.trigger_type) && p.market_listing_id)
-        .map((p) => p.market_listing_id as string)
+        .map((p) => p.market_listing_id as string),
     ),
   ];
   if (listingIds.length === 0) return posts;
 
   const { data: rows, error } = await db
     .from('market_listing_images')
-    .select('id, listing_id, public_url, clean_public_url, use_clean, display_order')
+    .select(
+      'id, listing_id, public_url, clean_public_url, use_clean, display_order, market_listings!inner(status)',
+    )
+    .eq('market_listings.status', 'active')
     .in('listing_id', listingIds)
     .order('display_order', { ascending: true });
 
@@ -82,7 +81,7 @@ async function attachMarketListingPhotos(
         clean_public_url?: string | null;
         use_clean?: boolean;
         display_order: number;
-      }[]
+      }[],
     );
     byListing.set(
       listingId,
@@ -91,20 +90,20 @@ async function attachMarketListingPhotos(
         storage_path: img.public_url,
         display_order: img.display_order,
         url: listingImageDisplayUrl(img),
-      }))
+      })),
     );
   }
 
   return posts.map((p) =>
     isMarketListingActivityPost(p.trigger_type) && p.market_listing_id
       ? { ...p, photos: byListing.get(p.market_listing_id) ?? [] }
-      : p
+      : p,
   );
 }
 
 export async function attachFeedPostPhotos(
   db: SupabaseClient,
-  posts: ActivityFeedPost[]
+  posts: ActivityFeedPost[],
 ): Promise<ActivityFeedPost[]> {
   const withActivity = await attachActivityPhotoUrls(db, posts);
   return attachMarketListingPhotos(db, withActivity);

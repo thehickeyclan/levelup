@@ -19,6 +19,13 @@ Updated December 28, 2026. [Product](PRODUCT.md) · [Roadmap](ROADMAP.md) · [Re
 
 Ship messaging first, then the collector subset of #24. Leave the exchange changes in a draft until shipping destinations, settlement and dispute handling are resolved. The collector SQL file is included to track the already installed schema and triggers. Do not reapply it. The production transaction routes stay unchanged.
 
+### December 28 · Progressive disclosure
+
+- Keep operational details under Guild Protection and contextual help. No changes to rates, commission, postage or the supported cash direction.
+- Suppress follower alerts for new offers. Keep offers separate from public questions. New submissions have 24 hours. Prior deadlines stand.
+- Stage the negotiation migration independently from the listing release. A passed web build cannot establish the migration, payment processor behavior or installed iPhone version.
+- No automatic payout or new sender. No off-platform exchange of household addresses in chat. Keep the address and payout questions below open.
+
 ## Open decisions
 
 1. **Trade shipping.** Engineering recommends private destination collection and label-only handoff to each sender, with a defined exception path. Product and Matt must approve address visibility, handling for minors, label cost and retention before implementation changes who sees personal data.

@@ -40,7 +40,7 @@ export function normalizeListingAcceptsOffers(
     return true;
   }
   if (type !== 'sell') return false;
-  if (priceCents == null || priceCents <= 0) return false;
+  if (priceCents == null || priceCents <= 0) return priceCents == null && acceptsOffers === true;
   if (acceptsOffers === false) return false;
   return true;
 }

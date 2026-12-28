@@ -1,6 +1,7 @@
 import { conversationOffer } from './accepts-offers';
 import { describe, it, expect } from 'vitest';
 import { choice, match, stockTerms, safeShare, keyOf, shareText } from '../../apps/mobile/lib/collector';
+import { progressSwap, swapLabel } from '../../apps/mobile/lib/swap';
 import { founderIds, inventorySplit } from './pulse';
 import { stripSellerPrivateListingFields } from './listing-private-fields';
 
@@ -94,5 +95,33 @@ describe('Guild Market collection', () => {
       buy: 2,
       trade: 2,
     });
+  });
+});
+describe('Swap delivery', () => {
+  const now = '2026-12-28',
+    a = { action: 'track', carrier: 'UPS', tracking: 'abc1234567' },
+    b = { ...a, carrier: 'USPS', tracking: '123456789' };
+  const first = progressSwap({}, 'initiator', a, now);
+  const both = progressSwap(first.fulfillment, 'receiver', b, now);
+  const receipt = { action: 'received' };
+  it('only accepts a unique tracking number per side', () => {
+    expect(() => progressSwap({}, 'receiver', { ...b, tracking: 'invalid' }, now)).toThrow();
+    expect(() => progressSwap(first.fulfillment, 'receiver', a, now)).toThrow();
+    expect(() => progressSwap(first.fulfillment, 'initiator', b, now)).toThrow();
+  });
+  it('cannot confirm own outbound shipment', () => {
+    expect(() => progressSwap(first.fulfillment, 'initiator', receipt, now)).toThrow();
+  });
+  it('requires two independent confirmations', () => {
+    const one = progressSwap(both.fulfillment, 'initiator', receipt, now);
+    expect(one.status).toBe('shipping');
+    expect(() => progressSwap(one.fulfillment, 'initiator', receipt, now)).toThrow();
+    expect(progressSwap(one.fulfillment, 'receiver', receipt, now).status).toBe('completed');
+  });
+  it('pauses all actions after a problem', () => {
+    const hold = progressSwap(both.fulfillment, 'initiator', { action: 'issue', reason: 'Wrong pair' }, now);
+    expect(hold.status).toBe('disputed');
+    expect(() => progressSwap(hold.fulfillment, 'receiver', receipt, now)).toThrow();
+    expect(swapLabel('completed', {})).toContain('manual review');
   });
 });

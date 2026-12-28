@@ -1,3 +1,5 @@
+import { Swap } from '@/components/swap';
+import type { Delivery } from '@/lib/swap';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -19,6 +21,8 @@ type Trade = {
   order_id?: string | null;
   id: string;
   status: string;
+  fulfillment?: Delivery;
+  revision: number;
   boot_amount_cents?: number | null;
   viewer_side?: 'initiator' | 'receiver' | null;
   initiator_fee_paid?: boolean | null;
@@ -58,7 +62,8 @@ function titleFor(listing?: TradeListing | null) {
 }
 
 function statusCopy(trade: Trade) {
-  if (trade.status === 'completed') return 'Trade complete. Both sides are set.';
+  if (['shipping', 'completed', 'disputed'].includes(trade.status))
+    return 'Check the carrier for scans. Keep addresses out of chat.';
   if (trade.status === 'cancelled') return 'This trade was cancelled.';
   if (trade.status === 'expired') return 'This trade expired.';
   if (trade.boot_amount_cents && trade.initiator_fee_paid && trade.receiver_fee_paid)
@@ -159,6 +164,16 @@ export default function MarketTradeScreen() {
       <Text style={styles.sub}>{statusCopy(trade)}</Text>
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
+      {['shipping', 'completed', 'disputed'].includes(trade.status) && trade.viewer_side && (
+        <Swap
+          id={trade.id}
+          side={trade.viewer_side}
+          d={trade.fulfillment || {}}
+          status={trade.status}
+          revision={trade.revision}
+          refresh={load}
+        />
+      )}
       <View style={styles.card}>
         <Text style={styles.cardLabel}>{trade.initiator_name || 'First pair'}</Text>
         <TradeCard listing={trade.initiator_listing} />

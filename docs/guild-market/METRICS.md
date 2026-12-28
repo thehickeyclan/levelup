@@ -2,6 +2,10 @@
 
 Launch date December 27, 2026. First baseline December 28 at 11:40 a.m. Eastern. [Decisions](DECISIONS.md) · [Roadmap](ROADMAP.md)
 
+## Offer funnel · measurement plan
+
+Measure listing views, offer sheet opens, valid submissions, time to cash submission, counters, acceptances, paid orders, expired reservations, receipts and disputes by platform. Separate founder-owned stock from independent listings and exclude all local fixtures. Do not log message bodies, addresses, phone numbers, private minimums or payment identifiers. Track median and 90th percentile separately. The ten-second goal has no measured production baseline. These definitions add no tracking or external data transfer.
+
 ## Snapshot
 
 Read-only Guild aggregates. Active supply is a point-in-time count. Activity covers rows created since midnight Eastern on December 27 through the snapshot, including any prelaunch activity earlier that day. No message bodies, customer names, account keys or search text belong here.

@@ -4,11 +4,17 @@ As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) 
 
 ## December 28 · Listing and offer presentation
 
-Release candidate from d5ef8394. Photography, price, unified offer sheet, private seller link, protection FAQ and fee previews. New offers expire after 24 hours. Prior deadlines stand. Followers no longer get a pending-offer alert. No changes to checkout, reservations or payout rules in this release. The negotiation migration, seller controls and trade receipts are a separate release. An iOS export does not update installed apps.
+Web deployed via [#27](https://github.com/thehickeyclan/levelup/pull/27) at [a2281d24](https://github.com/thehickeyclan/levelup/commit/a2281d2468e9da411e00bac00d85f33663dd6b49). [Vercel success](https://vercel.com/matthickey-gyaanais-projects/levelup/A9j4umWMQB4T636qBJnRVP1puc1c). A public listing served the protection and unified form bundles. All nine help sections returned HTTP 200 on the same help page. Local fixture showed zero horizontal overflow at 320, 375, 390, 430, 1000 and 1440 pixels. Protection, cash and trade controls opened. Passed 362 tests, both type checks, Next production build and iOS JS export. Photography, price, unified offer sheet, private seller link, protection FAQ and fee previews. New offers expire after 24 hours. Prior deadlines stand. Followers no longer get a pending-offer alert. No changes to checkout, reservations or payout rules in this release. The negotiation migration, seller controls and trade receipts are a separate release. An iOS export does not update installed apps.
+
+## Negotiations and trade receipts · held
+
+Separate development branch feat/guild-simple-offers includes the #24 exchange changes. Do not merge #24 independently. 392 Vitest tests, TypeScript for both clients, Next production build and iOS export passed. Local tests used synthetic actors and no live payment or outbound customer communications. PostgreSQL fixtures exercised migration, owner size replacement, stale settings, lock contention, duplicate rejection, counter turn, payout arithmetic, both trade types and receipt prerequisites. Local signed-in Next messaging round trip passed with a web buyer, bearer seller and excluded bystander. No hosted end-to-end purchase, physical iPhone or real carrier test. Simulator service unavailable.
+
+Production remains gated by coordinated owner SQL, effective privilege checks, approved shipping handoff, settlement policy and Stripe test-mode verification. No live migration performed. Verify new clients before distributing iOS. Older builds can still state the previous 48-hour deadline.
 
 **December 28 release sequence.** Messaging merged first, followed by a separate collector build. Keep the exchange changes in #24 on hold. Trade address handling and cash payout policy are unresolved.
 
-## Production baseline
+## Earlier production baseline
 
 [Main at 78f9bd06](https://github.com/thehickeyclan/levelup/commit/78f9bd061e05a2bc8bd8d40502a6f4ebfb8ba8f2) had a successful Vercel deployment. [Public Market](https://www.wrestlingguild.com/market). This records the deployed web baseline. It does not establish the installed App Store build.
 

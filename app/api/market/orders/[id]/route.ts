@@ -2,7 +2,7 @@ import { marketSellerPayout } from '@/lib/market/fees';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
-import { getMarketOrderForUser, orderRole } from '@/lib/market/order-access';
+import { linkedTrade, getMarketOrderForUser, orderRole } from '@/lib/market/order-access';
 
 import {
   formatShippingAddress,
@@ -131,28 +131,28 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const labelSignedUrl = await signedLabelUrl(admin, labelPath(order, tenant.slug, user!.id));
   const threadId = await privateOrderThread(admin, tenant.slug, order);
   const serialized = serializeOrder(order, role, labelSignedUrl, threadId);
-  const link =
-    order.status === 'pending_payment'
-      ? await supabase
-          .from('market_offers')
-          .select('accepted_trade_id')
-          .eq('tenant_slug', tenant.slug)
-          .eq('accepted_order_id', id)
-          .maybeSingle()
-      : null;
+  const link = await linkedTrade(admin, tenant.slug, id);
   if (link?.error) return NextResponse.json({ error: 'Check payment status again.' }, { status: 503 });
   const tradeId = link?.data?.accepted_trade_id;
   let feeTrade = null;
   if (tradeId) {
     const { data } = await supabase
       .from('market_trades')
-      .select('initiator_fee_paid,receiver_fee_paid')
+      .select('initiator_fee_paid,receiver_fee_paid,fulfillment')
       .eq('tenant_slug', tenant.slug)
       .eq('id', tradeId)
       .maybeSingle();
+    if (
+      serialized.payout_status === 'ready' &&
+      (!data?.fulfillment?.initiator?.received || !data?.fulfillment?.receiver?.received)
+    )
+      serialized.payout_status = 'pending';
     if (!data?.initiator_fee_paid || !data.receiver_fee_paid) feeTrade = tradeId;
   }
   Object.assign(serialized, {
+    trade_id: tradeId,
+    can_add_tracking: !tradeId && serialized.can_add_tracking,
+    can_mark_received: !tradeId && serialized.can_mark_received,
     fee_trade: feeTrade,
     deadline:
       order.status === 'pending_payment'
@@ -175,6 +175,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   const order = await getMarketOrderForUser(supabase, id, user!.id, tenant.slug);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+  const linked = await linkedTrade(admin, tenant.slug, order.id);
+  if (linked.error || linked.data?.accepted_trade_id)
+    return NextResponse.json({ error: 'Use the trade to manage both shipments.' }, { status: 409 });
 
   const threadId = await privateOrderThread(admin, tenant.slug, order);
 
@@ -209,7 +212,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     await createNotification(admin, {
       user_id: order.buyer_id as string,
       type: 'market_order_shipped',
-      title: 'Your order has shipped',
+      title: 'Tracking added to your order',
       body: `Tracking: ${tracking}`,
       data: { order_id: id, link: `/market/orders/${id}` },
     });

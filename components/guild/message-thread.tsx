@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ListingDMButton } from '@/components/market/listing-dm-button';
 import { ProfileImage } from '@/components/profile-image';
+import { OfferCard } from '@/components/market/offer-card';
 import { useGuildThreadMessages } from '@/lib/hooks/use-guild-thread-messages';
 import { cn } from '@/lib/utils';
 
@@ -64,7 +65,7 @@ function SenderAvatar({
     <div
       className={cn(
         'w-8 h-8 rounded-full text-xs font-semibold flex items-center justify-center shrink-0',
-        className
+        className,
       )}
     >
       {initial}
@@ -91,7 +92,7 @@ function ThreadBody({
   onMessageSent,
   initialDraft = '',
 }: MessageThreadProps) {
-  const { messages, loading, error, refresh } = useGuildThreadMessages(threadId, currentUserId);
+  const { deal, messages, loading, error, refresh } = useGuildThreadMessages(threadId, currentUserId);
   const [draft, setDraft] = useState(initialDraft);
   const [sending, setSending] = useState(false);
   const [safetyNotice, setSafetyNotice] = useState<string | null>(null);
@@ -134,7 +135,14 @@ function ThreadBody({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !initialDraft && !isPublic && !privateListing && !e.nativeEvent.isComposing) {
+    if (
+      e.key === 'Enter' &&
+      !e.shiftKey &&
+      !initialDraft &&
+      !isPublic &&
+      !privateListing &&
+      !e.nativeEvent.isComposing
+    ) {
       e.preventDefault();
       void send();
     }
@@ -146,14 +154,21 @@ function ThreadBody({
     const res = await fetch(privateListing ? '/api/mobile/report' : '/api/guild/messages/reports', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(privateListing ? {
-        listingDM: true, targetType: 'message', targetId: messageId, reason: details,
-      } : {
-        threadId,
-        messageId,
-        reason: 'other',
-        details,
-      }),
+      body: JSON.stringify(
+        privateListing
+          ? {
+              listingDM: true,
+              targetType: 'message',
+              targetId: messageId,
+              reason: details,
+            }
+          : {
+              threadId,
+              messageId,
+              reason: 'other',
+              details,
+            },
+      ),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -180,17 +195,16 @@ function ThreadBody({
 
   return (
     <div className="rounded-xl border border-border overflow-hidden bg-card flex flex-col">
-      <div
-        ref={listRef}
-        className="overflow-y-auto p-3 space-y-4"
-        style={{ maxHeight }}
-      >
+      {deal && <OfferCard deal={deal} refresh={refresh} />}
+      <div ref={listRef} className="overflow-y-auto p-3 space-y-4" style={{ maxHeight }}>
         {loading ? (
           <p className="text-xs text-muted-foreground text-center py-6">Loading messages…</p>
         ) : error ? (
           <div role="alert" className="text-sm text-center">
             <p>Couldn’t load this conversation.</p>
-            <Button variant="link" onClick={() => void refresh()}>Try again</Button>
+            <Button variant="link" onClick={() => void refresh()}>
+              Try again
+            </Button>
           </div>
         ) : messages.length === 0 ? (
           <p className="text-xs text-muted-foreground text-center py-6">No messages yet.</p>
@@ -198,12 +212,9 @@ function ThreadBody({
           messages.map((m) => {
             const own = m.sender_id === currentUserId;
             const seen = own && m.read_by.some((readerId) => readerId !== currentUserId);
-            const displayName = own ? 'You' : (m.sender_name || 'Member');
+            const displayName = own ? 'You' : m.sender_name || 'Member';
             return (
-              <div
-                key={m.id}
-                className={cn('flex gap-2.5 items-end', own ? 'flex-row-reverse' : 'flex-row')}
-              >
+              <div key={m.id} className={cn('flex gap-2.5 items-end', own ? 'flex-row-reverse' : 'flex-row')}>
                 {showSenderName ? (
                   <SenderAvatar
                     name={displayName}
@@ -215,17 +226,12 @@ function ThreadBody({
                     }
                   />
                 ) : null}
-                <div
-                  className={cn(
-                    'flex flex-col max-w-[78%] min-w-0',
-                    own ? 'items-end' : 'items-start'
-                  )}
-                >
+                <div className={cn('flex flex-col max-w-[78%] min-w-0', own ? 'items-end' : 'items-start')}>
                   {showSenderName ? (
                     <p
                       className={cn(
                         'text-[11px] font-medium mb-1 px-0.5',
-                        own ? 'text-accent' : 'text-slate-300'
+                        own ? 'text-accent' : 'text-slate-300',
                       )}
                     >
                       {displayName}
@@ -236,13 +242,14 @@ function ThreadBody({
                       'px-3 py-2 text-sm break-words shadow-sm',
                       own
                         ? 'bg-accent text-primary rounded-2xl rounded-br-sm'
-                        : 'bg-slate-700/90 text-slate-50 border border-slate-500/40 rounded-2xl rounded-bl-sm'
+                        : 'bg-slate-700/90 text-slate-50 border border-slate-500/40 rounded-2xl rounded-bl-sm',
                     )}
                   >
                     {m.body}
                   </div>
                   <p className={cn('text-[10px] text-muted-foreground mt-1 px-0.5', own && 'text-right')}>
-                    {formatMessageTime(m.created_at)}{seen ? ' · Read' : ''}
+                    {formatMessageTime(m.created_at)}
+                    {seen ? ' · Read' : ''}
                   </p>
                   {!own && isPublic && replyListingId && (
                     <ListingDMButton compact listingId={replyListingId} questionId={m.id} />
@@ -275,7 +282,11 @@ function ThreadBody({
       {!readOnly ? (
         <div className="border-t border-border p-2 bg-background space-y-2">
           <p className="text-[11px] text-muted-foreground">
-            {isPublic ? 'Public on this listing. Keep contact details private.' : privateListing ? 'Private DM · Off the listing. Guild staff can review reports.' : 'Sent in The Guild.'}
+            {isPublic
+              ? 'Public on this listing. Keep contact details private.'
+              : privateListing
+                ? 'Private DM · Off the listing. Guild staff can review reports.'
+                : 'Sent in The Guild.'}
           </p>
           <div className="flex gap-2 items-end">
             <Textarea
@@ -296,7 +307,15 @@ function ThreadBody({
               onClick={() => void send()}
               aria-label={isPublic ? 'Post public reply' : privateListing ? 'Send DM' : 'Send Guild message'}
             >
-              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : isPublic ? 'Post publicly' : privateListing ? 'Send DM' : <Send className="h-4 w-4" />}
+              {sending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isPublic ? (
+                'Post publicly'
+              ) : privateListing ? (
+                'Send DM'
+              ) : (
+                <Send className="h-4 w-4" />
+              )}
             </Button>
           </div>
         </div>
@@ -305,9 +324,7 @@ function ThreadBody({
         <p className="text-[10px] text-muted-foreground px-3 pb-2">{draft.length}/1000</p>
       ) : null}
       {safetyNotice ? (
-        <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
-          {safetyNotice}
-        </p>
+        <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">{safetyNotice}</p>
       ) : null}
     </div>
   );

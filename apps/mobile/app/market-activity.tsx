@@ -26,6 +26,7 @@ type Item = {
   amount_cents: number | null;
   listing_id: string | null;
   offer_id?: string;
+  thread_id?: string;
   payout?: number;
   trade_pair?: string | null;
   order_id?: string;
@@ -56,7 +57,7 @@ export default function MarketActivityScreen() {
   useFocusEffect(
     useCallback(() => {
       void load();
-    }, [load])
+    }, [load]),
   );
 
   async function run(key: string, fn: () => Promise<void>) {
@@ -92,7 +93,7 @@ export default function MarketActivityScreen() {
       [
         { text: 'Back', style: 'cancel' },
         { text: 'Accept offer', onPress: () => submitResponse(item, action) },
-      ]
+      ],
     );
   }
   function submitResponse(item: Item, action: 'accept' | 'decline') {
@@ -123,6 +124,7 @@ export default function MarketActivityScreen() {
   }
 
   function openItem(item: Item) {
+    if (item.thread_id && item.status === 'pending') return router.push(`/thread/${item.thread_id}`);
     if (item.kind === 'trade' && item.trade_id) return router.push(`/market-trade/${item.trade_id}`);
     if (item.kind === 'order' && item.order_id) return router.push(`/order/${item.order_id}`);
     if (item.listing_id) return router.push(`/listing/${item.listing_id}`);
@@ -155,7 +157,12 @@ export default function MarketActivityScreen() {
             <Text style={styles.actionOutlineText}>Review offered pair</Text>
           </Pressable>
         )}
-        {inNeedsYou && item.kind === 'offer_in' ? (
+        {item.thread_id && item.status === 'pending' && (
+          <Pressable style={[styles.actionFull, styles.actionOutline]} onPress={() => openItem(item)}>
+            <Text style={styles.actionOutlineText}>Review private offer ›</Text>
+          </Pressable>
+        )}
+        {inNeedsYou && !item.thread_id && item.kind === 'offer_in' ? (
           <View style={styles.actionRow}>
             <Pressable
               style={[styles.action, styles.actionQuiet]}

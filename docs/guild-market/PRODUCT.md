@@ -4,6 +4,16 @@ Launched December 27, 2026. Updated December 28, 2026. Guild Market is the digit
 
 [Roadmap](ROADMAP.md) · [Engineering](ENGINEERING.md) · [Releases](RELEASES.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
 
+## December 28 shopping update
+
+Live on web in [#27](https://github.com/thehickeyclan/levelup/pull/27). Show the photo, model, size, wear, color, item price and shipping first. Follow with availability, purchase and offer actions, private contact, a short protection sheet, seller, description, public questions and related pairs. [Help](https://www.wrestlingguild.com/market/help) covers fees and policies. Making an offer never requires a prior message. Newly submitted offers last 24 hours. Old offers keep the recorded deadline. The iOS source is updated. Installed builds may still display 48 hours.
+
+### Negotiation candidate · awaiting release
+
+Buy Now requires a price. Cash and trade preferences are independent. A visible pair with both off and no price is a showcase. When both are enabled, one sheet offers Cash, Trade or Trade + Cash. Only the initiator can add cash. One active negotiation per buyer and listing retains prior prices. A minimum applies to cash-only bids because the value of an offered pair is unknown. A counter changes the amount and keeps the same shoes. Trade-only listings cannot counter with cash.
+
+The personal collector Vault stays private. Hiding a public listing removes it from discovery. Previously shared public photos may remain accessible. Adding a new pair from the trade flow publishes it even if the buyer abandons the offer. Never promise authentication, insurance, automatic refunds or escrow.
+
 ## What a customer should be able to do
 
 | Pillar | Customer outcome | Acceptance criteria |

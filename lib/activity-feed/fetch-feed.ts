@@ -28,7 +28,7 @@ const POST_SELECT = `
   sessions(id, session_type, session_mode, scheduled_datetime, duration_minutes, join_policy, partner_invite_code, facilities(name)),
   reward_milestones(id, milestone),
   reviews(id, rating, comment),
-  market_listings(id, brand, model, title, colorway, listing_type)
+  market_listings(id, status, brand, model, title, colorway, listing_type)
 `;
 
 type FetchOpts = {
@@ -44,7 +44,7 @@ type FetchOpts = {
 async function attachKudos(
   db: SupabaseClient,
   posts: Omit<ActivityFeedPost, 'kudos_count' | 'kudos_by_reaction' | 'viewer_reactions'>[],
-  viewerId: string
+  viewerId: string,
 ): Promise<ActivityFeedPost[]> {
   if (posts.length === 0) return [];
 
@@ -85,7 +85,7 @@ async function attachKudos(
 export async function fetchActivityFeed(
   db: SupabaseClient,
   viewerId: string,
-  opts: FetchOpts
+  opts: FetchOpts,
 ): Promise<{ posts: ActivityFeedPost[]; nextCursor: string | null }> {
   const limit = Math.min(Math.max(opts.limit ?? 20, 1), 50);
 
@@ -127,8 +127,13 @@ export async function fetchActivityFeed(
   >[];
   const hasMore = rows.length > limit;
   const page = hasMore ? rows.slice(0, limit) : rows;
-  const nextCursor = hasMore ? page[page.length - 1]?.created_at ?? null : null;
-  const posts = await attachKudos(db, page, viewerId);
+  const nextCursor = hasMore ? (page[page.length - 1]?.created_at ?? null) : null;
+  const visible = page.filter((p) => {
+    if (!p.market_listing_id) return true;
+    const rel = (p as { market_listings?: { status: string } | { status: string }[] }).market_listings;
+    return (Array.isArray(rel) ? rel[0] : rel)?.status === 'active';
+  });
+  const posts = await attachKudos(db, visible, viewerId);
   const withPhotos = await attachFeedPostPhotos(db, posts);
   const withSellerMeta = opts.tenantSlug
     ? await attachMarketListingFeedMeta(opts.tenantSlug, withPhotos)
@@ -146,7 +151,7 @@ export async function fetchFamilyActivityPosts(
   viewerId: string,
   youthWrestlerIds: string[],
   limit = 5,
-  photoActor?: PhotoPostActor | null
+  photoActor?: PhotoPostActor | null,
 ): Promise<ActivityFeedPost[]> {
   const { posts } = await fetchActivityFeed(db, viewerId, {
     scope: 'family',
@@ -160,7 +165,7 @@ export async function fetchFamilyActivityPosts(
 export async function resolveFeedContext(
   db: SupabaseClient,
   viewerId: string,
-  role: string
+  role: string,
 ): Promise<{ youthWrestlerIds: string[]; coachId: string | null }> {
   if (role === 'coach') {
     return { youthWrestlerIds: [], coachId: viewerId };

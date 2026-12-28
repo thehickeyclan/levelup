@@ -34,6 +34,7 @@ type Row = {
   buyer_id: string;
   tenant_slug: string;
   offer_type: Offer['type'];
+  revisions?: unknown[];
   created_at: string;
   expires_at: string;
   amount_cents: number | null;
@@ -81,7 +82,7 @@ export async function fetchInbox(
   tenant: string,
   userId: string,
   direction: Direction,
-  filter?: string
+  filter?: string,
 ): Promise<Offer[]> {
   if (filter && !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(filter)) return [];
   const result: Offer[] = [];
@@ -91,11 +92,11 @@ export async function fetchInbox(
       .from('market_offers')
       .select(
         `
-      id, tenant_slug, listing_id, buyer_id, created_at, expires_at, status, offer_type, amount_cents, message, trade_listing_id,
+      id, tenant_slug, listing_id, buyer_id, created_at, expires_at, status, revisions, offer_type, amount_cents, message, trade_listing_id,
       market_listings!listing_id!inner(${listingFields}),
       market_orders!accepted_order_id(id,status,tenant_slug,seller_id,buyer_id,listing_id),
       market_trades!accepted_trade_id(id,status,tenant_slug,initiator_id,receiver_id,initiator_listing_id,receiver_listing_id)
-    `
+    `,
       )
       .eq('tenant_slug', tenant)
       .eq('market_listings.tenant_slug', tenant);
@@ -146,7 +147,7 @@ export async function fetchInbox(
         (users?.data ?? []).map((b) => [
           b.id,
           b.first_name ? formatSellerDisplayName(b.first_name, b.last_name) : 'Buyer',
-        ])
+        ]),
       );
       const tradePairs = new Map((pairs?.data ?? []).map((t) => [t.id, t]));
       const threadsByOffer = new Map((threads.data ?? []).map((t) => [t.offer_id, t]));
@@ -186,6 +187,7 @@ export async function fetchInbox(
               ? pair(trade)
               : null,
           type: row.offer_type,
+          countered: (row.revisions?.length ?? 0) % 2 === 1,
           amount: row.amount_cents,
           message: row.message,
           thread: privateThread ? (thread?.id ?? null) : null,

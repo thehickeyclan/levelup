@@ -1,5 +1,7 @@
 'use client';
 
+import { Swap } from '@/components/market/swap';
+import type { Delivery } from '@/apps/mobile/lib/swap';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -19,6 +21,8 @@ export type TradePageData = {
   order_id?: string | null;
   id: string;
   status: string;
+  fulfillment: Delivery;
+  revision: number;
   boot_amount_cents: number;
   initiator_fee_paid: boolean;
   receiver_fee_paid: boolean;
@@ -32,12 +36,13 @@ export type TradePageData = {
   expires_at: string | null;
 };
 
-const STEPS = ['Pending', 'Accepted', 'Fees paid', 'Complete'];
+const STEPS = ['Pending', 'Accepted', 'Fees paid', 'Shipping', 'Received'];
 
 function stepIndex(status: string, initiatorPaid: boolean, receiverPaid: boolean): number {
-  if (status === 'completed') return 3;
-  if (status === 'fees_pending' || (initiatorPaid && receiverPaid)) return 2;
-  if (status === 'receiver_accepted') return 1;
+  if (status === 'completed') return 4;
+  if (['shipping', 'disputed'].includes(status)) return 3;
+  if (initiatorPaid && receiverPaid) return 2;
+  if (status === 'receiver_accepted' || status === 'fees_pending') return 1;
   return 0;
 }
 
@@ -60,7 +65,10 @@ export function TradeStatusClient({
     const t = setTimeout(() => router.refresh(), 2200);
     return () => clearTimeout(t);
   }, [feePaidBanner, trade.viewer_fee_paid, router]);
-  const current = stepIndex(trade.status, trade.initiator_fee_paid, trade.receiver_fee_paid);
+  const current =
+    trade.status === 'completed' && !trade.fulfillment?.initiator?.received
+      ? 2
+      : stepIndex(trade.status, trade.initiator_fee_paid, trade.receiver_fee_paid);
   const needsFee = ['receiver_accepted', 'fees_pending'].includes(trade.status) && !trade.viewer_fee_paid;
   const canCancel = ['receiver_accepted', 'fees_pending'].includes(trade.status) && !trade.viewer_fee_paid;
   const waitingOnOther =
@@ -127,7 +135,7 @@ export function TradeStatusClient({
       <h1 className="font-bold text-2xl">Trade status</h1>
       {trade.order_id && (
         <section className="market-panel">
-          {trade.status !== 'completed' && (
+          {!['shipping', 'disputed', 'completed'].includes(trade.status) && (
             <p>Both fees and the cash payment must clear before either pair ships.</p>
           )}
           <Link className="market-action" href={'/market/orders/' + trade.order_id}>
@@ -146,11 +154,7 @@ export function TradeStatusClient({
         </p>
       ) : null}
 
-      {trade.status === 'completed' ? (
-        <p className="text-sm text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3">
-          Trade complete — coordinate shipping directly with your trade partner ({trade.other_party_name}).
-        </p>
-      ) : null}
+      {['shipping', 'completed', 'disputed'].includes(trade.status) && <Swap trade={trade} />}
 
       {trade.status === 'expired' || trade.status === 'cancelled' ? (
         <p className="text-sm text-muted-foreground bg-muted border border-border rounded-lg p-3">
@@ -178,8 +182,8 @@ export function TradeStatusClient({
             {cashSideName} adds ${(trade.boot_amount_cents / 100).toFixed(2)} boot cash.
           </p>
           <p>
-            Both sides pay a $4.99 trade protection fee. {cashSideName} also pays 3% on the cash kicker. No
-            Guild fee is charged on the shoe value.
+            Both sides pay a $4.99 trade fee. {cashSideName} also pays 3% on the cash kicker. No Guild fee is
+            charged on the shoe value.
           </p>
         </div>
       ) : null}
@@ -229,7 +233,7 @@ export function TradeStatusClient({
         <p className="text-xs text-muted-foreground text-center">
           Waiting on {trade.other_party_name}.
           {expiryLabel
-            ? ` Trade auto-expires ${expiryLabel} if they don't pay.`
+            ? ` Trade auto-expires ${expiryLabel} unless both fees clear.`
             : ' Trade may auto-expire when the fee window closes.'}
         </p>
       ) : null}

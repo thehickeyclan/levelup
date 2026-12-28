@@ -1,5 +1,7 @@
 import { VaultSharePanel } from '@/components/vault-share-panel';
-import { useCallback, useState } from 'react';
+import { saleCents, availabilityPatch, saleSettings } from '@/lib/vault';
+import { earnings } from '@/lib/market-guide';
+import { useEffect, useCallback, useState } from 'react';
 import {
   FlatList,
   Image,
@@ -25,6 +27,7 @@ import { vaultMode, vaultLabel, vaultPatch, verifyVaultSave, type VaultMode } fr
 import { VaultChoices } from '@/components/vault-choices';
 
 type Pair = StoryShoe & {
+  shipping_cents?: number;
   condition_label?: string;
   pending_offer_count?: number;
   can_change_mode?: boolean;
@@ -43,29 +46,47 @@ const tabs = [
   ['watching', 'Favorites'],
   ['drafts', 'Drafts'],
   ['soldTraded', 'Sold & traded'],
-  ['archived', 'Archived'],
+  ['archived', 'Hidden'],
 ] as const;
 type Tab = (typeof tabs)[number][0];
 type Panel = { type: 'add' } | { type: 'share' | 'change'; pair: Pair };
 
 function ChangePanel({ pair, done, close }: { pair: Pair; done: () => void; close: () => void }) {
   const router = useRouter();
-  const [mode, choose] = useState<VaultMode>(vaultMode(pair));
+  const initial = saleSettings(pair);
+  const [buy, setBuy] = useState(initial.buy);
+  const [visible, setVisible] = useState(pair.status !== 'archived');
+  const [floor, setFloor] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    apiFetch<{ enabled: boolean; cents: number | null }>('/api/market/listings/' + pair.id + '/minimum')
+      .then((d) => {
+        if (live && d.enabled) setFloor(d.cents ? String(d.cents / 100) : '');
+      })
+      .catch(() => {
+        if (live) setError('Private minimum unavailable.');
+      });
+    return () => {
+      live = false;
+    };
+  }, [pair.id]);
   const [price, setPrice] = useState(pair.price_cents ? String(pair.price_cents / 100) : '');
-  const [offers, accept] = useState(pair.listing_type === 'sell' && pair.accepts_offers !== false);
-  const [trades, trade] = useState(!!pair.open_to_trade);
+  const [offers, accept] = useState(initial.cash);
+  const [trades, trade] = useState(initial.trade);
   const [busy, saving] = useState(false);
   const [error, setError] = useState('');
   async function save() {
-    if (busy || !pair.can_change_mode) return;
+    if (floor === undefined) return setError('Wait for your settings to load or reopen this pair.');
+    if (busy || (!pair.can_change_mode && pair.status !== 'archived')) return;
     saving(true);
     try {
-      const patch = vaultPatch(mode, price, offers, trades, pair);
+      const patch = availabilityPatch(pair, buy, price, offers, trades, visible, floor);
       const { listing } = await apiFetch<{ listing: Pair }>('/api/market/listings/' + pair.id, {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
       verifyVaultSave(listing, patch);
+      if (listing.status !== patch.status) throw Error('Check visibility in My Vault.');
       done();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Please try again.');
@@ -76,7 +97,7 @@ function ChangePanel({ pair, done, close }: { pair: Pair; done: () => void; clos
   return (
     <>
       <Text style={s.title}>{shoeName(pair)}</Text>
-      {!pair.can_change_mode ? (
+      {!pair.can_change_mode && pair.status !== 'archived' ? (
         <>
           <Text style={s.meta}>{pair.mode_blocked_reason || 'This pair is reserved.'}</Text>
           <Pressable
@@ -91,15 +112,11 @@ function ChangePanel({ pair, done, close }: { pair: Pair; done: () => void; clos
         </>
       ) : (
         <>
-          <VaultChoices
-            mode={mode}
-            choose={(m) => {
-              choose(m);
-              setError('');
-            }}
-            disabled={busy}
-          />
-          {mode === 'sell' && (
+          <View style={s.row}>
+            <Text style={s.name}>Buy Now</Text>
+            <Switch accessibilityLabel="Buy Now" value={buy} onValueChange={setBuy} />
+          </View>
+          {buy && (
             <>
               <TextInput
                 accessibilityLabel="Price in dollars"
@@ -110,17 +127,42 @@ function ChangePanel({ pair, done, close }: { pair: Pair; done: () => void; clos
                 onChangeText={setPrice}
                 keyboardType="decimal-pad"
               />
-              <View style={s.row}>
-                <Text style={s.name}>Allow lower offers</Text>
-                <Switch value={offers} onValueChange={accept} />
-              </View>
-              <View style={s.row}>
-                <Text style={s.name}>Also open to trades</Text>
-                <Switch value={trades} onValueChange={trade} />
-              </View>
+              {saleCents(price) && (
+                <Text style={s.meta}>
+                  {earnings(
+                    saleCents(price)!,
+                    pair.listing_type === 'sell' ? (pair.shipping_cents ?? 0) : 1000,
+                  )}
+                </Text>
+              )}
             </>
           )}
-          <Text style={s.meta}>Anyone can see this pair. Vault turns off all offers.</Text>
+          <View style={s.row}>
+            <Text style={s.name}>Accept cash offers</Text>
+            <Switch accessibilityLabel="Accept cash offers" value={offers} onValueChange={accept} />
+          </View>
+          {offers && floor !== undefined && (
+            <TextInput
+              style={s.price}
+              keyboardType="decimal-pad"
+              value={floor}
+              onChangeText={setFloor}
+              accessibilityLabel="Private minimum in dollars"
+              placeholder="Private minimum ($) · optional"
+              placeholderTextColor={colors.textMuted}
+            />
+          )}
+          <View style={s.row}>
+            <Text style={s.name}>Accept trades</Text>
+            <Switch accessibilityLabel="Accept trades" value={trades} onValueChange={trade} />
+          </View>
+          <View style={s.row}>
+            <Text style={s.name}>Public on Guild Market</Text>
+            <Switch accessibilityLabel="Public on Guild Market" value={visible} onValueChange={setVisible} />
+          </View>
+          {!visible && (
+            <Text style={s.meta}>Hidden from Market. Previously shared photo links can still work.</Text>
+          )}
           {error && (
             <Text accessibilityRole="alert" style={s.error}>
               {error}
@@ -277,18 +319,20 @@ export default function MyMarketScreen() {
               </Text>
               <Pressable
                 style={s.status}
-                onPress={() => (active ? show({ type: 'change', pair: item }) : open())}
+                onPress={() => (active || tab === 'archived' ? show({ type: 'change', pair: item }) : open())}
               >
                 <Text style={s.statusText}>
                   {active
                     ? vaultLabel(item) + ' ⌄'
-                    : edit
-                      ? 'Edit pair'
-                      : tab === 'watching'
-                        ? pairLabel(item)
-                        : item.status === 'pending_sale'
-                          ? 'Sale pending'
-                          : item.status}
+                    : tab === 'archived'
+                      ? 'Hidden ⌄'
+                      : edit
+                        ? 'Edit pair'
+                        : tab === 'watching'
+                          ? pairLabel(item)
+                          : item.status === 'pending_sale'
+                            ? 'Sale pending'
+                            : item.status}
                 </Text>
               </Pressable>
             </View>

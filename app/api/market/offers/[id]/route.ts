@@ -1,5 +1,5 @@
 import { POST as respond } from './respond/route';
-import { dollars } from '@/apps/mobile/lib/market-stories';
+import { chatMembers } from '@/lib/market/listing-dm';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -24,7 +24,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { data: offer, error: offerErr } = await admin
     .from('market_offers')
     .select(
-      'id, buyer_id, listing_id, status, offer_type, amount_cents, expires_at, market_listings!listing_id!inner(tenant_slug, seller_id, title, brand, model)'
+      'id, buyer_id, listing_id, status, offer_type, amount_cents, expires_at, market_listings!listing_id!inner(tenant_slug, seller_id, title, brand, model)',
     )
     .eq('tenant_slug', tenant.slug)
     .eq('market_listings.tenant_slug', tenant.slug)
@@ -58,6 +58,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .eq('buyer_id', user!.id)
       .eq('id', id)
       .eq('status', 'pending')
+      .eq('expires_at', offer.expires_at)
       .select('id')
       .maybeSingle();
   const result = await withdraw('withdrawn');
@@ -65,14 +66,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { data: updated, error } = result.error?.code === '23514' ? await withdraw('expired') : result;
   if (error) return NextResponse.json({ error: 'Could not withdraw this offer.' }, { status: 500 });
   if (!updated) return NextResponse.json({ error: 'Offer already handled' }, { status: 409 });
-  const cash = dollars(Number(offer.amount_cents ?? 0));
-  const description =
-    offer.offer_type === 'trade' ? 'trade' : offer.offer_type === 'cash_and_trade' ? 'trade + ' + cash : cash;
+  try {
+    await chatMembers(admin, offer.buyer_id, listing.seller_id);
+  } catch {
+    return NextResponse.json({ ok: true, status: 'withdrawn' });
+  }
   await createNotification(admin, {
     user_id: listing.seller_id,
     type: 'market_offer_withdrawn',
     title: 'Offer withdrawn',
-    body: `The buyer withdrew the ${description} offer on ${listingLabel}.`,
+    body: `The buyer withdrew the offer on ${listingLabel}.`,
     data: { offer_id: id, listing_id: offer.listing_id },
   }).catch((e) => console.warn('offer withdraw notification:', e));
   return NextResponse.json({ ok: true, status: 'withdrawn' });

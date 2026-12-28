@@ -48,7 +48,7 @@ async function listingOwner(db: SupabaseClient, tenant: string, listing: string)
   return data.seller_id as string;
 }
 
-async function chatMembers(db: SupabaseClient, buyer: string, seller: string) {
+export async function chatMembers(db: SupabaseClient, buyer: string, seller: string) {
   if (!buyer || buyer === seller) throw unavailable();
   const ids = [buyer, seller];
   const { data: users, error } = await db.from('users').select('id, role').in('id', ids).limit(2);

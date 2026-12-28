@@ -20,6 +20,7 @@ export type Offer = {
   message: string | null;
   thread: string | null;
   buyer: string | null;
+  countered?: boolean;
   status: string;
   created: string;
   expires: string;
@@ -40,7 +41,7 @@ export function needsFollowup(o: Offer) {
   return (
     o.status === 'accepted' &&
     (o.order?.status === 'pending_payment' ||
-      ['receiver_accepted', 'fees_pending'].includes(o.deal?.status ?? ''))
+      ['receiver_accepted', 'fees_pending', 'shipping', 'disputed'].includes(o.deal?.status ?? ''))
   );
 }
 export function inboxSections(offers: Offer[], now: number) {
@@ -53,8 +54,7 @@ export function inboxSections(offers: Offer[], now: number) {
   for (const key of ['received', 'sent'] as const) {
     sections[key].sort(
       (a, b) =>
-        Number(needsFollowup(b)) - Number(needsFollowup(a)) ||
-        Date.parse(a.expires) - Date.parse(b.expires),
+        Number(needsFollowup(b)) - Number(needsFollowup(a)) || Date.parse(a.expires) - Date.parse(b.expires),
     );
   }
   sections.history.sort((a, b) => Date.parse(b.created) - Date.parse(a.created));

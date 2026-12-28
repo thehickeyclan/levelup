@@ -1,6 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { calcMarketFees } from '@/apps/mobile/lib/market-fees';
+import { totals } from '@/apps/mobile/lib/market-guide';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Plus } from 'lucide-react';
 import { BackLink } from '@/components/back-link';
@@ -34,7 +36,7 @@ export type OfferListingSummary = {
 const OFFER_MODES: { id: OfferMode; label: string }[] = [
   { id: 'cash', label: 'Cash' },
   { id: 'trade', label: 'Trade' },
-  { id: 'cash_and_trade', label: 'Cash + trade' },
+  { id: 'cash_and_trade', label: 'Trade + Cash' },
 ];
 
 export type PendingOfferSummary = {
@@ -54,6 +56,8 @@ export function OfferFormClient({
   allowsCash,
   currentUserId,
   pendingOffer,
+  embedded = false,
+  initialSize,
   justSent = false,
 }: {
   listingId: string;
@@ -64,11 +68,15 @@ export function OfferFormClient({
   allowsCash: boolean;
   currentUserId: string;
   pendingOffer: PendingOfferSummary | null;
+  embedded?: boolean;
+  initialSize?: number | null;
   justSent?: boolean;
 }) {
   const router = useRouter();
   const [offerMode, setOfferMode] = useState<OfferMode>(defaultTrade ? 'trade' : 'cash');
-  const [size, setSize] = useState(listing.sizes?.length === 1 ? String(listing.sizes[0]) : '');
+  const [size, setSize] = useState(
+    initialSize ? String(initialSize) : listing.sizes?.length === 1 ? String(listing.sizes[0]) : '',
+  );
   const [amount, setAmount] = useState('');
   const [tradeListingId, setTradeListingId] = useState<string | null>(null);
   const [myTradeListings, setMyTradeListings] = useState(myListings);
@@ -78,9 +86,42 @@ export function OfferFormClient({
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  const multiple = allowsCash && allowsTrade;
+  const [choosing, setChoosing] = useState(multiple && !defaultTrade);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, reload] = useState(0);
   const showCash = offerMode === 'cash' || offerMode === 'cash_and_trade';
   const showTrade = offerMode === 'trade' || offerMode === 'cash_and_trade';
 
+  useEffect(() => {
+    if (!embedded || !showTrade) return;
+    const controller = new AbortController();
+    setLoadFailed(false);
+    fetch('/api/market/listings?seller=me&status=active&exclude=' + listingId + '&limit=150', {
+      signal: controller.signal,
+    })
+      .then((r) => {
+        if (!r.ok) throw Error();
+        return r.json();
+      })
+      .then(({ listings }) =>
+        setMyTradeListings((prev) => [
+          ...prev,
+          ...listings
+            .filter((x: OfferListingSummary) => x.id !== listingId && !prev.some((i) => i.id === x.id))
+            .map((x: Record<string, any>) => ({
+              ...x,
+              conditionLabel:
+                x.wear_state === 'bnib' ? 'New in box' : String(x.condition || '').replaceAll('_', ' '),
+              imageUrl: x.primary_image_url,
+            })),
+        ]),
+      )
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadFailed(true);
+      });
+    return () => controller.abort();
+  }, [listingId, embedded, showTrade, retry]);
   const validation = useMemo(() => {
     const errs: Record<string, string> = {};
     if (showCash) {
@@ -96,10 +137,11 @@ export function OfferFormClient({
   }, [amount, showCash, showTrade, tradeListingId]);
 
   const selectedPair = myTradeListings.find((row) => row.id === tradeListingId);
-  const tradeFee = calcMarketTradeFees({
-    paysBootFee: true,
-    bootAmountCents: showCash && !validation.amount ? Math.round(Number(amount) * 100) : 0,
-  });
+  const estimate = totals(
+    showCash && !validation.amount ? Math.round(Number(amount) * 100) : 0,
+    listing.shippingCents || 0,
+    showTrade,
+  );
   const canSubmit = (!listing.sizes?.length || !!size) && !submitting && Object.keys(validation).length === 0;
 
   const submit = async () => {
@@ -123,6 +165,10 @@ export function OfferFormClient({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send offer');
+      if (data.threadId) {
+        router.push('/messages?thread=' + data.threadId);
+        return;
+      }
       router.push(`/market/listing/${listingId}/offer?${showTrade ? 'trade=1&' : ''}sent=1`);
       router.refresh();
     } catch (e) {
@@ -135,7 +181,7 @@ export function OfferFormClient({
   if (pendingOffer) {
     const typeLabel =
       pendingOffer.offer_type === 'cash_and_trade'
-        ? 'Cash + trade'
+        ? 'Trade + Cash'
         : pendingOffer.offer_type === 'trade'
           ? 'Trade'
           : 'Cash';
@@ -143,7 +189,13 @@ export function OfferFormClient({
     return (
       <div className="gm-store gp-root">
         <div className="max-w-lg mx-auto p-4 space-y-4">
-          <BackLink fallbackHref={`/market/listing/${listingId}`} label="Back to listing" />
+          {!embedded && <BackLink fallbackHref={`/market/listing/${listingId}`} label="Back to listing" />}
+          {multiple && (
+            <button className="min-h-11 text-accent font-semibold" onClick={() => setChoosing(true)}>
+              ‹ Change offer type
+            </button>
+          )}
+          {loadFailed && <button onClick={() => reload((x) => x + 1)}>Couldn’t load the Vault. Retry</button>}
 
           {justSent ? (
             <p className="text-sm text-accent bg-accent/10 border border-accent/30 rounded-xl p-3">
@@ -179,10 +231,37 @@ export function OfferFormClient({
     );
   }
 
+  if (choosing)
+    return (
+      <div className="space-y-3">
+        <h2 className="pr-8 text-2xl font-bold">What would you like to offer?</h2>
+        {OFFER_MODES.map((m) => (
+          <button
+            key={m.id}
+            className="w-full rounded-2xl border border-border bg-card p-4 text-left font-bold"
+            onClick={() => {
+              setOfferMode(m.id);
+              setChoosing(false);
+            }}
+          >
+            {m.label}
+            <span aria-hidden className="float-right text-accent">
+              ›
+            </span>
+          </button>
+        ))}
+      </div>
+    );
   return (
-    <div className="gm-store gp-root">
+    <div className={embedded ? '' : 'gm-store gp-root'}>
       <div className="max-w-lg mx-auto p-4 space-y-4">
-        <BackLink fallbackHref={`/market/listing/${listingId}`} label="Back to listing" />
+        {!embedded && <BackLink fallbackHref={`/market/listing/${listingId}`} label="Back to listing" />}
+        {multiple && (
+          <button className="min-h-11 text-accent font-semibold" onClick={() => setChoosing(true)}>
+            ‹ Change offer type
+          </button>
+        )}
+        {loadFailed && <button onClick={() => reload((x) => x + 1)}>Couldn’t load the Vault. Retry</button>}
 
         <div className="flex gap-3 rounded-xl border border-border bg-card/80 p-3">
           <div className="w-20 h-20 rounded-xl bg-card shrink-0 overflow-hidden">
@@ -204,7 +283,7 @@ export function OfferFormClient({
 
         <p className="text-sm text-muted-foreground">
           {listing.priceCents != null && listing.listingType === 'sell'
-            ? `Listed at $${(listing.priceCents / 100).toFixed(2)} — submit your offer below`
+            ? `Listed at $${(listing.priceCents / 100).toFixed(2)}`
             : 'No set price — the seller will review your offer'}
         </p>
 
@@ -225,29 +304,6 @@ export function OfferFormClient({
             </select>
           </label>
         )}
-        {allowsCash && allowsTrade && (
-          <div>
-            <p className="text-sm font-medium text-foreground/80 mb-2">Offer type</p>
-            <div className="flex flex-wrap gap-2">
-              {OFFER_MODES.map((mode) => (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => setOfferMode(mode.id)}
-                  className={cn(
-                    'rounded-full px-4 py-2 text-sm font-medium transition-colors',
-                    offerMode === mode.id
-                      ? 'bg-accent text-accent-foreground'
-                      : 'border border-border text-muted-foreground'
-                  )}
-                >
-                  {mode.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {showCash ? (
           <div>
             <Label htmlFor="offer-amount">Your offer</Label>
@@ -286,7 +342,7 @@ export function OfferFormClient({
                       onClick={() => setTradeListingId(item.id)}
                       className={cn(
                         'shrink-0 w-28 rounded-xl border overflow-hidden text-left transition-colors',
-                        selected ? 'border-accent ring-1 ring-accent' : 'border-border'
+                        selected ? 'border-accent ring-1 ring-accent' : 'border-border',
                       )}
                     >
                       <div className="aspect-square bg-card">
@@ -350,6 +406,7 @@ export function OfferFormClient({
         />
 
         <div>
+          <p className="text-sm text-muted-foreground mb-2">{safetyTip}</p>
           <Label htmlFor="offer-message">Add a note (optional)</Label>
           <textarea
             id="offer-message"
@@ -357,37 +414,47 @@ export function OfferFormClient({
             value={message}
             maxLength={listing.sizes?.length ? 175 : 200}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="Add a question about the shoes"
+            placeholder="Optional message"
           />
           <p className="text-xs text-muted-foreground mt-1 text-right">
             {message.length}/{listing.sizes?.length ? 175 : 200}
           </p>
         </div>
 
-        <div className="rounded-xl border-l-4 border-accent bg-accent/5 px-4 py-3 text-sm text-foreground/80">
+        <div className="rounded-xl p-3 bg-card text-sm space-y-1" aria-live="polite">
           {showCash && (
-            <p className="mb-2">
-              {!validation.amount && (
-                <strong>
-                  {dollars(Math.round(Number(amount) * 100) + (listing.shippingCents ?? 0))}{' '}
-                  {showTrade ? 'before trade fee' : 'total'} ·{' '}
-                </strong>
-              )}
-              {listing.shippingCents ? dollars(listing.shippingCents) + ' shipping' : 'Shipping included'}.
-              Offer lasts 48 hours. Pay only if accepted.
+            <p>
+              {showTrade ? 'You add cash for the seller. ' : ''}Shipping {dollars(listing.shippingCents || 0)}
             </p>
           )}
           {showTrade && (
-            <p className="mb-2">
-              Your trade fee if accepted · {dollars(tradeFee.totalFeeCents)}. Shipping is separate.
-            </p>
+            <>
+              <p>
+                Your trade fee {dollars(estimate.fee)} · Seller’s trade fee $4.99
+                {showCash && !validation.amount
+                  ? ' · Seller fee on cash ' +
+                    dollars(calcMarketFees(Math.round(Number(amount) * 100)).feeCents)
+                  : ''}
+              </p>
+              <p>Buy your own postage separately.</p>
+            </>
           )}
-          {safetyTip}
+          {(!showCash || !validation.amount) && (
+            <p className="font-bold text-lg">You pay {dollars(estimate.total)}</p>
+          )}
+          <p>Pay only if accepted. Offer expires in 24 hours.</p>
+          <a
+            className="text-accent underline"
+            href="/market/help?topic=fees#fees"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Fees and policies
+          </a>
         </div>
-
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-        <div className="fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 max-w-lg mx-auto px-4 pb-2 pt-2 bg-gradient-to-t from-black via-black/95 to-transparent">
+        <div className="sticky bottom-0 z-10 py-2 bg-black">
           <Button
             className="w-full min-h-[48px] bg-accent text-accent-foreground font-semibold rounded-full hover:bg-accent/90"
             onClick={submit}
@@ -399,9 +466,9 @@ export function OfferFormClient({
                 Sending…
               </>
             ) : showTrade ? (
-              'Send trade offer'
+              'Send Offer'
             ) : (
-              'Send offer'
+              'Send Offer'
             )}
           </Button>
         </div>

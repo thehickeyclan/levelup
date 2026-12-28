@@ -2,6 +2,10 @@
 
 As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
 
+## December 28 · Listing and offer presentation
+
+Release candidate from d5ef8394. Photography, price, unified offer sheet, private seller link, protection FAQ and fee previews. New offers expire after 24 hours. Prior deadlines stand. Followers no longer get a pending-offer alert. No changes to checkout, reservations or payout rules in this release. The negotiation migration, seller controls and trade receipts are a separate release. An iOS export does not update installed apps.
+
 **December 28 release sequence.** Messaging merged first, followed by a separate collector build. Keep the exchange changes in #24 on hold. Trade address handling and cash payout policy are unresolved.
 
 ## Production baseline

@@ -46,12 +46,14 @@ export function ListingDMButton({
         disabled={busy}
         className={cn(
           'flex min-h-11 items-center justify-center gap-1.5 font-semibold disabled:opacity-50',
-          compact ? 'text-sm text-accent' : 'w-full min-h-16 flex-col gap-0.5 rounded-xl border border-accent text-sm text-accent',
+          compact
+            ? 'text-sm text-accent'
+            : 'w-full min-h-16 flex-col gap-0.5 rounded-xl border border-accent text-sm text-accent',
         )}
       >
         <span className="inline-flex items-center gap-1.5">
           <LockKeyhole className="h-4 w-4" aria-hidden />
-          {busy ? 'Opening…' : questionId ? 'Reply privately' : 'Private DM'}
+          {busy ? 'Opening…' : questionId ? 'Reply privately' : 'Message Seller · Private DM'}
         </span>
         {!compact && <span className="text-xs font-normal text-foreground">To the seller</span>}
       </button>

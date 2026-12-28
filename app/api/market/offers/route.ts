@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 import { createNotification } from '@/lib/notifications';
-import { notifyListingFollowers } from '@/lib/market/notify-listing-followers';
+
 import { marketOfferPostSchema } from '@/lib/market/offer-schemas';
 import { listingAllowsCashOffer, listingAllowsTradeOffer } from '@/lib/market/accepts-offers';
 import { findOrCreateThread } from '@/lib/guild-messaging';
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       id, offer_type, amount_cents, message, status, created_at, expires_at, listing_id,
       trade_listing_id, accepted_order_id, accepted_trade_id,
       ${listingEmbed}
-      `
+      `,
       )
       .eq('buyer_id', user!.id)
       .order('created_at', { ascending: false })
@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
       id, offer_type, amount_cents, message, status, created_at, expires_at, listing_id, buyer_id,
       trade_listing_id, accepted_order_id, accepted_trade_id,
       ${listingEmbed}
-    `
+    `,
     )
     .in('listing_id', listingIds)
     .order('created_at', { ascending: false })
@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
   const { data: listing } = await supabase
     .from('market_listings')
     .select(
-      'id, seller_id, status, listing_type, title, brand, model, price_cents, locked_buyer_id, accepts_offers, open_to_trade'
+      'id, seller_id, status, listing_type, title, brand, model, price_cents, locked_buyer_id, accepts_offers, open_to_trade',
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', listingId)
@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
   if (listing.locked_buyer_id) {
     return NextResponse.json(
       { error: 'This pair is tied up in a pending trade or checkout.' },
-      { status: 409 }
+      { status: 409 },
     );
   }
   if (listing.seller_id === user!.id) {
@@ -186,7 +186,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'You already have a pending offer on this listing' }, { status: 409 });
   }
 
-  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
   const insertAmount = offerType === 'trade' ? null : (amountCents ?? null);
   const insertTradeId = offerType === 'cash' ? null : (tradeListingId ?? null);
@@ -199,7 +199,7 @@ export async function POST(req: NextRequest) {
     if ([stock, offered].some((rows) => rows.length && rows.reduce((n, r) => n + r.qty, 0) !== 1))
       return NextResponse.json(
         { error: 'Trade one pair at a time. List that pair separately.' },
-        { status: 409 }
+        { status: 409 },
       );
   }
   const insertMessage = sizeNote(size, message);
@@ -262,26 +262,6 @@ export async function POST(req: NextRequest) {
       recipientLabel: sellerRow?.first_name as string | undefined,
     });
   }
-
-  const { count: pendingCount } = await admin
-    .from('market_offers')
-    .select('id', { count: 'exact', head: true })
-    .eq('tenant_slug', tenant.slug)
-    .eq('listing_id', listingId)
-    .eq('status', 'pending');
-
-  void notifyListingFollowers(
-    tenant.slug,
-    {
-      id: listingId,
-      seller_id: listing.seller_id as string,
-      title: listing.title as string,
-      brand: listing.brand as string,
-      model: listing.model as string,
-    },
-    { type: 'new_offer', pendingCount: pendingCount ?? 1 },
-    { excludeUserIds: [user!.id, listing.seller_id as string] }
-  );
 
   return NextResponse.json({ success: true, offerId: data.id }, { status: 201 });
 }

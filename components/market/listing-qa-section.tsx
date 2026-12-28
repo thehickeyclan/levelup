@@ -113,19 +113,23 @@ export function ListingQaSection({
     <section className="space-y-3">
       {!isSeller && currentUserId ? (
         <div className="space-y-3">
-          {!showAskForm && <div className={allowDM ? 'grid grid-cols-2 gap-2' : ''}>
-            {allowDM && <ListingDMButton listingId={listingId} />}
-            <Button
-              type="button"
-              variant="outline"
-              aria-expanded={showAskForm}
-              className="min-h-16 w-full flex-col gap-0.5 rounded-xl border border-border px-1 text-foreground"
-              onClick={() => setShowAskForm(true)}
-            >
-              <span className="inline-flex items-center gap-1.5"><Globe size={16} aria-hidden />Ask publicly</span>
-              <span className="text-xs font-normal">Visible on listing</span>
-            </Button>
-          </div>}
+          {!showAskForm && (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                aria-expanded={showAskForm}
+                className="min-h-16 w-full flex-col gap-0.5 rounded-xl border border-border px-1 text-foreground"
+                onClick={() => setShowAskForm(true)}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Globe size={16} aria-hidden />
+                  Ask publicly
+                </span>
+                <span className="text-xs font-normal">Visible on listing</span>
+              </Button>
+            </div>
+          )}
           {showAskForm ? (
             <div className="space-y-2">
               <p className="text-sm text-muted-foreground">
@@ -201,9 +205,17 @@ export function ListingQaSection({
           </div>
           {isSeller && currentUserId && threadId && (
             <details>
-              <summary className="min-h-11 cursor-pointer py-3 text-accent">Reply publicly on this listing</summary>
-              <MessageThread threadId={threadId} currentUserId={currentUserId} isPublic
-                maxHeight="260px" scrollOnLoad={false} onMessageSent={() => void loadQa()} />
+              <summary className="min-h-11 cursor-pointer py-3 text-accent">
+                Reply publicly on this listing
+              </summary>
+              <MessageThread
+                threadId={threadId}
+                currentUserId={currentUserId}
+                isPublic
+                maxHeight="260px"
+                scrollOnLoad={false}
+                onMessageSent={() => void loadQa()}
+              />
             </details>
           )}
         </details>

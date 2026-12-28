@@ -50,7 +50,7 @@ export const MARKET_THREAD_TYPES = new Set<GuildThreadType>([
 async function isEitherUserBlocked(
   admin: SupabaseClient,
   firstUserId: string,
-  secondUserId: string
+  secondUserId: string,
 ): Promise<boolean> {
   const [{ data: first }, { data: second }] = await Promise.all([
     admin
@@ -71,7 +71,7 @@ async function isEitherUserBlocked(
 
 async function resolveSenderProfiles(
   nameLookup: SupabaseClient,
-  senderIds: string[]
+  senderIds: string[],
 ): Promise<Map<string, { name: string; photo_url: string | null }>> {
   const map = new Map<string, { name: string; photo_url: string | null }>();
   if (!senderIds.length) return map;
@@ -86,10 +86,9 @@ async function resolveSenderProfiles(
   for (const u of users ?? []) {
     const id = u.id as string;
     const athlete = athleteById.get(id);
-    const name =
-      athlete
-        ? formatSellerDisplayName(athlete.first_name as string, athlete.last_name as string)
-        : formatSellerDisplayName(u.first_name as string, u.last_name as string);
+    const name = athlete
+      ? formatSellerDisplayName(athlete.first_name as string, athlete.last_name as string)
+      : formatSellerDisplayName(u.first_name as string, u.last_name as string);
     map.set(id, {
       name: name || 'Member',
       photo_url: (athlete?.photo_url as string | null) ?? null,
@@ -100,8 +99,7 @@ async function resolveSenderProfiles(
     const id = a.id as string;
     if (map.has(id)) continue;
     map.set(id, {
-      name:
-        formatSellerDisplayName(a.first_name as string, a.last_name as string) || 'Coach',
+      name: formatSellerDisplayName(a.first_name as string, a.last_name as string) || 'Coach',
       photo_url: (a.photo_url as string | null) ?? null,
     });
   }
@@ -129,7 +127,7 @@ function uniqueParticipants(ids: string[]): string[] {
 
 export async function findOrCreateThread(
   supabase: SupabaseClient,
-  params: FindOrCreateParams
+  params: FindOrCreateParams,
 ): Promise<string> {
   const participants = uniqueParticipants(params.participantIds);
   let query = supabase
@@ -137,6 +135,11 @@ export async function findOrCreateThread(
     .select('id, participant_ids')
     .eq('thread_type', params.threadType);
 
+  if (params.threadType === 'offer')
+    query = query
+      .eq('tenant_slug', params.tenantSlug)
+      .eq('is_public', false)
+      .eq('listing_id', params.listingId);
   if (params.threadType === 'coach_inquiry') {
     if (!params.inquiryParentId || !params.inquiryCoachId) {
       throw new Error('Coach inquiry requires parent and coach ids');
@@ -146,7 +149,7 @@ export async function findOrCreateThread(
       supabase,
       params.tenantSlug,
       params.inquiryParentId,
-      params.inquiryCoachId
+      params.inquiryCoachId,
     );
   } else if (params.offerId) query = query.eq('offer_id', params.offerId);
   else if (params.tradeId) query = query.eq('trade_id', params.tradeId);
@@ -159,15 +162,15 @@ export async function findOrCreateThread(
   if (existingError) throw new Error(existingError.message);
   const existing = existingRows?.[0];
   if (existing?.id) {
-    const merged = uniqueParticipants([
-      ...((existing.participant_ids as string[]) ?? []),
-      ...participants,
-    ]);
+    if (
+      params.threadType === 'offer' &&
+      (existing.participant_ids?.length !== 2 ||
+        !participants.every((id) => existing.participant_ids.includes(id)))
+    )
+      throw Error('Invalid offer members');
+    const merged = uniqueParticipants([...((existing.participant_ids as string[]) ?? []), ...participants]);
     if (merged.length !== ((existing.participant_ids as string[]) ?? []).length) {
-      await supabase
-        .from('guild_threads')
-        .update({ participant_ids: merged })
-        .eq('id', existing.id);
+      await supabase.from('guild_threads').update({ participant_ids: merged }).eq('id', existing.id);
     }
     return existing.id as string;
   }
@@ -203,7 +206,7 @@ export async function findThreadIdByContext(
     tradeId?: string;
     orderId?: string;
     sessionId?: string;
-  }
+  },
 ): Promise<string | null> {
   let query = supabase.from('guild_threads').select('id').eq('thread_type', threadType);
   if (context.offerId) query = query.eq('offer_id', context.offerId);
@@ -217,19 +220,13 @@ export async function findThreadIdByContext(
   return (data?.id as string) ?? null;
 }
 
-export async function markThreadRead(
-  supabase: SupabaseClient,
-  threadId: string
-): Promise<void> {
+export async function markThreadRead(supabase: SupabaseClient, threadId: string): Promise<void> {
   await supabase.rpc('mark_thread_read', {
     p_thread_id: threadId,
   });
 }
 
-export async function getUnreadCount(
-  supabase: SupabaseClient,
-  userId: string
-): Promise<number> {
+export async function getUnreadCount(supabase: SupabaseClient, userId: string): Promise<number> {
   const { data: threads } = await supabase
     .from('guild_threads')
     .select('id')
@@ -252,7 +249,7 @@ export async function getUnreadCount(
 export async function getThreadUnreadCount(
   supabase: SupabaseClient,
   threadId: string,
-  userId: string
+  userId: string,
 ): Promise<number> {
   const { count, error } = await supabase
     .from('guild_messages')
@@ -268,7 +265,7 @@ export async function getThreadUnreadCount(
 export async function loadThreadMessages(
   supabase: SupabaseClient,
   threadId: string,
-  options?: { nameClient?: SupabaseClient }
+  options?: { nameClient?: SupabaseClient },
 ): Promise<GuildMessageRow[]> {
   const { data: rows } = await supabase
     .from('guild_messages')
@@ -330,7 +327,7 @@ export async function notifyGuildMessageRecipients(
     link?: string;
     listingTitle?: string;
     deliveryChannel?: GuildMessageDeliveryChannel;
-  }
+  },
 ): Promise<number> {
   const recipients = opts.participantIds.filter((id) => id !== opts.senderId);
   if (!recipients.length) return 0;
@@ -358,8 +355,10 @@ export async function notifyGuildMessageRecipients(
         link: opts.link ?? `${MESSAGES_HOME_PATH}?thread=${opts.threadId}`,
         delivery_channel: opts.deliveryChannel ?? 'in_app',
       },
-      skipPush: opts.deliveryChannel === 'sms' || !preferences.messaging_push ||
-        (opts.threadType === 'listing_dm' && (!!preferencesError || !userRow)),
+      skipPush:
+        opts.deliveryChannel === 'sms' ||
+        !preferences.messaging_push ||
+        (['listing_dm', 'offer'].includes(opts.threadType) && (!!preferencesError || !userRow)),
     });
 
     if (opts.deliveryChannel === 'sms') {
@@ -389,7 +388,7 @@ export async function sendGuildMessage(
     link?: string;
     listingTitle?: string;
     deliveryChannel?: GuildMessageDeliveryChannel;
-  }
+  },
 ): Promise<GuildMessageRow & { delivery_channel: GuildMessageDeliveryChannel; sms_recipients: number }> {
   const trimmed = opts.body.trim();
   if (!trimmed || trimmed.length > 1000) {
@@ -410,15 +409,27 @@ export async function sendGuildMessage(
     throw new Error('Forbidden');
   }
 
+  if (thread.thread_type === 'offer') {
+    if (thread.tenant_slug !== opts.tenantSlug || opts.deliveryChannel === 'sms' || opts.link)
+      throw Error('Forbidden');
+    const { loadDeal } = await import('./market/negotiation');
+    if (!(await loadDeal(admin, thread, opts.senderId))) throw Error('Forbidden');
+    const { chatMembers } = await import('./market/listing-dm');
+    await chatMembers(admin, participants[0], participants[1]);
+  }
   const dm = thread.thread_type === 'listing_dm';
   if (dm) {
-    if (thread.tenant_slug !== opts.tenantSlug || opts.deliveryChannel === 'sms' || opts.link) throw new Error('Forbidden');
+    if (thread.tenant_slug !== opts.tenantSlug || opts.deliveryChannel === 'sms' || opts.link)
+      throw new Error('Forbidden');
     await verifyListingDM(admin, thread, opts.senderId);
   }
 
   if (thread.thread_type === 'coach_inquiry') {
     for (const participantId of participants) {
-      if (participantId !== opts.senderId && await isEitherUserBlocked(admin, opts.senderId, participantId)) {
+      if (
+        participantId !== opts.senderId &&
+        (await isEitherUserBlocked(admin, opts.senderId, participantId))
+      ) {
         throw new Error('Messaging is unavailable for this conversation');
       }
     }
@@ -426,7 +437,7 @@ export async function sendGuildMessage(
 
   // Direct client inserts into listing DMs are denied by RLS. Only the
   // authenticated participant checked against the listing and blocks above can send.
-  const { data: inserted, error } = await (dm ? admin : supabase)
+  const { data: inserted, error } = await (dm || thread.thread_type === 'offer' ? admin : supabase)
     .from('guild_messages')
     .insert({
       thread_id: opts.threadId,
@@ -440,10 +451,7 @@ export async function sendGuildMessage(
 
   const mergedParticipants = uniqueParticipants([...participants, opts.senderId]);
   if (mergedParticipants.length !== participants.length) {
-    await admin
-      .from('guild_threads')
-      .update({ participant_ids: mergedParticipants })
-      .eq('id', opts.threadId);
+    await admin.from('guild_threads').update({ participant_ids: mergedParticipants }).eq('id', opts.threadId);
   }
 
   const deliveryChannel = opts.deliveryChannel ?? 'in_app';
@@ -451,7 +459,8 @@ export async function sendGuildMessage(
     threadId: opts.threadId,
     threadType: thread.thread_type as GuildThreadType,
     senderId: opts.senderId,
-    body: dm ? 'You have a private message about a pair of shoes.' : trimmed,
+    body:
+      dm || thread.thread_type === 'offer' ? 'You have a private message about a pair of shoes.' : trimmed,
     participantIds: mergedParticipants,
     link: opts.link,
     listingTitle: opts.listingTitle,
@@ -476,7 +485,7 @@ export async function ensureSessionGuildThread(
   tenantSlug: string,
   sessionId: string,
   parentUserId: string | null | undefined,
-  coachUserId: string | null | undefined
+  coachUserId: string | null | undefined,
 ): Promise<string | null> {
   if (!parentUserId || !coachUserId || parentUserId === coachUserId) return null;
   try {
@@ -497,7 +506,7 @@ export async function ensureSessionGuildThreadForParticipants(
   supabase: SupabaseClient,
   tenantSlug: string,
   sessionId: string,
-  participantIds: string[]
+  participantIds: string[],
 ): Promise<string | null> {
   const merged = uniqueParticipants(participantIds);
   if (merged.length < 2) return null;

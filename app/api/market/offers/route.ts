@@ -1,10 +1,12 @@
+import { parseNotificationPreferences } from '@/lib/notification-preferences';
 import { sizeNote } from '@/lib/market/checkout-state';
 import { inventory } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
 import { createNotification } from '@/lib/notifications';
-
+import { minimum } from '@/lib/market/offer-minimum';
+import { chatMembers } from '@/lib/market/listing-dm';
 import { marketOfferPostSchema } from '@/lib/market/offer-schemas';
 import { listingAllowsCashOffer, listingAllowsTradeOffer } from '@/lib/market/accepts-offers';
 import { findOrCreateThread } from '@/lib/guild-messaging';
@@ -38,6 +40,7 @@ export async function GET(req: NextRequest) {
       ${listingEmbed}
       `,
       )
+      .eq('tenant_slug', tenant.slug)
       .eq('buyer_id', user!.id)
       .order('created_at', { ascending: false })
       .limit(50);
@@ -46,23 +49,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ offers: data ?? [] });
   }
 
-  const { data: myListings } = await supabase.from('market_listings').select('id').eq('seller_id', user!.id);
-
-  const listingIds = (myListings ?? []).map((l) => l.id);
-  if (!listingIds.length) {
-    return NextResponse.json({ offers: [], pending_count: 0 });
-  }
-
   const { data, error } = await supabase
     .from('market_offers')
     .select(
       `
       id, offer_type, amount_cents, message, status, created_at, expires_at, listing_id, buyer_id,
       trade_listing_id, accepted_order_id, accepted_trade_id,
-      ${listingEmbed}
+      market_listings!listing_id!inner(seller_id,tenant_slug,id,title,brand,model,market_listing_images(public_url,clean_public_url,use_clean,display_order))
     `,
     )
-    .in('listing_id', listingIds)
+    .eq('tenant_slug', tenant.slug)
+    .eq('market_listings.tenant_slug', tenant.slug)
+    .eq('market_listings.seller_id', user!.id)
     .order('created_at', { ascending: false })
     .limit(50);
 
@@ -135,6 +133,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot offer on your own listing' }, { status: 403 });
   }
 
+  try {
+    await chatMembers(admin, user!.id, listing.seller_id);
+  } catch {
+    return NextResponse.json({ error: 'Offers are unavailable for this pair.' }, { status: 403 });
+  }
+  if (offerType === 'cash') {
+    const limit = await minimum(admin, tenant.slug, listing.seller_id, listingId);
+    if (limit.cents && Number(amountCents) < limit.cents)
+      return NextResponse.json({ error: 'This offer is below the seller’s minimum.' }, { status: 422 });
+  }
   const cashOffer = offerType === 'cash' || offerType === 'cash_and_trade';
   const tradeOffer = offerType === 'trade' || offerType === 'cash_and_trade';
 
@@ -221,19 +229,45 @@ export async function POST(req: NextRequest) {
     .select('id')
     .single();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-
-  await findOrCreateThread(admin, {
-    threadType: 'offer',
-    tenantSlug: tenant.slug,
-    participantIds: [user!.id, listing.seller_id as string],
-    listingId,
-    offerId: data.id as string,
-  });
+  if (error)
+    return NextResponse.json(
+      {
+        error:
+          error.code === '23505'
+            ? 'You already have an open offer. Check Messages.'
+            : 'Could not save offer.',
+      },
+      { status: error.code === '23505' ? 409 : 500 },
+    );
+  let threadId: string;
+  try {
+    threadId = await findOrCreateThread(admin, {
+      threadType: 'offer',
+      tenantSlug: tenant.slug,
+      participantIds: [user!.id, listing.seller_id as string],
+      listingId,
+      offerId: data.id as string,
+    });
+  } catch {
+    await admin
+      .from('market_offers')
+      .update({ status: 'expired' })
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', data.id)
+      .eq('status', 'pending');
+    return NextResponse.json(
+      { error: 'Could not start a private conversation. Try again.' },
+      { status: 503 },
+    );
+  }
 
   const [{ data: buyerRow }, { data: sellerRow }] = await Promise.all([
     admin.from('users').select('first_name').eq('id', user!.id).maybeSingle(),
-    admin.from('users').select('phone, first_name').eq('id', listing.seller_id).maybeSingle(),
+    admin
+      .from('users')
+      .select('phone, first_name,notification_preferences')
+      .eq('id', listing.seller_id)
+      .maybeSingle(),
   ]);
 
   const buyerName = buyerFirstName(buyerRow?.first_name as string | null);
@@ -249,12 +283,18 @@ export async function POST(req: NextRequest) {
       offerId: data.id,
       listing_id: listingId,
       offer_id: data.id,
-      link: '/market/offers',
+      thread_id: threadId,
+      link: '/messages?thread=' + threadId,
     },
   });
 
   const sellerPhone = normalizePhone(sellerRow?.phone as string | null | undefined);
-  if (sellerPhone) {
+  if (
+    sellerPhone &&
+    sellerRow?.notification_preferences &&
+    parseNotificationPreferences(sellerRow.notification_preferences).messaging_sms &&
+    !parseNotificationPreferences(sellerRow.notification_preferences).sms_opted_out
+  ) {
     void sendSms(sellerPhone, `New offer on your ${listingTitle} in Guild Market. Open the app to review.`, {
       admin,
       messageType: 'market_vault_offer',
@@ -263,5 +303,5 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ success: true, offerId: data.id }, { status: 201 });
+  return NextResponse.json({ success: true, threadId, offerId: data.id }, { status: 201 });
 }

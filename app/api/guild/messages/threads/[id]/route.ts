@@ -1,3 +1,4 @@
+import { loadDeal } from '@/lib/market/negotiation';
 import { conversationOffer } from '@/lib/market/accepts-offers';
 import { validListingDMIdentity } from '@/lib/market/listing-dm';
 import { NextRequest, NextResponse } from 'next/server';
@@ -55,6 +56,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     .maybeSingle();
   if (!threadRow?.thread_type)
     return NextResponse.json({ error: 'Conversation unavailable' }, { status: 404 });
+  const deal =
+    threadRow.thread_type === 'offer' ? await loadDeal(admin, threadRow, user.id).catch(() => null) : null;
+  if (threadRow.thread_type === 'offer' && !deal)
+    return NextResponse.json({ error: 'Conversation unavailable' }, { status: 403 });
   let isSeller = false;
   let sellerId: string | undefined;
   let listing: {
@@ -94,7 +99,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         .eq('tenant_slug', tenant.slug)
         .eq('id', listingId)
         .maybeSingle();
-      if (l) {
+      if (l && (l.seller_id === user.id || ['active', 'sold', 'traded'].includes(l.status))) {
         sellerId = l.seller_id;
         isSeller = l.seller_id === user.id;
         const images = (l.market_listing_images ?? []) as {
@@ -132,6 +137,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   return NextResponse.json({
     messages,
+    deal,
     unread,
     listing,
     thread_type: threadRow.thread_type,

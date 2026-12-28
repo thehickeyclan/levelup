@@ -38,10 +38,10 @@ export default async function TradePage({
     .from('market_trades')
     .select(
       `
-      id, status, boot_amount_cents, initiator_id, receiver_id,
+      id, status, fulfillment, revision, boot_amount_cents, initiator_id, receiver_id,
       initiator_fee_paid, receiver_fee_paid, expires_at,
       initiator_listing_id, receiver_listing_id
-    `
+    `,
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', id)
@@ -100,29 +100,31 @@ export default async function TradePage({
         order_id: linked?.accepted_order_id,
         id: trade.id as string,
         status: trade.status as string,
+        fulfillment: trade.fulfillment,
+        revision: trade.revision,
         boot_amount_cents: trade.boot_amount_cents as number,
         initiator_fee_paid: trade.initiator_fee_paid as boolean,
         receiver_fee_paid: trade.receiver_fee_paid as boolean,
         initiator_name: formatSellerDisplayName(
           initiatorUser?.first_name as string,
-          initiatorUser?.last_name as string
+          initiatorUser?.last_name as string,
         ),
         receiver_name: formatSellerDisplayName(
           receiverUser?.first_name as string,
-          receiverUser?.last_name as string
+          receiverUser?.last_name as string,
         ),
         viewer_side: isInitiator ? 'initiator' : 'receiver',
         viewer_fee_paid: isInitiator ? trade.initiator_fee_paid : trade.receiver_fee_paid,
         other_party_name: formatSellerDisplayName(
           otherUser?.first_name as string,
-          otherUser?.last_name as string
+          otherUser?.last_name as string,
         ),
         expires_at: (trade.expires_at as string | null) ?? null,
         initiator_listing: mapTradeListingReview(
-          initiatorListing as Parameters<typeof mapTradeListingReview>[0]
+          initiatorListing as Parameters<typeof mapTradeListingReview>[0],
         ),
         receiver_listing: mapTradeListingReview(
-          receiverListing as Parameters<typeof mapTradeListingReview>[0]
+          receiverListing as Parameters<typeof mapTradeListingReview>[0],
         ),
       }}
     />

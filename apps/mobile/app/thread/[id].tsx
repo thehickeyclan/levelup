@@ -1,3 +1,5 @@
+import { OfferCard } from '@/components/offer-card';
+import type { Deal } from '@/lib/negotiation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -67,6 +69,7 @@ export default function ThreadScreen() {
 
 function Conversation({ id, initialDraft }: { id: string; initialDraft?: string }) {
   const router = useRouter();
+  const [deal, setDeal] = useState<Deal | null>(null);
   const [kind, setKind] = useState<string>();
   const [isSeller, setIsSeller] = useState(false);
   const [isGroup, setIsGroup] = useState(false);
@@ -98,6 +101,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
     try {
       const res = await apiFetch<{
         messages: Message[];
+        deal?: Deal;
         thread_type?: string;
         is_public?: boolean;
         is_seller?: boolean;
@@ -108,6 +112,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
       const nextMessages = (res.messages ?? []).filter((m) => m.thread_id === id);
       setIsSeller(!!res.is_seller);
       setIsGroup(!!res.is_group);
+      setDeal(res.deal ?? null);
       setKind(res.is_public ? 'listing_qa' : res.thread_type);
       setListing(res.listing ?? null);
       if ((res.unread ?? 0) > 0 && !firstUnreadId) {
@@ -231,6 +236,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={88}
     >
+      {deal && <OfferCard deal={deal} refresh={load} />}
       {listing ? (
         <Pressable
           style={styles.listingCard}

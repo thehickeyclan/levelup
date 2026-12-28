@@ -7,10 +7,7 @@ export const vaultChoices = [
   { id: 'vault', label: 'Vault', hint: 'Show only. No offers.' },
 ] as const;
 export type VaultMode = (typeof vaultChoices)[number]['id'];
-export type VaultPair = Pick<
-  StoryShoe,
-  'listing_type' | 'price_cents' | 'accepts_offers' | 'open_to_trade'
->;
+export type VaultPair = Pick<StoryShoe, 'listing_type' | 'price_cents' | 'accepts_offers' | 'open_to_trade'>;
 export function vaultMode(pair: VaultPair): VaultMode {
   if (pair.listing_type === 'trade' || pair.listing_type === 'trade_only') return 'trade';
   if (pair.listing_type === 'sell' && (pair.price_cents ?? 0) > 0) return 'sell';
@@ -69,7 +66,45 @@ export function vaultPatch(
         : {}),
   };
 }
-export type VaultPatch = ReturnType<typeof vaultPatch>;
+export type VaultPatch = ReturnType<typeof vaultPatch> & { status?: 'active' | 'archived' };
+export function saleSettings(pair: VaultPair) {
+  const mode = vaultMode(pair);
+  return {
+    buy: mode === 'sell',
+    cash: mode === 'offers' || (mode === 'sell' && pair.accepts_offers !== false),
+    trade: mode === 'trade' || (pair.listing_type === 'sell' && !!pair.open_to_trade),
+  };
+}
+export function availabilityPatch(
+  pair: VaultPair,
+  buy: boolean,
+  price: string,
+  cash: boolean,
+  trade: boolean,
+  visible: boolean,
+  floor?: string,
+): VaultPatch & { minimum?: number | null } {
+  const patch = vaultPatch(
+    buy ? 'sell' : cash ? 'offers' : trade ? 'trade' : 'vault',
+    price,
+    cash,
+    trade,
+    pair,
+  );
+  if (!buy && cash && trade) {
+    patch.listing_type = 'sell';
+    patch.open_to_trade = true;
+    delete patch.shipping_cents;
+  }
+  const cents = cash && floor?.trim() ? saleCents(floor) : null;
+  if (cash && floor?.trim() && (!cents || (patch.price_cents && cents > patch.price_cents)))
+    throw Error('Enter a minimum of $1 or more, up to your asking price.');
+  return {
+    ...patch,
+    status: visible ? 'active' : 'archived',
+    ...(floor !== undefined ? { minimum: cents } : {}),
+  };
+}
 export function verifyVaultSave(saved: VaultPair | undefined, patch: VaultPatch) {
   if (
     !saved ||

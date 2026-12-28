@@ -9,6 +9,7 @@ import type { GuildMessageRow } from '@/lib/guild-messaging';
 export function useGuildThreadMessages(threadId: string, currentUserId: string) {
   const tenant = useTenant();
   const supabase = useMemo(() => createClient(tenant.slug), [tenant.slug]);
+  const [deal, setDeal] = useState<import('@/apps/mobile/lib/negotiation').Deal | null>(null);
   const [messages, setMessages] = useState<GuildMessageRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,10 +30,12 @@ export function useGuildThreadMessages(threadId: string, currentUserId: string) 
       const res = await fetch(`/api/guild/messages/threads/${threadId}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load messages');
+      setDeal(data.deal ?? null);
       setMessages((data.messages ?? []).filter((m: GuildMessageRow) => m.thread_id === threadId));
       void markRead();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load messages');
+      setDeal(null);
       setMessages([]);
     } finally {
       setLoading(false);
@@ -61,9 +64,7 @@ export function useGuildThreadMessages(threadId: string, currentUserId: string) 
           const row = payload.new as GuildMessageRow;
           if (row.thread_id !== threadId) return;
           const createdAt =
-            typeof row.created_at === 'string' && row.created_at
-              ? row.created_at
-              : new Date().toISOString();
+            typeof row.created_at === 'string' && row.created_at ? row.created_at : new Date().toISOString();
           setMessages((prev) => {
             if (prev.some((m) => m.id === row.id)) return prev;
             return [
@@ -82,12 +83,13 @@ export function useGuildThreadMessages(threadId: string, currentUserId: string) 
           void fetch(`/api/guild/messages/threads/${threadId}`)
             .then((r) => r.json())
             .then((d) => {
-              if (d.messages) setMessages(d.messages.filter((m: GuildMessageRow) => m.thread_id === threadId));
+              if (d.messages)
+                setMessages(d.messages.filter((m: GuildMessageRow) => m.thread_id === threadId));
             })
             .catch(() => {});
           void markRead();
-        }
-      )
+        },
+      ),
     );
 
     return () => {
@@ -95,5 +97,5 @@ export function useGuildThreadMessages(threadId: string, currentUserId: string) 
     };
   }, [threadId, supabase, currentUserId, markRead]);
 
-  return { messages, loading, error, refresh: fetchMessages, markRead };
+  return { deal, messages, loading, error, refresh: fetchMessages, markRead };
 }

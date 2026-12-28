@@ -1,3 +1,4 @@
+import { parseNotificationPreferences } from '@/lib/notification-preferences';
 import { NextRequest, NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { headers } from 'next/headers';
@@ -9,7 +10,6 @@ import { detectListingFollowEvents, notifyListingFollowers } from '@/lib/market/
 import { adoptLegacyHold, inventory, orderFields, type HeldOrder } from '@/lib/market/reservation';
 import { paymentMatches, shippingDestination } from '@/lib/market/checkout-state';
 import { calcMarketTradeFees } from '@/lib/market/fees';
-import { completeTradeListings } from '@/lib/market/trade-lifecycle';
 import { findOrCreateThread } from '@/lib/guild-messaging';
 import { normalizePhone, sendSms } from '@/lib/twilio';
 function getMarketWebhookSecret(tenantSlug: string): string {
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
       const { data: deal, error: lookup } = await supabase
         .from('market_trades')
         .select(
-          'id,status,initiator_id,receiver_id,boot_amount_cents,initiator_stripe_session_id,receiver_stripe_session_id,initiator_fee_paid,receiver_fee_paid'
+          'id,status,initiator_id,receiver_id,boot_amount_cents,initiator_stripe_session_id,receiver_stripe_session_id,initiator_fee_paid,receiver_fee_paid',
         )
         .eq('tenant_slug', tenantSlug)
         .eq('id', tradeId)
@@ -98,11 +98,12 @@ export async function POST(req: NextRequest) {
         paysBootFee: side === 'initiator',
       }).totalFeeCents;
       if (
-        !['receiver_accepted', 'fees_pending', 'completed'].includes(deal.status) ||
+        !['receiver_accepted', 'fees_pending', 'shipping', 'disputed', 'completed'].includes(deal.status) ||
         session.metadata.payer_id !== deal[`${side}_id` as const] ||
         !paymentMatches(session, deal[`${side}_stripe_session_id` as const], expected)
       )
         return retry();
+      if (['completed', 'disputed'].includes(deal.status)) return received();
       if (!deal[`${side}_fee_paid` as const]) {
         const { error } = await supabase
           .from('market_trades')
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest) {
       const { data: trade, error: readError } = await supabase
         .from('market_trades')
         .select(
-          'initiator_fee_paid,receiver_fee_paid,initiator_listing_id,receiver_listing_id,initiator_id,receiver_id'
+          'initiator_fee_paid,receiver_fee_paid,initiator_listing_id,receiver_listing_id,initiator_id,receiver_id',
         )
         .eq('tenant_slug', tenantSlug)
         .eq('id', tradeId)
@@ -125,7 +126,7 @@ export async function POST(req: NextRequest) {
       if (trade.initiator_fee_paid && trade.receiver_fee_paid && Number(deal.boot_amount_cents) === 0) {
         const { data: won, error: finished } = await supabase
           .from('market_trades')
-          .update({ status: 'completed' })
+          .update({ status: 'shipping' })
           .eq('tenant_slug', tenantSlug)
           .eq('id', tradeId)
           .eq('status', 'fees_pending')
@@ -134,45 +135,20 @@ export async function POST(req: NextRequest) {
           .select('id')
           .maybeSingle();
         if (finished) return retry();
-        if (!won && deal.status !== 'completed') return retry();
-        if (
-          !(await completeTradeListings(
-            supabase,
-            [trade.initiator_listing_id, trade.receiver_listing_id],
-            trade.initiator_id,
-            tenantSlug
-          ))
-        )
-          return received();
-        const { data: tradedListings } = await supabase
-          .from('market_listings')
-          .select('id, seller_id, title, brand, model')
-          .in('id', [trade.initiator_listing_id, trade.receiver_listing_id]);
-        for (const row of tradedListings ?? []) {
-          void notifyListingFollowers(
-            tenantSlug,
-            {
-              id: row.id as string,
-              seller_id: row.seller_id as string,
-              title: row.title as string,
-              brand: row.brand as string,
-              model: row.model as string,
-            },
-            { type: 'traded' }
-          );
-        }
+        // The database closes both reserved listings in this same transaction.
+        if (!won) return received();
         await createNotification(supabase, {
           user_id: trade.initiator_id,
           type: 'market_trade_completed',
-          title: 'Trade completed',
-          body: 'Both fees cleared. Open the trade and arrange shipping with a parent if under 18.',
+          title: 'Trade fees paid',
+          body: 'Both fees cleared. Wait for confirmed shipping details. Keep addresses out of chat.',
           data: { trade_id: tradeId, link: '/market/trade/' + tradeId },
         });
         await createNotification(supabase, {
           user_id: trade.receiver_id,
           type: 'market_trade_completed',
-          title: 'Trade completed',
-          body: 'Both fees cleared. Open the trade and arrange shipping with a parent if under 18.',
+          title: 'Trade fees paid',
+          body: 'Both fees cleared. Wait for confirmed shipping details. Keep addresses out of chat.',
           data: { trade_id: tradeId, link: '/market/trade/' + tradeId },
         });
       }
@@ -212,7 +188,7 @@ export async function POST(req: NextRequest) {
       !paymentMatches(
         session,
         existing.stripe_checkout_session_id,
-        existing.amount_cents + existing.shipping_cents
+        existing.amount_cents + existing.shipping_cents,
       ) ||
       existing.buyer_id !== session.metadata.buyer_id ||
       existing.seller_id !== session.metadata.seller_id
@@ -282,7 +258,7 @@ export async function POST(req: NextRequest) {
     if (tradeId) {
       const { data: deal } = await supabase
         .from('market_trades')
-        .select('initiator_listing_id')
+        .select('initiator_listing_id,status')
         .eq('tenant_slug', tenantSlug)
         .eq('id', tradeId)
         .eq('initiator_id', existing.buyer_id)
@@ -291,9 +267,10 @@ export async function POST(req: NextRequest) {
         .eq('boot_amount_cents', existing.amount_cents)
         .eq('initiator_fee_paid', true)
         .eq('receiver_fee_paid', true)
-        .in('status', ['fees_pending', 'completed'])
+        .in('status', ['fees_pending', 'shipping', 'disputed', 'completed'])
         .maybeSingle();
       if (!deal) return retry();
+      if (['completed', 'disputed'].includes(deal.status)) return received();
       otherPair = deal.initiator_listing_id;
     }
     const remaining = (await inventory(supabase, listingId)).filter((row) => row.qty > 0);
@@ -327,15 +304,14 @@ export async function POST(req: NextRequest) {
     if (tradeId && otherPair) {
       const finished = await supabase
         .from('market_trades')
-        .update({ status: 'completed' })
+        .update({ status: 'shipping' })
         .eq('tenant_slug', tenantSlug)
         .eq('id', tradeId)
-        .in('status', ['fees_pending', 'completed'])
+        .eq('status', 'fees_pending')
         .select('id')
         .maybeSingle();
-      if (!finished.data) return retry();
-      if (!(await completeTradeListings(supabase, [otherPair, listingId], existing.buyer_id, tenantSlug)))
-        return received();
+      if (finished.error) return retry();
+      if (!finished.data) return received();
     } else {
       const { data: closed, error: closeError } = await supabase
         .from('market_listings')
@@ -382,7 +358,7 @@ export async function POST(req: NextRequest) {
           brand: listingRow.brand as string,
           model: listingRow.model as string,
         },
-        { type: 'sold' }
+        { type: 'sold' },
       );
     }
 
@@ -398,7 +374,7 @@ export async function POST(req: NextRequest) {
           user_id,
           type: 'market_trade_completed',
           title: 'Trade payments confirmed',
-          body: 'Cash and both fees cleared. Both sides must ship a pair. Open the trade for next steps.',
+          body: 'Cash and fees cleared. Wait for confirmed shipping details. Keep addresses out of chat.',
           data: { trade_id: tradeId, order_id: orderId, link: '/market/trade/' + tradeId },
         });
       }
@@ -413,11 +389,16 @@ export async function POST(req: NextRequest) {
       });
       const { data: sellerUser } = await supabase
         .from('users')
-        .select('phone')
+        .select('phone,notification_preferences')
         .eq('id', sellerId)
         .maybeSingle();
       const sellerPhone = normalizePhone(sellerUser?.phone as string | null | undefined);
-      if (sellerPhone) {
+      if (
+        sellerPhone &&
+        sellerUser?.notification_preferences &&
+        parseNotificationPreferences(sellerUser.notification_preferences).messaging_sms &&
+        !parseNotificationPreferences(sellerUser.notification_preferences).sms_opted_out
+      ) {
         void sendSms(
           sellerPhone,
           `Your ${listingTitle} sold on Guild Market. Ship to the buyer within 3 days.`,
@@ -425,7 +406,7 @@ export async function POST(req: NextRequest) {
             admin: supabase,
             messageType: 'market_listing_sold',
             recipientId: sellerId,
-          }
+          },
         );
       }
     }

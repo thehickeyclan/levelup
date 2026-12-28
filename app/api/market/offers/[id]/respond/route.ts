@@ -1,7 +1,12 @@
+import { parseNotificationPreferences } from '@/lib/notification-preferences';
+import { minimum } from '@/lib/market/offer-minimum';
+import { chatMembers } from '@/lib/market/listing-dm';
+import { listingAllowsCashOffer, listingAllowsTradeOffer } from '@/lib/market/accepts-offers';
+import type { Revision } from '@/apps/mobile/lib/negotiation';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
-import { cancelPending, reserveOrder, inventory, release, type HeldOrder } from '@/lib/market/reservation';
+import { calcMarketFees } from '@/lib/market/fees';
 import { offerSize } from '@/lib/market/checkout-state';
 
 import { createNotification } from '@/lib/notifications';
@@ -16,9 +21,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const admin = createAdminClient(tenant.slug);
   const { id: offerId } = await params;
 
-  const body = (await req.json().catch(() => ({}))) as { action?: 'accept' | 'decline' };
-  if (body.action !== 'accept' && body.action !== 'decline') {
-    return NextResponse.json({ error: 'action must be accept or decline' }, { status: 400 });
+  const body = (await req.json().catch(() => ({}))) as {
+    action?: 'accept' | 'decline' | 'counter';
+    version?: string;
+    amount?: number;
+  };
+  if (body.action !== 'accept' && body.action !== 'decline' && body.action !== 'counter') {
+    return NextResponse.json({ error: 'Choose Accept, Decline or Counter' }, { status: 400 });
   }
 
   // listing_id and trade_listing_id both FK market_listings — must disambiguate.
@@ -26,9 +35,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .from('market_offers')
     .select(
       `
-      id, buyer_id, listing_id, status, offer_type, amount_cents, trade_listing_id, message, expires_at,
-      market_listings!listing_id!inner(id, tenant_slug, locked_buyer_id, seller_id, title, brand, model, shipping_cents, condition, status)
-    `
+      *,
+      market_listings!listing_id!inner(id, tenant_slug, locked_buyer_id, seller_id, title, brand, model, shipping_cents, condition, status, listing_type, accepts_offers,open_to_trade,price_cents)
+    `,
     )
     .eq('tenant_slug', tenant.slug)
     .eq('market_listings.tenant_slug', tenant.slug)
@@ -51,22 +60,46 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     model: string;
     shipping_cents: number;
     condition: string;
+    listing_type: string;
+    price_cents: number | null;
+    accepts_offers: boolean;
+    open_to_trade: boolean;
     status: string;
   } | null;
 
-  if (!listing || listing.seller_id !== user!.id) {
+  const history: Revision[] = offer.revisions ?? [];
+  const buyerTurn = history.length % 2 === 1;
+  if (!listing || (buyerTurn ? offer.buyer_id : listing.seller_id) !== user!.id) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   if (offer.status !== 'pending') {
     return NextResponse.json({ error: 'Offer already handled' }, { status: 400 });
   }
-  // 48-hour offers are binding only while live — expired ones can't be accepted.
+  if ((history.length || body.version || body.action === 'counter') && body.version !== offer.expires_at)
+    return NextResponse.json(
+      { error: 'Terms changed. Review the latest offer in Messages.' },
+      { status: 409 },
+    );
+  const other = buyerTurn ? listing.seller_id : offer.buyer_id;
+  if (body.action !== 'decline') {
+    try {
+      await chatMembers(admin, offer.buyer_id, listing.seller_id);
+    } catch {
+      return NextResponse.json({ error: 'This negotiation is unavailable.' }, { status: 403 });
+    }
+  }
   const expiresAtRaw = (offer as { expires_at?: string | null }).expires_at;
-  if (expiresAtRaw && new Date(expiresAtRaw).getTime() < Date.now()) {
-    await admin.from('market_offers').update({ status: 'expired' }).eq('id', offerId).eq('status', 'pending');
+  if (expiresAtRaw && new Date(expiresAtRaw).getTime() <= Date.now()) {
+    await admin
+      .from('market_offers')
+      .update({ status: 'expired' })
+      .eq('id', offerId)
+      .eq('tenant_slug', tenant.slug)
+      .eq('expires_at', offer.expires_at)
+      .eq('status', 'pending');
     return NextResponse.json(
       { error: 'This offer expired — ask the buyer to send a new one.' },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -79,15 +112,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .eq('id', offerId)
       .eq('tenant_slug', tenant.slug)
       .eq('status', 'pending')
+      .eq('expires_at', offer.expires_at)
       .select('id')
       .maybeSingle();
     if (error || !declined)
       return NextResponse.json({ error: 'Offer changed. Refresh to check it.' }, { status: 409 });
+    try {
+      await chatMembers(admin, offer.buyer_id, listing.seller_id);
+    } catch {
+      return NextResponse.json({ success: true, status: 'declined' });
+    }
     await createNotification(admin, {
-      user_id: offer.buyer_id as string,
+      user_id: other,
       type: 'market_offer_response',
       title: 'Offer update',
-      body: `Your offer on ${listingTitle} was not accepted.`,
+      body: `The offer on ${listingTitle} was declined.`,
+      skipPush: buyerTurn,
       data: { listingId: offer.listing_id, offerId, link: `/market/listing/${offer.listing_id}` },
     });
     return NextResponse.json({ success: true, status: 'declined' });
@@ -95,6 +135,75 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   if (listing.status !== 'active' || listing.locked_buyer_id) {
     return NextResponse.json({ error: 'This pair is no longer available.' }, { status: 409 });
+  }
+  if (
+    (offer.offer_type !== 'trade' && !listingAllowsCashOffer(listing)) ||
+    (offer.offer_type !== 'cash' && !listingAllowsTradeOffer(listing))
+  )
+    return NextResponse.json({ error: 'Seller settings changed.' }, { status: 409 });
+  if (body.action === 'counter') {
+    const next = body.amount;
+    if (!Array.isArray(offer.revisions) || !listingAllowsCashOffer(listing) || history.length >= 50)
+      return NextResponse.json({ error: 'Counteroffers unavailable.' }, { status: 409 });
+    if (
+      typeof next !== 'number' ||
+      !Number.isSafeInteger(next) ||
+      next < 100 ||
+      next > 2147483647 ||
+      next === offer.amount_cents
+    )
+      return NextResponse.json({ error: 'Enter a different amount of at least $1.' }, { status: 400 });
+    if (!offer.trade_listing_id) {
+      const floor = await minimum(admin, tenant.slug, listing.seller_id, listing.id);
+      if (floor.cents && next < floor.cents)
+        return NextResponse.json({ error: 'Below the private minimum.' }, { status: 422 });
+    }
+    const now = new Date();
+    const { data: changed } = await admin
+      .from('market_offers')
+      .update({
+        amount_cents: next,
+        offer_type: offer.trade_listing_id ? 'cash_and_trade' : 'cash',
+        revisions: [
+          ...history,
+          { seller: buyerTurn, amount: offer.amount_cents ?? 0, at: now.toISOString() },
+        ],
+        expires_at: new Date(
+          now.getTime() + 86400000 + (now.getTime() + 86400000 === Date.parse(offer.expires_at) ? 1 : 0),
+        ).toISOString(),
+      })
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', offerId)
+      .eq('status', 'pending')
+      .eq('expires_at', offer.expires_at)
+      .gt('expires_at', now.toISOString())
+      .select('id')
+      .maybeSingle();
+    if (!changed)
+      return NextResponse.json({ error: 'Offer changed. Refresh and try again.' }, { status: 409 });
+    const { data: thread } = await admin
+      .from('guild_threads')
+      .select('id')
+      .eq('tenant_slug', tenant.slug)
+      .eq('thread_type', 'offer')
+      .eq('is_public', false)
+      .eq('offer_id', offerId)
+      .eq('listing_id', listing.id)
+      .maybeSingle();
+    await createNotification(admin, {
+      user_id: other,
+      skipPush: true,
+      type: 'market_offer_response',
+      title: 'Counteroffer',
+      body: 'Review the new terms for ' + listingTitle + '.',
+      data: {
+        listingId: listing.id,
+        offerId,
+        thread_id: thread?.id,
+        link: thread ? '/messages?thread=' + thread.id : '/market/offers',
+      },
+    });
+    return NextResponse.json({ success: true, status: 'pending' });
   }
   const offerType = offer.offer_type as string;
   // Check the proposed pair before creating an order for cash plus trade.
@@ -124,81 +233,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Invalid offer.' }, { status: 400 });
   if (process.env.STRIPE_CHECKOUT_ENABLED !== 'true')
     return NextResponse.json({ error: 'Online payment is unavailable.' }, { status: 503 });
-  let order: HeldOrder | null = null;
-  const held: string[] = [];
-  const stamp = new Date().toISOString();
-  try {
-    if (trade) {
-      for (const id of (cash
-        ? [offer.trade_listing_id]
-        : [offer.trade_listing_id, offer.listing_id]
-      ).sort()) {
-        const { data: locked } = await admin
-          .from('market_listings')
-          .update({ locked_buyer_id: offer.buyer_id, locked_at: stamp })
-          .eq('tenant_slug', tenant.slug)
-          .eq('id', id)
-          .eq('seller_id', id === offer.listing_id ? listing.seller_id : offer.buyer_id)
-          .eq('status', 'active')
-          .is('locked_buyer_id', null)
-          .select('id')
-          .maybeSingle();
-        if (!locked) throw Error('Unavailable');
-        held.push(id);
-        const stock = await inventory(admin, id);
-        if (stock.length && stock.reduce((n, r) => n + r.qty, 0) !== 1) throw Error('Single pairs only');
-      }
-    }
-    if (cash) {
-      order = await reserveOrder(admin, tenant.slug, listing.id, offer.buyer_id, offerSize(offer.message), {
-        amount,
-        seller: listing.seller_id,
-        trade,
-      });
-      if (!order) throw Error('Unavailable');
-      acceptedOrderId = order.id;
-      buyerRedirectUrl = '/market/listing/' + listing.id + '/checkout?order=' + order.id;
-      redirectUrl = '/market/orders/' + order.id;
-    }
-    if (trade) {
-      const { data: deal } = await admin
-        .from('market_trades')
-        .insert({
-          tenant_slug: tenant.slug,
-          initiator_id: offer.buyer_id,
-          receiver_id: listing.seller_id,
-          initiator_listing_id: offer.trade_listing_id,
-          receiver_listing_id: listing.id,
-          boot_amount_cents: cash ? amount : 0,
-          status: 'receiver_accepted',
-          expires_at: new Date(Date.now() + 72 * 3600000).toISOString(),
-          message: offer.message,
-        })
-        .select('id')
-        .single();
-      if (!deal) throw Error('Unavailable');
-      acceptedTradeId = deal.id;
-      redirectUrl = buyerRedirectUrl = '/market/trade/' + deal.id;
-    }
-    const { data: accepted, error: acceptError } = await admin
-      .from('market_offers')
-      .update({ status: 'accepted', accepted_order_id: acceptedOrderId, accepted_trade_id: acceptedTradeId })
-      .eq('tenant_slug', tenant.slug)
-      .eq('id', offerId)
-      .eq('status', 'pending')
-      .gt('expires_at', new Date().toISOString())
-      .select('id')
-      .maybeSingle();
-    if (acceptError || !accepted) throw Error('Changed');
-  } catch {
-    if (acceptedTradeId)
-      await admin.from('market_trades').delete().eq('tenant_slug', tenant.slug).eq('id', acceptedTradeId);
-    if (order) await cancelPending(admin, order);
-    for (const id of held) await release(admin, tenant.slug, id, offer.buyer_id, stamp);
+  // All inventory, size, trade, order and offer writes share one transaction.
+  const { data: won, error: conflict } = await admin.rpc('gm_accept', {
+    p_tenant: tenant.slug,
+    p_id: offerId,
+    p_actor: user!.id,
+    p_version: offer.expires_at,
+    p_fee: calcMarketFees(amount).feeCents,
+    p_size: offerSize(offer.message),
+  });
+  if (conflict || !won || (!won.orderId && !won.tradeId))
     return NextResponse.json(
-      { error: 'Check availability and size. Trade only individual pairs. Refresh and try again.' },
-      { status: 409 }
+      { error: 'This offer changed or the pair is unavailable. Refresh to review.' },
+      { status: 409 },
     );
+  acceptedOrderId = won.orderId;
+  acceptedTradeId = won.tradeId;
+  if (acceptedTradeId) redirectUrl = buyerRedirectUrl = '/market/trade/' + acceptedTradeId;
+  else if (acceptedOrderId) {
+    redirectUrl = '/market/orders/' + acceptedOrderId;
+    buyerRedirectUrl = '/market/listing/' + listing.id + '/checkout?order=' + acceptedOrderId;
   }
   if (acceptedTradeId)
     await findOrCreateThread(admin, {
@@ -218,26 +272,35 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data: buyerRow } = await admin
     .from('users')
-    .select('first_name, phone')
-    .eq('id', offer.buyer_id)
+    .select('first_name, phone,notification_preferences')
+    .eq('id', other)
     .maybeSingle();
 
   const buyerName = buyerRow?.first_name?.trim() || 'Buyer';
 
   await createNotification(admin, {
-    user_id: offer.buyer_id as string,
+    user_id: other,
     type: 'market_offer_response',
     title: 'Offer accepted',
-    body: `Your offer on ${listingTitle} was accepted.`,
+    body: buyerTurn
+      ? 'Your counteroffer was accepted. Open the deal for next steps.'
+      : `Your offer on ${listingTitle} was accepted.`,
+    skipPush: buyerTurn,
     data: {
       listingId: offer.listing_id,
       offerId,
-      link: buyerRedirectUrl ?? `/market/listing/${offer.listing_id}`,
+      link: (buyerTurn ? redirectUrl : buyerRedirectUrl) ?? `/market/listing/${offer.listing_id}`,
     },
   });
 
   const buyerPhone = normalizePhone(buyerRow?.phone as string | null | undefined);
-  if (buyerPhone) {
+  if (
+    buyerPhone &&
+    buyerRow?.notification_preferences &&
+    parseNotificationPreferences(buyerRow.notification_preferences).messaging_sms &&
+    !parseNotificationPreferences(buyerRow.notification_preferences).sms_opted_out &&
+    !buyerTurn
+  ) {
     void sendSms(
       buyerPhone,
       `Your offer on ${listingTitle} was accepted. Open Guild Market to complete next steps.`,
@@ -246,14 +309,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         messageType: 'market_offer_accepted',
         recipientId: offer.buyer_id as string,
         recipientLabel: buyerName,
-      }
+      },
     );
   }
 
   return NextResponse.json({
     success: true,
     status: 'accepted',
-    redirectUrl,
+    redirectUrl: buyerTurn ? buyerRedirectUrl : redirectUrl,
     buyerRedirectUrl,
   });
 }

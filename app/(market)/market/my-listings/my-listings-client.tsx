@@ -21,7 +21,7 @@ const filters = [
   ['vault', 'Vault'],
   ['drafts', 'Drafts'],
   ['soldTraded', 'Sold & traded'],
-  ['archived', 'Archived'],
+  ['archived', 'Private'],
 ] as const;
 type Filter = (typeof filters)[number][0];
 
@@ -58,7 +58,14 @@ export function MyListingsClient({
   function updated(p: MyListingRow, patch: VaultPatch) {
     setGroups((g) => ({
       ...g,
-      pairs: g.pairs.map((row) => (row.id === p.id ? { ...row, ...patch } : row)),
+      pairs: [
+        ...g.pairs.filter((row) => row.id !== p.id),
+        ...(patch.status !== 'archived' ? [{ ...p, ...patch }] : []),
+      ],
+      archived: [
+        ...g.archived.filter((row) => row.id !== p.id),
+        ...(patch.status === 'archived' ? [{ ...p, ...patch }] : []),
+      ],
     }));
     setFilter('all');
     setNotice(shoeName(p) + ' updated.');
@@ -199,13 +206,15 @@ export function MyListingsClient({
                         </button>
                       )}
                     </div>
-                    {active ? (
+                    {active || p.status === 'archived' ? (
                       <ListingTypeQuickActions
                         listingId={p.id}
                         pair={p}
                         name={name}
                         modeBlockedReason={
-                          p.can_change_mode ? null : p.mode_blocked_reason || 'This pair is reserved.'
+                          p.can_change_mode || p.status === 'archived'
+                            ? null
+                            : p.mode_blocked_reason || 'This pair is reserved.'
                         }
                         activeTradeId={p.active_trade_id}
                         onUpdated={(patch) => updated(p, patch)}
@@ -264,7 +273,7 @@ export function MyListingsClient({
                   <p>
                     {sheet === 'delete'
                       ? 'Delete this pair permanently? You can’t undo this.'
-                      : 'Remove this pair from the public market and keep it in Archived?'}
+                      : 'Remove this pair from the public market and keep it under Hidden? Previously shared photo links can still work.'}
                   </p>
                   <button
                     className={sheet === 'delete' ? 'gv-danger' : 'gv-primary'}

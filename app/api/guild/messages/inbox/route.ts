@@ -76,7 +76,7 @@ export async function GET(req: Request) {
       id, tenant_slug, thread_type, is_public, listing_id, offer_id, trade_id, order_id, session_id,
       participant_ids, inquiry_parent_id, inquiry_coach_id, created_at,
       market_listings(brand, model, title, size, colorway, color_family, listing_type, status, price_cents, accepts_offers, open_to_trade, locked_buyer_id, seller_id, market_listing_images(public_url, clean_public_url, use_clean, display_order)),
-      market_offers(id),
+      market_offers(id,tenant_slug,buyer_id,listing_id),
       market_trades(id),
       market_orders(order_ref), sent:guild_messages()
     `,
@@ -135,6 +135,7 @@ export async function GET(req: Request) {
       const listing = (
         Array.isArray(t.market_listings) ? t.market_listings[0] : t.market_listings
       ) as InboxListing | null;
+      if (t.listing_id && (!listing || !['active', 'sold', 'traded'].includes(listing.status))) return null;
       if (t.thread_type === 'listing_dm' && !(await validListingDMIdentity(t, listing?.seller_id)))
         return null;
       let listingId = t.listing_id as string | null;
@@ -183,6 +184,7 @@ export async function GET(req: Request) {
               .eq('id', resolvedListingId)
               .maybeSingle();
             const resolved = (l as InboxListing | null) ?? null;
+            if (!resolved || !['active', 'sold', 'traded'].includes(resolved.status)) return null;
             listingId = resolvedListingId;
             details = resolved;
             listingTitle =
@@ -197,6 +199,21 @@ export async function GET(req: Request) {
         }
       }
 
+      if (t.thread_type === 'offer') {
+        const bid = Array.isArray(t.market_offers) ? t.market_offers[0] : t.market_offers;
+        if (
+          !bid ||
+          !details ||
+          bid.tenant_slug !== tenant.slug ||
+          bid.listing_id !== listingId ||
+          t.is_public !== false ||
+          t.participant_ids?.length !== 2 ||
+          !t.participant_ids.includes(bid.buyer_id) ||
+          !t.participant_ids.includes(details.seller_id) ||
+          details.seller_id === bid.buyer_id
+        )
+          return null;
+      }
       let contextTitle: string | null = null;
 
       if (t.thread_type === 'session' && t.session_id) {

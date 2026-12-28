@@ -15,6 +15,7 @@ export type MyListingRow = {
   status: string;
   listing_type: string;
   price_cents: number | null;
+  shipping_cents?: number;
   open_to_trade: boolean;
   accepts_offers: boolean | null;
   primary_image_url: string | null;
@@ -38,6 +39,7 @@ type ListingDb = {
   status: string;
   listing_type: string;
   price_cents: number | null;
+  shipping_cents?: number;
   open_to_trade: boolean;
   accepts_offers: boolean | null;
   locked_buyer_id: string | null;
@@ -60,38 +62,59 @@ export async function fetchMyListings(
   const tradeByListing = new Map<string, string>();
   const pageSize = 100;
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase.from('market_listings')
-      .select(`
+    const { data, error } = await supabase
+      .from('market_listings')
+      .select(
+        `
         id, title, brand, model, size, condition, wear_state, status, listing_type,
-        price_cents, open_to_trade, accepts_offers, locked_buyer_id,
+        price_cents,shipping_cents, open_to_trade, accepts_offers, locked_buyer_id,
         market_listing_images(public_url, clean_public_url, use_clean, display_order)
-      `)
+      `,
+      )
       .eq('tenant_slug', tenantSlug)
       .eq('seller_id', userId)
-      .in('status', ['active','draft','sold','traded','archived','pending_sale'])
-      .order('created_at', { ascending: false }).order('id')
+      .in('status', ['active', 'draft', 'sold', 'traded', 'archived', 'pending_sale'])
+      .order('created_at', { ascending: false })
+      .order('id')
       .range(offset, offset + pageSize - 1);
     if (error) throw error;
     if (!data?.length) break;
     listings.push(...data);
-    const ids = data.map(row => row.id);
-    const tradeQuery = (field: string) => supabase.from('market_trades')
-      .select('id, initiator_listing_id, receiver_listing_id')
-      .in('status', [...ACTIVE_TRADE_STATUSES]).in(field, ids).limit(pageSize);
+    const ids = data.map((row) => row.id);
+    const tradeQuery = (field: string) =>
+      supabase
+        .from('market_trades')
+        .select('id, initiator_listing_id, receiver_listing_id')
+        .in('status', [...ACTIVE_TRADE_STATUSES])
+        .in(field, ids)
+        .limit(pageSize);
     const [orders, outgoing, incoming] = await Promise.all([
-      supabase.from('market_orders').select('listing_id').in('listing_id', ids)
-        .in('status', ['pending_payment','paid','shipped']).limit(1000),
-      tradeQuery('initiator_listing_id'), tradeQuery('receiver_listing_id'),
+      supabase
+        .from('market_orders')
+        .select('listing_id')
+        .in('listing_id', ids)
+        .in('status', ['pending_payment', 'paid', 'shipped'])
+        .limit(1000),
+      tradeQuery('initiator_listing_id'),
+      tradeQuery('receiver_listing_id'),
     ]);
-    if (orders.error || incoming.error || outgoing.error) throw orders.error || incoming.error || outgoing.error;
+    if (orders.error || incoming.error || outgoing.error)
+      throw orders.error || incoming.error || outgoing.error;
     for (const order of orders.data) pendingOrderListingIds.add(order.listing_id);
     for (const trade of [...incoming.data, ...outgoing.data]) {
       tradeByListing.set(trade.initiator_listing_id, trade.id);
       tradeByListing.set(trade.receiver_listing_id, trade.id);
     }
     for (let from = 0; ; from += 500) {
-      const offers = await supabase.from('market_offers').select('listing_id')
-        .in('listing_id', ids).eq('tenant_slug',tenantSlug).eq('status','pending').gt('expires_at',new Date().toISOString()).order('id').range(from, from + 499);
+      const offers = await supabase
+        .from('market_offers')
+        .select('listing_id')
+        .in('listing_id', ids)
+        .eq('tenant_slug', tenantSlug)
+        .eq('status', 'pending')
+        .gt('expires_at', new Date().toISOString())
+        .order('id')
+        .range(from, from + 499);
       if (offers.error) throw offers.error;
       for (const o of offers.data) offerCounts.set(o.listing_id, (offerCounts.get(o.listing_id) ?? 0) + 1);
       if (offers.data.length < 500) break;
@@ -120,6 +143,7 @@ export async function fetchMyListings(
       status: l.status,
       listing_type: l.listing_type,
       price_cents: l.price_cents,
+      shipping_cents: l.shipping_cents,
       open_to_trade: l.open_to_trade,
       accepts_offers: l.accepts_offers,
       primary_image_url: primaryListingImageUrl(l.market_listing_images),
@@ -127,10 +151,12 @@ export async function fetchMyListings(
       pending_offer_count: pending,
       can_delete:
         (l.status === 'draft' || l.status === 'active' || l.status === 'archived') &&
-        !hasPendingOrder && mode.can_change_mode,
+        !hasPendingOrder &&
+        mode.can_change_mode,
       can_archive: l.status === 'active' && !hasPendingOrder && mode.can_change_mode,
       can_change_mode: mode.can_change_mode && !hasPendingOrder,
-      mode_blocked_reason: mode.blocked_reason || (hasPendingOrder ? 'An order is in progress for this pair.' : null),
+      mode_blocked_reason:
+        mode.blocked_reason || (hasPendingOrder ? 'An order is in progress for this pair.' : null),
       active_trade_id: mode.active_trade_id,
     };
   });

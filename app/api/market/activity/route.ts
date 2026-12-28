@@ -44,6 +44,7 @@ export type ActivityItem = {
   amount_cents: number | null;
   listing_id: string | null;
   offer_id?: string;
+  thread_id?: string;
   order_id?: string;
   trade_id?: string;
   expires_at?: string | null;
@@ -109,7 +110,7 @@ export async function GET() {
     supabase
       .from('market_offers')
       .select(
-        `id, message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, buyer_id, accepted_order_id, accepted_trade_id, market_listings!listing_id!inner(${fields})`,
+        `id, revisions,message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, buyer_id, accepted_order_id, accepted_trade_id, market_listings!listing_id!inner(${fields})`,
       )
       .eq('tenant_slug', tenant.slug)
       .eq('market_listings.seller_id', userId)
@@ -119,7 +120,7 @@ export async function GET() {
     supabase
       .from('market_offers')
       .select(
-        `id, message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, accepted_order_id, accepted_trade_id, ${listingEmbed}`,
+        `id, revisions,message,trade_listing_id,offer_type, amount_cents, status, created_at, expires_at, listing_id, accepted_order_id, accepted_trade_id, ${listingEmbed}`,
       )
       .eq('tenant_slug', tenant.slug)
       .eq('buyer_id', userId)
@@ -167,6 +168,18 @@ export async function GET() {
   // the order is the live object from then on.
   const orderIds = new Set(orders.map((o) => o.id as string));
 
+  const ids = [...incoming, ...sent].map((o) => o.id as string);
+  const { data: privateThreads } = ids.length
+    ? await supabase
+        .from('guild_threads')
+        .select('id,offer_id')
+        .eq('tenant_slug', tenant.slug)
+        .eq('thread_type', 'offer')
+        .eq('is_public', false)
+        .contains('participant_ids', [user!.id])
+        .in('offer_id', ids)
+    : { data: [] };
+  const threads = new Map(privateThreads?.map((t) => [t.offer_id, t.id]));
   const needs_you: ActivityItem[] = [];
   const waiting: ActivityItem[] = [];
   const done: ActivityItem[] = [];
@@ -193,10 +206,14 @@ export async function GET() {
       amount_cents: (o.amount_cents as number | null) ?? null,
       listing_id: (o.listing_id as string | null) ?? null,
       offer_id: o.id as string,
+      thread_id: threads.get(o.id),
       expires_at: (o.expires_at as string | null) ?? null,
       sort_at: o.created_at as string,
     };
-    if (live) needs_you.push(item);
+    if (live && Array.isArray(o.revisions) && o.revisions.length % 2 === 1) {
+      item.line = 'Your counteroffer · ' + expiresIn(o.expires_at as string);
+      waiting.push(item);
+    } else if (live) needs_you.push(item);
     else if (status === 'accepted' && !orderIds.has((o.accepted_order_id as string) ?? ''))
       waiting.push(item);
     else if (status !== 'accepted') done.push(item);
@@ -216,6 +233,7 @@ export async function GET() {
       amount_cents: (o.amount_cents as number | null) ?? null,
       listing_id: (o.listing_id as string | null) ?? null,
       offer_id: o.id as string,
+      thread_id: threads.get(o.id),
       expires_at: (o.expires_at as string | null) ?? null,
       sort_at: o.created_at as string,
     };
@@ -226,6 +244,13 @@ export async function GET() {
         kind: 'offer_pay',
         order_id: acceptedOrderId!,
         line: `Your ${amount ?? 'trade'} offer was accepted. Check your order status.`,
+      });
+    } else if (live && Array.isArray(o.revisions) && o.revisions.length % 2 === 1) {
+      needs_you.push({
+        ...base,
+        key: 'offer_out:' + o.id,
+        kind: 'offer_out',
+        line: 'Counteroffer · ' + expiresIn(o.expires_at as string),
       });
     } else if (live) {
       waiting.push({

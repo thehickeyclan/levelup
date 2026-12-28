@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { earnings } from '@/apps/mobile/lib/market-guide';
+import { saleCents, availabilityPatch, saleSettings } from '@/apps/mobile/lib/vault';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Check, ChevronDown, LockKeyhole } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -55,7 +57,7 @@ export function ListingTypeQuickActions({
   activeTradeId,
 }: {
   listingId: string;
-  pair: VaultPair;
+  pair: VaultPair & { status?: string; shipping_cents?: number | null };
   name: string;
   onUpdated: (patch: VaultPatch) => void;
   modeBlockedReason?: string | null;
@@ -63,35 +65,57 @@ export function ListingTypeQuickActions({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [mode, choose] = useState<VaultMode>(vaultMode(pair));
+  const [buy, setBuy] = useState(false);
+  const [visible, setVisible] = useState(true);
+  const [floor, setFloor] = useState<string>();
+  useEffect(() => {
+    if (!open || modeBlockedReason) return;
+    let live = true;
+    fetch('/api/market/listings/' + listingId + '/minimum')
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => {
+        if (live && d.enabled) setFloor(d.cents ? String(d.cents / 100) : '');
+      })
+      .catch(() => {
+        if (live) setError('Private minimum unavailable.');
+      });
+    return () => {
+      live = false;
+    };
+  }, [listingId, open, modeBlockedReason]);
   const [offers, setOffers] = useState(false);
   const [trades, setTrades] = useState(false);
   const [price, setPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const label = vaultLabel(pair);
+  const label = pair.status === 'archived' ? 'Hidden' : vaultLabel(pair);
   function show() {
-    choose(vaultMode(pair));
-    setOffers(pair.listing_type === 'sell' && pair.accepts_offers !== false);
-    setTrades(Boolean(pair.open_to_trade));
+    const initial = saleSettings(pair);
+    setBuy(initial.buy);
+    setTrades(initial.trade);
+    setOffers(initial.cash);
+    setVisible(pair.status !== 'archived');
+    setFloor(undefined);
     setPrice(pair.price_cents ? String(pair.price_cents / 100) : '');
     setError('');
     setOpen(true);
   }
   async function save() {
+    if (floor === undefined) return setError('Wait for your settings to load or reopen this pair.');
     if (busy || modeBlockedReason) return;
     setBusy(true);
     setError('');
     try {
-      const patch = vaultPatch(mode, price, offers, trades, pair);
+      const { minimum, ...patch } = availabilityPatch(pair, buy, price, offers, trades, visible, floor);
       const response = await fetch('/api/market/listings/' + listingId, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
+        body: JSON.stringify({ ...patch, minimum }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not save this pair.');
       verifyVaultSave(result.listing, patch);
+      if (result.listing.status !== patch.status) throw Error('Check the visibility in My Vault.');
       onUpdated(patch);
       setOpen(false);
       router.refresh();
@@ -136,52 +160,54 @@ export function ListingTypeQuickActions({
               </>
             ) : (
               <>
-                <VaultChoices
-                  value={mode}
-                  disabled={busy}
-                  select={(m) => {
-                    choose(m);
-                    setError('');
-                  }}
-                />
-                {mode === 'sell' && (
+                <label className="min-h-11">
+                  <input type="checkbox" checked={buy} onChange={(e) => setBuy(e.target.checked)} /> Buy Now
+                </label>
+                {buy && (
                   <>
                     <label>
-                      Price ($)
+                      Asking price ($)
                       <input
                         className="gv-price"
                         inputMode="decimal"
                         value={price}
-                        disabled={busy}
-                        placeholder="75.00"
                         onChange={(e) => setPrice(e.target.value)}
                       />
                     </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={offers}
-                        disabled={busy}
-                        onChange={(e) => setOffers(e.target.checked)}
-                      />{' '}
-                      Allow lower offers
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={trades}
-                        disabled={busy}
-                        onChange={(e) => setTrades(e.target.checked)}
-                      />{' '}
-                      Also open to trades
-                    </label>
+                    {saleCents(price) && (
+                      <p>
+                        {earnings(
+                          saleCents(price)!,
+                          pair.shipping_cents ?? (pair.listing_type === 'sell' ? 0 : 1000),
+                        )}
+                      </p>
+                    )}
                   </>
                 )}
-                <p>
-                  {mode === 'vault'
-                    ? 'Anyone can see this pair. No sales, trades or offers.'
-                    : 'Anyone can see this pair on Guild Market.'}
-                </p>
+                <label className="min-h-11">
+                  <input type="checkbox" checked={offers} onChange={(e) => setOffers(e.target.checked)} />{' '}
+                  Accept cash offers
+                </label>
+                {offers && floor !== undefined && (
+                  <label>
+                    Private minimum ($) · optional
+                    <input
+                      className="gv-price"
+                      inputMode="decimal"
+                      value={floor}
+                      onChange={(e) => setFloor(e.target.value)}
+                    />
+                  </label>
+                )}
+                <label className="min-h-11">
+                  <input type="checkbox" checked={trades} onChange={(e) => setTrades(e.target.checked)} />{' '}
+                  Accept trades
+                </label>
+                <label className="min-h-11">
+                  <input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} />{' '}
+                  Public on Guild Market
+                </label>
+                {!visible && <p>Hidden from Market. Previously shared photo links can still work.</p>}
                 {error && <p role="alert">{error}</p>}
                 <button className="gv-primary" type="button" onClick={save} disabled={busy}>
                   {busy ? 'Saving…' : 'Save changes'}

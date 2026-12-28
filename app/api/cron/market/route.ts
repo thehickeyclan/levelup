@@ -83,9 +83,10 @@ export async function GET(req: NextRequest) {
         .update({ status: 'expired' })
         .eq('tenant_slug', slug)
         .eq('status', 'pending')
+        .lt('expires_at', new Date().toISOString())
         .in(
           'id',
-          expiredTrades.map((t) => t.id)
+          expiredTrades.map((t) => t.id),
         );
       tradesExpired = expiredTrades.length;
     }
@@ -98,7 +99,7 @@ export async function GET(req: NextRequest) {
         initiator_listing_id, receiver_listing_id,
         initiator_fee_paid, receiver_fee_paid,
         initiator_stripe_session_id, receiver_stripe_session_id
-      `
+      `,
       )
       .eq('tenant_slug', slug)
       .in('status', ['receiver_accepted', 'fees_pending'])
@@ -132,9 +133,10 @@ export async function GET(req: NextRequest) {
         .update({ status: 'expired' })
         .eq('tenant_slug', slug)
         .eq('status', 'pending')
+        .lt('expires_at', new Date().toISOString())
         .in(
           'id',
-          expiredOffers.map((o) => o.id)
+          expiredOffers.map((o) => o.id),
         );
       offersExpired = expiredOffers.length;
     }

@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireMarketUser } from '@/lib/market/auth';
+import { marketServer, requireMarketUser } from '@/lib/market/auth';
 import {
   fetchListingSizes,
   normalizeSizeInputs,
-  replaceListingSizes,
   supportsMultiSizeInventory,
-  syncListingPrimarySize,
   type ListingSizeInput,
 } from '@/lib/market/listing-sizes';
 
@@ -28,6 +26,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const { data: listing, error: loadErr } = await supabase
     .from('market_listings')
     .select('seller_id, wear_state, status,locked_buyer_id')
+    .eq('tenant_slug', tenant.slug)
     .eq('id', id)
     .single();
 
@@ -48,7 +47,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!supportsMultiSizeInventory(wearState)) {
     return NextResponse.json(
       { error: 'Multi-size inventory is only for BNIB and new (no box) listings.' },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -62,34 +61,22 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: 'Add at least one size with quantity.' }, { status: 400 });
   }
 
-  const stamp = new Date().toISOString();
-  const hold = await supabase
-    .from('market_listings')
-    .update({ locked_buyer_id: user!.id, locked_at: stamp })
-    .eq('id', id)
-    .eq('tenant_slug', tenant.slug)
-    .eq('seller_id', user!.id)
-    .eq('status', listing.status)
-    .is('locked_buyer_id', null)
-    .select('id')
-    .maybeSingle();
-  if (!hold.data) return NextResponse.json({ error: 'This pair is reserved.' }, { status: 409 });
-  try {
-    const { sizes, error } = await replaceListingSizes(supabase, id, normalized);
-    if (error) {
-      return NextResponse.json({ error }, { status: 500 });
-    }
-
-    await syncListingPrimarySize(supabase, id, sizes);
-
-    return NextResponse.json({ sizes });
-  } finally {
-    await supabase
-      .from('market_listings')
-      .update({ locked_buyer_id: null, locked_at: null })
-      .eq('tenant_slug', tenant.slug)
-      .eq('id', id)
-      .eq('locked_buyer_id', user!.id)
-      .eq('locked_at', stamp);
-  }
+  const { data: sizes, error } = await marketServer(tenant.slug).rpc('gm_sizes', {
+    t: tenant.slug,
+    s: user!.id,
+    i: id,
+    stock: normalized,
+  });
+  if (error || !sizes)
+    return NextResponse.json(
+      { error: 'Check availability and resolve open offers before changing sizes.' },
+      { status: 409 },
+    );
+  return NextResponse.json({
+    sizes: sizes.map(({ id, size_us, quantity }: { id: string; size_us: number; quantity: number }) => ({
+      id,
+      size_us,
+      quantity,
+    })),
+  });
 }

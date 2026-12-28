@@ -17,10 +17,9 @@ import {
 import { MessageThread } from '@/components/guild/message-thread';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
 import { Sheet } from '@/components/market/market-stories';
-import { pairPath, saleCents } from '@/apps/mobile/lib/vault';
+import { pairPath } from '@/apps/mobile/lib/vault';
 import {
   canAccept,
-  counterDraft,
   dollars,
   inboxSections,
   offerStatus,
@@ -34,8 +33,8 @@ import {
   type Pair,
 } from '@/lib/market/offer-inbox';
 
-type Action = 'accept' | 'decline' | 'counter' | 'withdraw' | 'revise' | 'message' | 'report';
-type Panel = { offer: Offer; action: Action; draft?: string };
+type Action = 'accept' | 'decline' | 'withdraw' | 'revise' | 'message' | 'report';
+type Panel = { offer: Offer; action: Action };
 const tabs = [
   ['received', 'Received'],
   ['sent', 'Sent'],
@@ -139,7 +138,10 @@ function Card({
       </div>
       <PairView o={o} />
       <div className="go-row go-summary">
-        <h2>{amount(o)}</h2>
+        <h2>
+          {o.countered ? 'Counteroffer · ' : ''}
+          {amount(o)}
+        </h2>
         {history ? (
           <time dateTime={o.created}>
             {new Date(o.created).toLocaleDateString('en-US', {
@@ -158,18 +160,18 @@ function Card({
         ) : null}
       </div>
       {o.message && <p className="go-note">{o.message}</p>}
-      {pending && incoming && (
+      {pending && o.thread && (
+        <Link className="go-main" href={'/messages?thread=' + o.thread}>
+          Review private offer ›
+        </Link>
+      )}
+      {pending && incoming && !o.thread && (
         <>
           {!canAccept(o, now) && <p>This pair is unavailable. Refresh before accepting.</p>}
           <div className="go-actions">
             <button className="go-main" onClick={act('accept')} disabled={!canAccept(o, now)}>
               Accept
             </button>
-            {o.thread && (
-              <button className="go-alt" onClick={act('counter')}>
-                Counter
-              </button>
-            )}
             <button className="go-alt" onClick={act('decline')}>
               Decline
             </button>
@@ -260,7 +262,6 @@ const titles: Record<Action, string> = {
   revise: 'Replace your offer?',
   report: 'Report this offer',
   message: 'Private messages',
-  counter: 'Suggest a price',
 };
 const confirmText = {
   accept: 'Confirm acceptance',
@@ -287,17 +288,17 @@ function OfferPanel({
   const { offer: o, action } = panel;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [price, setPrice] = useState('');
+
   const [reason, setReason] = useState('');
   const [details, setDetails] = useState('');
   const lock = useRef(false);
   const expired = offerStatus(o, now) !== 'pending';
-  const draft = counterDraft(o, saleCents(price));
+
   const stop = () => {
     if (!lock.current) close();
   };
   async function submit() {
-    if (lock.current || action === 'message' || action === 'counter') return;
+    if (lock.current || action === 'message') return;
     const report = action === 'report';
     if (
       !report &&
@@ -316,7 +317,7 @@ function OfferPanel({
         method: withdraw ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
-          report ? { threadId: o.thread, reason, details } : { action: withdraw ? 'withdraw' : action }
+          report ? { threadId: o.thread, reason, details } : { action: withdraw ? 'withdraw' : action },
         ),
       });
       const data = await res.json().catch(() => null);
@@ -324,17 +325,17 @@ function OfferPanel({
         throw new Error(
           res.status === 409 || res.status === 400
             ? 'This offer may have changed. Refresh to check it.'
-            : 'Could not confirm this action. Refresh before trying again.'
+            : 'Could not confirm this action. Refresh before trying again.',
         );
       if (report) return done('Report sent privately to Guild staff.');
       if (action === 'revise')
         return done(
           'Offer withdrawn.',
-          pairPath(o.pair.id) + '/offer' + (o.type === 'trade' ? '?trade=1' : '')
+          pairPath(o.pair.id) + '/offer' + (o.type === 'trade' ? '?trade=1' : ''),
         );
       done(
         withdraw ? 'Offer withdrawn.' : action === 'accept' ? 'Offer accepted.' : 'Offer declined.',
-        data.redirectUrl
+        data.redirectUrl,
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Please refresh and try again.');
@@ -348,56 +349,19 @@ function OfferPanel({
       <div className="gv-panel go-panel">
         <p className="gm-kicker">{shoeName(o.pair)}</p>
         <h2>{titles[action]}</h2>
-        {action !== 'report' && expired && (action !== 'message' || panel.draft) ? (
+        {action !== 'report' && expired && action !== 'message' ? (
           <p>This offer is no longer pending. Check History for details.</p>
         ) : action === 'message' ? (
           <>
             <p>Keep payments and messages in Guild. Don’t share your number or address.</p>
-            {panel.draft && (
-              <p>
-                Review your counter and tap Send. The current offer stays open until the buyer replaces it or
-                it expires.
-              </p>
-            )}
             {o.thread && (
               <MessageThread
                 threadId={o.thread}
                 currentUserId={userId}
-                initialDraft={panel.draft}
                 maxHeight="36dvh"
                 placeholder="Write a private message…"
-                onMessageSent={
-                  panel.draft ? () => done('Counter sent. The current offer is still open.') : undefined
-                }
               />
             )}
-          </>
-        ) : action === 'counter' ? (
-          <>
-            <PairView o={o} />
-            <p>Current offer · {amount(o)}</p>
-            {o.type !== 'trade' ? (
-              <label>
-                {o.type === 'cash' ? 'Your price ($)' : 'Cash to add ($)'}
-                <input
-                  className="gv-price"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-              </label>
-            ) : (
-              <p>Ask for a different pair. You can edit your message before sending.</p>
-            )}
-            <p>A counter is a private suggestion. The buyer can use Revise offer to send new terms.</p>
-            <button
-              className="go-main"
-              disabled={!draft}
-              onClick={() => open({ action: 'message', offer: o, draft })}
-            >
-              Review message
-            </button>
           </>
         ) : (
           <>
@@ -474,7 +438,7 @@ export function OffersInboxClient({
   const [now, setNow] = useState(initialTime);
   const sections = inboxSections(offers, now);
   const [tab, setTab] = useState<InboxTab>(
-    initialTab ?? (!filtered && !sections.received.length && sections.sent.length ? 'sent' : 'received')
+    initialTab ?? (!filtered && !sections.received.length && sections.sent.length ? 'sent' : 'received'),
   );
   const [panel, setPanel] = useState<Panel>();
   const [notice, setNotice] = useState('');

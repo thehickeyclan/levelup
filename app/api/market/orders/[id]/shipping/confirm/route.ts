@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
-import { getMarketOrderForUser } from '@/lib/market/order-access';
+import { linkedTrade, getMarketOrderForUser } from '@/lib/market/order-access';
 import { trackingId, normalizeCarrier, trackingUrl, type MarketShippingCarrier } from '@/lib/market/shipping';
 import { createNotification } from '@/lib/notifications';
 
@@ -14,6 +14,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const order = await getMarketOrderForUser(supabase, orderId, user!.id, tenant.slug);
   if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+  const linked = await linkedTrade(admin, tenant.slug, order.id);
+  if (linked.error || linked.data?.accepted_trade_id)
+    return NextResponse.json({ error: 'Use the trade to manage both shipments.' }, { status: 409 });
   if (order.seller_id !== user!.id) {
     return NextResponse.json({ error: 'Only the seller can mark shipped' }, { status: 403 });
   }
@@ -55,7 +58,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   await createNotification(admin, {
     user_id: order.buyer_id as string,
     type: 'market_order_shipped',
-    title: 'Your shoes shipped!',
+    title: 'Tracking added to your order',
     body: url
       ? `Tracking added — tap your order to follow delivery.`
       : `Seller marked your order shipped. Tracking: ${tracking}`,

@@ -2,6 +2,18 @@
 
 Updated December 28, 2026. [Product](PRODUCT.md) · [Releases](RELEASES.md) · [Decisions](DECISIONS.md)
 
+## December 28 negotiation candidate
+
+The listing uses the existing checkout and offer entry points. Shared logic lives in apps/mobile/lib/market-guide.ts, vault.ts and negotiation.ts. Pricing comes from market-fees.ts. The cash order includes shipping reimbursement and excludes postage purchases. Trade fees are a separate payment. A $750 price produces a $45 fee and $705 before postage.
+
+The pending migration 20261228190000_market_negotiations.sql depends on the earlier collector and messaging schema. One pending offer per tenant, buyer and listing. Counters store previous amounts in revisions and change the deadline. The server checks participant identity, turn, blocks and the previous deadline. The thread is private and bound to an offer, with public Q&A and ordinary DMs separate. Notification links use the corresponding thread. A seller-only request reads the minimum. Public listing objects never contain the threshold.
+
+gm_accept locks the offer and both listings in deterministic order, verifies stock and turn, rechecks the minimum, deducts one selected size and creates linked orders and trades in one transaction. Buy Now still uses reserveOrder and the same listing lock. gm_sizes and gm_availability serialize stock and settings with checkout. Failed payments rely on existing Stripe verification and scheduled release. Accepted cash offers allow 24 hours. Trade payments require both fees and then any cash within 72 hours. This branch includes the exchange changes from #24. Both receipts are necessary for completion and disputes block payout recording. Keep the existing manual payout method.
+
+Run [the count-only preflight](../../supabase/scripts/check-market-negotiations.sql) with full visibility at cutover. Look for zero duplicate groups, two enabled collector triggers, four restrictive DM policies and both candidate objects absent before the first install. A partial install requires inspection. Review outstanding reservations, unpaid orders and open trades without clearing customer records. These counts cannot establish Stripe event delivery, permissions or applied policy definitions. Reconcile pending payment events separately. New writes can race the snapshot. The unique index is the final duplicate check.
+
+Before rollout, verify zero duplicate pending keys, no in-flight legacy callbacks, and the existence of every required table, column and role on a production-equivalent copy. Verify service access to all three functions and minimum storage and denial for browser clients. The database changes restrict old size writers and reject legacy fee-only completion. Coordinate these changes with the new handlers and replay verified pending events. No standalone migration ahead of the application cutover. Keep all customer rows. Rollback requires matching API and policy versions. Do not re-enable payment-only completion.
+
 ## Boundaries and code map
 
 This is the Guild repository, thehickeyclan/levelup. Market has its own transaction model. Recruiting data, family contact lists and coaching subscriptions are outside its scope. Use GitHub main for the deployed baseline and the linked PR heads for pending paths.

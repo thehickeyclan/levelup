@@ -16,6 +16,14 @@ December 28, 2026 through January 26, 2027, inclusive. [Product](PRODUCT.md) · 
 | Jan 18–26 · days 22–30 | P1 Product + Matt | Pilot with independent collectors. Use founder-owned examples for sale, trade, showcase and offers only as authorized. | Report independent supply, search success, first reply and two-sided completion separately from founder activity. Do not count staff tests as adoption. |
 | Jan 18–26 | P2 Engineering + Product | Evaluate saved-search alerts, public Wanted requests, seller reputation and storefront expansion. | Decide with measured missed searches, matched pairs and returning collectors. Any audience or outbound change gets a separate review. |
 
+## December 28 priority update
+
+1. **Live web** — #27 simplifies listings and offers. Check completion time and cancellations on mobile with test accounts. The ten-second cash offer target is unmeasured.
+2. **P0 before the next merge** — Validate the pending migration in isolation and review effective privileges. Resolve reciprocal shipping without chat or premature address exposure. Decide cash trade payout timing before activating the two-receipt payout check.
+3. **P0 release tests** — Use separate hosted buyer and seller test accounts, Stripe test mode and an unrelated account. Race Buy Now against acceptance. Exercise expired checkout, partial payment, retries, cancellation, refunds, tracking, both receipts and a dispute. Confirm production cron and webhook delivery separately.
+4. **iPhone** — Validate on hardware and TestFlight. Confirm keyboard, back navigation, sign-in return, VoiceOver and private thread links. Exporting JavaScript does not publish an app.
+5. **Next** — Evaluate private media storage and revocation for previously published photos. Do not advertise archive as revoking prior URLs.
+
 ## Release gates
 
 1. Check the exact candidate against its actual base. Run Vitest, both type checks, database tests, web build, iOS export and required PR checks. Independent security and traffic reviews follow the final affected diff.

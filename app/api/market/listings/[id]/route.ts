@@ -326,7 +326,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       value_reference: valueReference,
       value_evidence: valueAssessment.evidence,
       reprice_hint: repriceHint,
-      pending_offer_count: pendingOfferCount ?? 0,
+      pending_offer_count: isOwner ? (pendingOfferCount ?? 0) : undefined,
       following,
       follower_count: followerCount ?? 0,
       viewer: {
@@ -466,6 +466,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (
     updates.status === 'active' ||
     (existing.status === 'active' &&
+      updates.status !== 'archived' &&
       (updates.listing_type !== undefined || updates.accepts_offers !== undefined))
   ) {
     const publicDeal =
@@ -487,7 +488,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
   }
 
-  if (isListingModeChange(updates, existing.listing_type as string)) {
+  if (updates.status === 'archived' || isListingModeChange(updates, existing.listing_type as string)) {
     const constraints = await getListingModeConstraints(admin, id);
     if (!constraints.can_change_mode) {
       return NextResponse.json(
@@ -500,7 +501,51 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
   }
 
-  const { data, error } = await applyListingUpdate(supabase, id, updates, tenant.slug, existing);
+  if (body.minimum !== undefined) {
+    const allowedSettings = [
+      'listing_type',
+      'price_cents',
+      'shipping_cents',
+      'accepts_offers',
+      'open_to_trade',
+      'status',
+      'minimum',
+    ];
+    if (
+      Object.keys(body).some((k) => !allowedSettings.includes(k)) ||
+      !['sell', 'trade', 'collection'].includes(String(updates.listing_type)) ||
+      !['active', 'archived'].includes(String(updates.status)) ||
+      typeof updates.accepts_offers !== 'boolean' ||
+      typeof updates.open_to_trade !== 'boolean' ||
+      !('price_cents' in updates) ||
+      (body.minimum !== null &&
+        (typeof body.minimum !== 'number' ||
+          !Number.isSafeInteger(body.minimum) ||
+          body.minimum < 100 ||
+          body.minimum > 2147483647 ||
+          (nextPrice != null && body.minimum > nextPrice)))
+    )
+      return NextResponse.json({ error: 'Invalid sale settings.' }, { status: 400 });
+  }
+  const { data, error } =
+    body.minimum === undefined
+      ? await applyListingUpdate(supabase, id, updates, tenant.slug, existing)
+      : await admin
+          .rpc('gm_availability', {
+            t: tenant.slug,
+            s: user!.id,
+            i: id,
+            previous: existing.status,
+            settings: updates,
+            minimum: body.minimum,
+          })
+          .single<Record<string, unknown>>();
+  if (error && body.minimum !== undefined)
+    return NextResponse.json(
+      { error: 'Could not save. Resolve any pending offers or refresh your Vault.' },
+      { status: 409 },
+    );
+
   if (error?.code === 'PGRST116') {
     return NextResponse.json(
       { error: 'Listing changed. Check My Vault before trying again.' },
@@ -528,7 +573,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   // Draft edits must never send a drop or a listing change alert.
   const followEvents =
-    prevStatus === 'draft' || nextStatus === 'draft'
+    prevStatus !== 'active' || nextStatus !== 'active' || (nextType === 'sell' && !nextPrice)
       ? []
       : detectListingFollowEvents(
           { listing_type: prevType, status: prevStatus, price_cents: prevPrice },
@@ -543,6 +588,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     nextStatus === 'active' &&
     prevType === 'collection' &&
     updates.listing_type === 'sell' &&
+    nextPrice &&
     data
   ) {
     void notifySellerDropFollowers(tenant.slug, existing.seller_id as string, {

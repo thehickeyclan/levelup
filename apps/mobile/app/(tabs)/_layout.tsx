@@ -1,4 +1,6 @@
-import { Redirect, Tabs, usePathname, useRouter } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { WEB_ORIGIN } from '@/lib/config';
+import { Tabs, usePathname, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/lib/auth';
@@ -63,8 +65,23 @@ export default function TabsLayout() {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Guests may browse the Market tab; every other tab requires an account.
+  // Guests can browse Training and Market, log in or join free.
   const isGuest = !loading && !session;
+
+  const marketTab = (
+      <Tabs.Screen
+        name="market"
+        options={{
+          title: 'Market',
+          tabBarAccessibilityLabel: marketAttention.total > 0
+            ? `Market tab, ${marketAttention.total} needing attention`
+            : 'Market tab',
+          tabBarIcon: ({ focused }) => (
+            <TabLabel label="Market" icon="storefront" focused={focused} badge={marketAttention.total} />
+          ),
+        }}
+      />
+  );
 
   const showFloatingCart = !isCoachView && cartCount > 0 && !pathname.endsWith('/cart');
 
@@ -104,6 +121,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ focused }) => <TabLabel label="Home" icon="home" focused={focused} />,
         }}
       />
+      {isGuest && marketTab}
       <Tabs.Screen
         name="find"
         options={{
@@ -137,16 +155,20 @@ export default function TabsLayout() {
           ),
         }}
       />
+      {!isGuest && marketTab}
       <Tabs.Screen
-        name="market"
+        name="for-coaches"
+        listeners={{
+          tabPress: event => {
+            event.preventDefault();
+            void WebBrowser.openBrowserAsync(WEB_ORIGIN + '/coaches');
+          },
+        }}
         options={{
-          title: 'Market',
-          tabBarAccessibilityLabel: marketAttention.total > 0
-            ? `Market tab, ${marketAttention.total} needing attention`
-            : 'Market tab',
-          tabBarIcon: ({ focused }) => (
-            <TabLabel label="Market" icon="storefront" focused={focused} badge={marketAttention.total} />
-          ),
+          title: 'Coaches',
+          href: isGuest ? undefined : null,
+          tabBarAccessibilityLabel: 'Coaches, learn about coaching with the Guild',
+          tabBarIcon: ({ focused }) => <TabLabel label="Coaches" icon="people" focused={focused} />,
         }}
       />
       <Tabs.Screen
@@ -162,9 +184,11 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="signup"
         options={{
-          title: 'Create account',
+          title: 'Create free account',
           headerShown: false,
-          href: null,
+          href: isGuest ? undefined : null,
+          tabBarAccessibilityLabel: 'Create free account',
+          tabBarIcon: ({ focused }) => <TabLabel label="Join free" icon="person-add" focused={focused} />,
         }}
       />
       <Tabs.Screen

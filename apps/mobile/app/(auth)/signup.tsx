@@ -21,15 +21,15 @@ import { colors, typography } from '@/lib/theme';
 type SignupRole = 'parent' | 'youth_wrestler' | 'coach';
 
 const ROLE_OPTIONS: { value: SignupRole; label: string; hint: string }[] = [
-  { value: 'parent', label: 'Parent', hint: 'Book training and shop for your wrestler' },
-  { value: 'youth_wrestler', label: 'Athlete', hint: 'Wrestlers with their own account' },
+  { value: 'youth_wrestler', label: 'Wrestler', hint: 'Shop, trade and find training for myself' },
+  { value: 'parent', label: 'Parent', hint: 'Book training and shop for my wrestler' },
   { value: 'coach', label: 'Coach', hint: 'Run your privates and small-group business' },
 ];
 
 export default function SignupScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
-  const [role, setRole] = useState<SignupRole>('parent');
+  const [role, setRole] = useState<SignupRole | null>(null);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -52,7 +52,7 @@ export default function SignupScreen() {
   const isCoach = role === 'coach';
 
   async function onSubmit() {
-    if (submitting) return;
+    if (submitting || !role) return;
     setError(null);
     if (!firstName.trim() || !lastName.trim()) return setError('Enter your first and last name.');
     if (!email.trim()) return setError('Enter your email.');
@@ -144,7 +144,7 @@ export default function SignupScreen() {
             <GuildLogo size={84} variant="mark" />
           </Pressable>
           <Text style={styles.kicker}>JOIN THE GUILD</Text>
-          <Text style={styles.heading}>{isCoach ? 'Create your coaching business' : 'Create your account'}</Text>
+          <Text style={styles.heading}>{isCoach ? 'Create your coaching business' : 'Create a free account'}</Text>
           {isCoach ? <Text style={styles.coachIntro}>Manage availability, bookings, athletes, messages, earnings, and one shareable schedule.</Text> : null}
         </View>
 
@@ -154,7 +154,9 @@ export default function SignupScreen() {
             <Pressable
               key={option.value}
               style={[styles.roleChip, role === option.value && styles.roleChipActive]}
-              onPress={() => setRole(option.value)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: role === option.value }}
+              onPress={() => { setRole(option.value); setError(null); }}
             >
               <Text style={[styles.roleChipText, role === option.value && styles.roleChipTextActive]}>
                 {option.label}
@@ -162,6 +164,7 @@ export default function SignupScreen() {
             </Pressable>
           ))}
         </View>
+        {role && (<>
         <Text style={styles.roleHint}>{ROLE_OPTIONS.find((o) => o.value === role)?.hint}</Text>
 
         <View style={styles.nameRow}>
@@ -245,6 +248,7 @@ export default function SignupScreen() {
           )}
         </Pressable>
 
+        </>)}
         <Pressable style={styles.signinRow} onPress={() => router.replace('/(tabs)/join')}>
           <Text style={styles.signinText}>
             Already in the Guild? <Text style={styles.signinLink}>Sign in</Text>

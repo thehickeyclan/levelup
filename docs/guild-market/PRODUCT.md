@@ -34,3 +34,7 @@ The initial December 28 application baseline was [#22](https://github.com/thehic
 ## Ownership and change process
 
 The CPO owns priorities, customer outcomes and product decisions. Engineering owns architecture, implementation, testing, operational risk and release evidence. Matt retains production SQL, access changes, pricing, activation and customer communications. Include changes to these six files in the same PR as relevant behavior changes. Cite the commit and environment. Move a row to deployed only after verification. Record remaining gaps even when a build passes. Never commit private customer data or secret values.
+
+### December 28 · Guest navigation
+
+Market leads the homepage and stays open to browse. Training shows three active coaches, a live directory count and open sessions. Full directory discovery starts with free signup. This is a browsing preview, not an access-policy change. Public profile links remain available. Coaches opens the business page. General registration starts with an explicit choice of wrestler, parent or guardian, or coach. Keep the shopping or training destination through family registration and login. Existing parent invitation links remain specific to the invite.

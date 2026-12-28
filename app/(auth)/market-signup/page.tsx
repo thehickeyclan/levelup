@@ -1,5 +1,8 @@
 'use client';
 
+import { SignupChoices } from '@/components/signup-choices';
+import { localReturn } from '@/lib/auth/guest-navigation';
+
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -17,11 +20,7 @@ function MarketSignupForm() {
   const tenant = useTenant();
   const supabase = createClient(tenant.slug);
 
-  const redirectTo = searchParams?.get('redirect')?.trim();
-  const safeRedirect =
-    redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//') && !redirectTo.includes(':')
-      ? redirectTo
-      : '/market';
+  const safeRedirect = localReturn(searchParams?.get('redirect')) ?? '/market';
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -76,7 +75,7 @@ function MarketSignupForm() {
         password,
       });
       if (authError) {
-        router.push('/login?message=signup_success');
+        router.push('/login?message=signup_success&redirect=' + encodeURIComponent(safeRedirect));
         return;
       }
       window.location.assign(safeRedirect);
@@ -87,19 +86,24 @@ function MarketSignupForm() {
     }
   }
 
+  if (searchParams.get('role') !== 'parent') {
+    return <SignupChoices destination={safeRedirect} referral={searchParams.get('ref')?.trim()} />;
+  }
+
   return (
-    <main className="min-h-screen bg-black flex items-center justify-center px-4 py-12">
+    <section className="bg-black flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-sm">
         <p className="text-xs font-semibold uppercase tracking-[0.25em] text-accent text-center">
           Guild Market
         </p>
         <h1 className="font-serif text-3xl text-white text-center mt-2">
-          Save your favorite shoes.
+          Create your account
         </h1>
-        <p className="text-sm text-zinc-400 text-center mt-2 mb-8">
-          Free account · 30 seconds · heart pairs, make offers, buy, sell, and trade.
+        <p className="text-sm text-zinc-400 text-center mt-2">
+          Save pairs, make offers and build your Vault.
         </p>
 
+        <div className="mt-6" />
         <form onSubmit={onSubmit} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <input
@@ -163,7 +167,7 @@ function MarketSignupForm() {
           <Link href="/privacy" className="underline">Privacy Policy</Link>.
         </p>
       </div>
-    </main>
+    </section>
   );
 }
 

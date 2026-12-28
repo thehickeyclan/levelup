@@ -3,10 +3,16 @@ import { ArrowRight, ChevronDown, Plus, Smartphone } from 'lucide-react';
 import { fetchLandingContent } from '@/lib/home/fetch-home-reviews';
 import { MARKET_MENS_SHOE_SIZES, formatShoeSizeOptionLabel } from '@/lib/market/listing-sizes';
 import { guildAppUrl } from './guild-app';
+import { TrainingPreview } from './training-preview';
+import type { CoachPreview } from '@/lib/home/coach-preview';
 import { ShoeCarousel } from './shoe-carousel';
 
-export async function MarketHome({ tenant }: { tenant: string }) {
-  const { shoes } = await fetchLandingContent(tenant, true);
+export async function MarketHome({ tenant, preview, guest }: {
+  tenant: string;
+  preview?: Promise<CoachPreview>;
+  guest?: boolean;
+}) {
+  const [{ shoes }, training] = await Promise.all([fetchLandingContent(tenant, true), preview]);
   return (
     <div className="bg-black text-white">
       <section
@@ -45,30 +51,7 @@ export async function MarketHome({ tenant }: { tenant: string }) {
           </form>
         </div>
       </section>
-      <section aria-label="Wrestling training" className="mx-auto grid max-w-6xl gap-5 px-5 py-7 sm:px-9 md:grid-cols-2 md:gap-10 md:py-10">
-        <div id="open-sessions" className="scroll-mt-20">
-          <h2 className="font-serif text-2xl font-bold">Looking for training?</h2>
-          <p className="mt-1 text-sm text-zinc-300">Book a private lesson or join a small group.</p>
-          <div className="mt-1 flex flex-wrap gap-x-5">
-            <Link href="/training?tab=coaches" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent-light hover:text-white">
-              Find a coach <ArrowRight size={15} aria-hidden />
-            </Link>
-            <Link href="/training?tab=sessions" className="inline-flex min-h-11 items-center text-sm font-semibold hover:text-accent-light">
-              Open sessions
-            </Link>
-          </div>
-        </div>
-        <div className="border-t border-white/15 pt-5 md:border-l md:border-t-0 md:pl-10 md:pt-0">
-          <h2 className="font-serif text-2xl font-bold">For coaches</h2>
-          <p className="mt-1 text-sm text-zinc-300">Set your rates, share your schedule and manage bookings.</p>
-          <div className="mt-1 flex flex-wrap gap-x-5">
-            <Link href="/signup/coach" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-accent-light hover:text-white">
-              Coach signup <ArrowRight size={15} aria-hidden />
-            </Link>
-            <Link href="/coaches" className="inline-flex min-h-11 items-center text-sm font-semibold hover:text-accent-light">How it works</Link>
-          </div>
-        </div>
-      </section>
+      <TrainingPreview preview={training ?? { coaches: [], total: null }} guest={guest} />
       <a href={guildAppUrl} className="flex min-h-14 items-center justify-center gap-2 border-t border-accent/25 bg-accent/10 text-sm font-bold text-accent-light hover:text-white">
         <Smartphone size={18} aria-hidden /> Get The Guild for iPhone <ArrowRight size={16} aria-hidden />
       </a>

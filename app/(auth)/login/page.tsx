@@ -1,5 +1,7 @@
 'use client';
 
+import { localReturn, signupFor } from '@/lib/auth/guest-navigation';
+
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -36,14 +38,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const errorParam = searchParams.get('error');
   const messageParam = searchParams.get('message');
-  const loginRedirect = searchParams.get('redirect');
-  const signupHref =
-    loginRedirect &&
-    loginRedirect.startsWith('/') &&
-    !loginRedirect.startsWith('//') &&
-    !loginRedirect.includes(':')
-      ? `/signup?redirect=${encodeURIComponent(loginRedirect)}`
-      : '/signup';
+  const loginRedirect = localReturn(searchParams.get('redirect'));
+  const signupHref = signupFor(loginRedirect);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -84,16 +80,9 @@ export default function LoginPage() {
       }
 
       // Respect redirect param (e.g. /join/CODE) or redirect based on role
-      const redirectTo = searchParams.get('redirect');
-      const safeRedirect =
-        redirectTo &&
-        redirectTo.startsWith('/') &&
-        !redirectTo.startsWith('//') &&
-        !redirectTo.includes(':');
-
-      if (safeRedirect) {
+      if (loginRedirect) {
         // Full navigation so the target page (e.g. join link) loads with auth cookie and shows content
-        window.location.assign(redirectTo);
+        window.location.assign(loginRedirect);
         return;
       } else {
         const role = userData.role;

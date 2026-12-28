@@ -1,10 +1,6 @@
 import SignupScreen from '../(auth)/signup';
 
-/**
- * Signup rendered inside the tab shell so guests keep the bottom menu
- * (Training / Market / Login) while creating an account. Hidden from the
- * tab bar itself via href: null in the tabs layout.
- */
+// Keep Training and Market accessible during signup.
 export default function SignupTab() {
   return <SignupScreen />;
 }

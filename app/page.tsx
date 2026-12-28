@@ -6,9 +6,9 @@ import { CoachesLanding } from '@/components/coaches/coaches-landing';
 import { CoachesStickyCtaWrapper } from '@/components/coaches/coaches-sticky-cta-wrapper';
 
 export const metadata = {
-  title: 'Wrestling Coaching Software and Private Lessons | The Wrestling Guild',
+  title: 'Wrestling Shoes, Private Lessons & Coaching Software | The Wrestling Guild',
   description:
-    'Manage your wrestling coaching business on iPhone. Share a booking link, run private lessons and small groups, find training or shop Guild Market.',
+    'Buy, sell or trade wrestling shoes on Guild Market. Find private lessons and small groups, or run your coaching business from your iPhone.',
   alternates: { canonical: 'https://www.wrestlingguild.com/' },
 };
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ table?: string }> }) {

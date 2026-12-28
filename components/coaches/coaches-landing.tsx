@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { ArrowRight, CalendarDays, Link2, Smartphone, Users } from 'lucide-react';
 import { guildAppUrl } from '@/components/home/guild-app';
 import { ParentReviewsCarousel } from '@/components/home/parent-reviews-carousel';
-import { MarketSection } from '@/components/home/market-section';
+import { MarketHero, MarketSection } from '@/components/home/market-section';
 import { fetchLandingContent } from '@/lib/home/fetch-home-reviews';
 import { EarningsPreview } from './earnings-preview';
 
@@ -37,12 +37,14 @@ const questions = [
 ] as const;
 
 export async function CoachesLanding({ tenant, home = false }: { tenant: string; home?: boolean }) {
+  const CoachHeading = home ? 'h2' : 'h1';
   const [{ reviews, stats, shoes }, qr] = await Promise.all([
     fetchLandingContent(tenant, home),
     QRCode.toDataURL(guildAppUrl, { width: 300, margin: 4, errorCorrectionLevel: 'M' }),
   ]);
   return (
     <div className="bg-black pb-16 text-white md:pb-0">
+      {home && <MarketHero shoes={shoes} />}
       <section data-guild-hero className="relative isolate overflow-hidden border-b border-accent/25">
         <div
           aria-hidden
@@ -51,7 +53,7 @@ export async function CoachesLanding({ tenant, home = false }: { tenant: string;
         <div className="mx-auto grid max-w-6xl items-center gap-5 px-5 py-7 sm:px-9 md:grid-cols-[1.23fr_1fr] md:py-16 lg:py-20">
           <div className="flex flex-col items-center text-center md:items-start md:text-left">
             <Image
-              priority
+              priority={!home}
               src="/logos/guild-logo-hero.png"
               width={360}
               height={300}
@@ -61,7 +63,7 @@ export async function CoachesLanding({ tenant, home = false }: { tenant: string;
             <p className="mb-4 text-[11px] font-bold uppercase tracking-[.24em] text-accent-light">
               The Wrestling Guild
             </p>
-            <h1 className="font-serif text-[clamp(2.2rem,9vw,3.6rem)] font-black leading-[1.07] tracking-tight md:text-[clamp(2.7rem,5.2vw,4.6rem)]">
+            <CoachHeading className="font-serif text-[clamp(2.2rem,9vw,3.6rem)] font-black leading-[1.07] tracking-tight md:text-[clamp(2.7rem,5.2vw,4.6rem)]">
               {home ? (
                 <>
                   Run your <br />
@@ -74,7 +76,7 @@ export async function CoachesLanding({ tenant, home = false }: { tenant: string;
                   <em className="text-accent-light">Your athletes.</em>
                 </>
               )}
-            </h1>
+            </CoachHeading>
             <p className="mt-5 max-w-[28rem] text-base leading-relaxed text-zinc-300 sm:text-lg">
               {home
                 ? 'Set your rates, share a booking link and manage private lessons and small groups from your phone.'
@@ -95,19 +97,23 @@ export async function CoachesLanding({ tenant, home = false }: { tenant: string;
                 Create coach account
               </Link>
             </div>
-            <Link
-              href="/training?tab=coaches"
-              className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm text-zinc-300 hover:text-white"
-            >
-              Looking for training? <span className="font-semibold text-accent-light">Find a coach</span>
-              <ArrowRight size={15} aria-hidden />
-            </Link>
-            <Link
-              href="/market"
-              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent-light md:hidden"
-            >
-              Shop Guild Market <ArrowRight size={15} aria-hidden />
-            </Link>
+            {!home && (
+              <>
+                <Link
+                  href="/training?tab=coaches"
+                  className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm text-zinc-300 hover:text-white"
+                >
+                  Looking for training? <span className="font-semibold text-accent-light">Find a coach</span>
+                  <ArrowRight size={15} aria-hidden />
+                </Link>
+                <Link
+                  href="/market"
+                  className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent-light md:hidden"
+                >
+                  Shop Guild Market <ArrowRight size={15} aria-hidden />
+                </Link>
+              </>
+            )}
           </div>
           <div className="hidden flex-col items-center md:flex">
             <Image
@@ -191,7 +197,6 @@ export async function CoachesLanding({ tenant, home = false }: { tenant: string;
           </Link>
         </div>
       </section>
-      {home && <MarketSection shoes={shoes} />}
       <ParentReviewsCarousel reviews={reviews} stats={stats} />
       {!home && <MarketSection />}
       <section className="mx-auto max-w-3xl px-5 py-10 md:py-16">

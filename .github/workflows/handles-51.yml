@@ -1,0 +1,25 @@
+name: Storefront release gates
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  disposable:
+    if: >-
+      github.repository == 'thehickeyclan/levelup' &&
+      github.event.pull_request.number == 51 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/guild-storefront-handles'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: |
+          git rev-parse HEAD
+          sha256sum supabase/migrations/20261229160000_market_storefront_handles.sql
+          python3 -I -u scripts/market-handles-ci.py

@@ -1,4 +1,4 @@
-import { dollars, type StoryShoe } from './market-stories';
+import { canTrade, dollars, type StoryShoe } from './market-stories';
 
 export const vaultChoices = [
   { id: 'sell', label: 'Sell', hint: 'Set a price.' },
@@ -19,14 +19,21 @@ export function vaultMode(pair: VaultPair): VaultMode {
     return 'offers';
   return 'vault';
 }
+// An edit mode is exclusive. Discovery filters can overlap without changing that mode.
+export function inVaultTab(pair: VaultPair & { status?: string | null }, tab: VaultMode) {
+  if (pair.status !== 'active') return false;
+  if (tab === 'trade' && canTrade(pair)) return true;
+  if (tab === 'offers' && vaultMode(pair) === 'sell') return pair.accepts_offers !== false;
+  return vaultMode(pair) === tab;
+}
 export function vaultLabel(pair: VaultPair) {
   switch (vaultMode(pair)) {
     case 'sell':
-      return 'For sale · ' + dollars(pair.price_cents!);
+      return (canTrade(pair) ? 'Sale or trade · ' : 'For sale · ') + dollars(pair.price_cents!);
     case 'trade':
       return 'Trade';
     case 'offers':
-      return 'Open to offers';
+      return canTrade(pair) ? 'Offers or trades' : 'Open to offers';
     case 'vault':
       return 'Vault';
   }

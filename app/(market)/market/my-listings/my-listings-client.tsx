@@ -9,7 +9,7 @@ import { ListingTypeQuickActions } from '@/components/market/listing-type-quick-
 import { VaultShare } from '@/components/market/vault-share';
 import { PostSheet, Sheet } from '@/components/market/market-stories';
 import { shoeName, sizeLabel } from '@/apps/mobile/lib/market-stories';
-import { pairPath, vaultMode, type VaultPatch } from '@/apps/mobile/lib/vault';
+import { pairPath, inVaultTab, type VaultPatch } from '@/apps/mobile/lib/vault';
 import type { MyListingRow, fetchMyListings } from '@/lib/market/my-listings-data';
 
 type Groups = Awaited<ReturnType<typeof fetchMyListings>>;
@@ -52,7 +52,7 @@ export function MyListingsClient({
   function list(key: Filter) {
     if (key === 'all') return groups.pairs;
     if (key === 'drafts' || key === 'soldTraded' || key === 'archived') return groups[key];
-    return groups.pairs.filter((p) => p.status === 'active' && vaultMode(p) === key);
+    return groups.pairs.filter((p) => inVaultTab(p, key));
   }
   const rows = list(filter);
   function updated(p: MyListingRow, patch: VaultPatch) {

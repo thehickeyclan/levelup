@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
   const excludeId = sp.get('exclude')?.trim();
   const brand = sp.get('brand');
   const listingType = sp.get('listing_type');
+  const publicTrades = !sellerMe && listingType === 'trade';
   const size = sp.get('size');
   // Number(null) is 0, so a missing param must stay NaN to hit the 50 default.
   const requestedLimit = sp.get('limit') == null ? NaN : Number(sp.get('limit'));
@@ -43,6 +44,7 @@ export async function GET(req: NextRequest) {
         id, title, brand, model, model_year, size, condition, wear_state, price_cents, shipping_cents,
         listing_type, status, open_to_trade, ${optional} created_at, seller_id,
         market_listing_images(id, public_url, clean_public_url, use_clean, display_order),
+        ${publicTrades ? 'market_listing_sizes(quantity),' : ''}
         market_ai_analysis(analyzed_at)
       `,
       )
@@ -58,7 +60,9 @@ export async function GET(req: NextRequest) {
     }
 
     if (brand) q = /[%_*\\]/.test(brand) ? q.eq('brand', brand) : q.ilike('brand', brand.trim());
-    if (listingType) q = q.eq('listing_type', listingType);
+    if (publicTrades) {
+      q = q.is('locked_buyer_id', null).or('listing_type.eq.trade,and(listing_type.eq.sell,open_to_trade.eq.true)');
+    } else if (listingType) q = q.eq('listing_type', listingType);
     if (size) q = q.eq('size', Number(size));
     if (excludeId) q = q.neq('id', excludeId);
 
@@ -74,7 +78,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const listings = ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => {
+  const rows = (data ?? []) as unknown as Record<string, unknown>[];
+  const listings = rows.filter((row) => {
+    const sizes = row.market_listing_sizes as { quantity: number }[] | undefined;
+    return !publicTrades || !sizes?.length || sizes.some(s => s.quantity > 0);
+  }).map((row) => {
     const ai = row.market_ai_analysis as { analyzed_at?: string } | { analyzed_at?: string }[] | null;
     const aiRow = Array.isArray(ai) ? ai[0] : ai;
     const images = row.market_listing_images as
@@ -86,7 +94,7 @@ export async function GET(req: NextRequest) {
         }[]
       | null;
     const primaryImage = primaryListingImage(images);
-    const { market_ai_analysis: _omit, ...rest } = row as Record<string, unknown>;
+    const { market_ai_analysis: _omit, market_listing_sizes: _sizes, ...rest } = row as Record<string, unknown>;
     return {
       ...rest,
       primary_image_url: primaryListingImageUrl(images),

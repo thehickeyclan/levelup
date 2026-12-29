@@ -8,6 +8,8 @@ export type SellerInventoryItem = {
   model: string;
   size: number;
   listing_type: string;
+  price_cents: number | null;
+  open_to_trade: boolean;
   primary_image_url: string | null;
 };
 
@@ -18,6 +20,9 @@ type Row = {
   model: string;
   size: number;
   listing_type: string;
+  price_cents: number | null;
+  open_to_trade: boolean;
+  market_listing_sizes: { quantity: number }[] | null;
   market_listing_images: { public_url: string; display_order: number }[] | null;
 };
 
@@ -29,6 +34,8 @@ function mapRow(row: Row): SellerInventoryItem {
     model: row.model,
     size: Number(row.size),
     listing_type: row.listing_type,
+    price_cents: row.price_cents,
+    open_to_trade: row.open_to_trade === true,
     primary_image_url: primaryListingImageUrl(row.market_listing_images),
   };
 }
@@ -46,7 +53,7 @@ export async function fetchSellerActiveInventory(
     .from('market_listings')
     .select(
       `
-      id, title, brand, model, size, listing_type,
+      id, title, brand, model, size, listing_type, price_cents, open_to_trade, market_listing_sizes(quantity),
       market_listing_images(public_url, clean_public_url, use_clean, display_order)
     `,
     )
@@ -64,6 +71,7 @@ export async function fetchSellerActiveInventory(
   const collection: SellerInventoryItem[] = [];
 
   for (const row of rows) {
+    if (row.market_listing_sizes?.length && !row.market_listing_sizes.some(s => s.quantity > 0)) continue;
     const item = mapRow(row);
     if (row.listing_type === 'collection' || row.listing_type === 'vault') {
       collection.push(item);

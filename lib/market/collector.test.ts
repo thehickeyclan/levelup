@@ -1,6 +1,14 @@
 import { conversationOffer } from './accepts-offers';
 import { describe, it, expect } from 'vitest';
-import { choice, match, stockTerms, safeShare, keyOf, shareText } from '../../apps/mobile/lib/collector';
+import {
+  choice,
+  match,
+  matchesStock,
+  stockTerms,
+  safeShare,
+  keyOf,
+  shareText,
+} from '../../apps/mobile/lib/collector';
 import { progressSwap, swapLabel } from '../../apps/mobile/lib/swap';
 import { founderIds, inventorySplit } from './pulse';
 import { stripSellerPrivateListingFields } from './listing-private-fields';
@@ -123,5 +131,34 @@ describe('Swap delivery', () => {
     expect(hold.status).toBe('disputed');
     expect(() => progressSwap(hold.fulfillment, 'receiver', receipt, now)).toThrow();
     expect(swapLabel('completed', {})).toContain('manual review');
+  });
+});
+
+describe('web and iPhone stock search', () => {
+  it.each(['ASICS EXEO 9.5', 'EX-EO 9½', 'EX EO 11W', 'ASICS women’s 11', 'EXEO US M 9.5', 'EXEO men’s 9.5'])(
+    'finds a stocked secondary size with %s',
+    (query) => {
+      expect(matchesStock({ ...pair, model: 'EX-EO' }, query)).toBe(true);
+    },
+  );
+  it('finds whole sizes after a brand or model and understands a pasted card label', () => {
+    const ten = { ...pair, brand: 'Nike', model: 'Freek', available_sizes: [10] };
+    for (const term of ['Nike Freek 10', 'Nike 10', 'Freek 10M / 11.5W', '10M / 11.5W', 'Nike Freek 10.0']) {
+      expect(matchesStock(ten, term)).toBe(true);
+    }
+    expect(matchesStock(ten, '10M / 12W')).toBe(false);
+    expect(matchesStock(ten, 'Nike 11')).toBe(false);
+    expect(stockTerms('Matflex 7').size).toBeNull();
+    expect(stockTerms('Inflict 3').size).toBeNull();
+    expect(matchesStock({ ...ten, model: 'EXEO' }, 'EX-EO 10')).toBe(true);
+  });
+  it('does not treat a missing size as available or count a model digit as a size', () => {
+    expect(matchesStock(pair, 'EXEO 8')).toBe(false);
+    expect(matchesStock(pair, '', '8')).toBe(false);
+    expect(matchesStock({ ...pair, available_sizes: [] }, '9.5')).toBe(false);
+    expect(matchesStock({ ...pair, model: 'Combat Speed 4' }, 'Combat Speed 4 9.5')).toBe(true);
+    expect(matchesStock({ ...pair, model: 'Combat Speed IV' }, 'Combat Speed 4 10')).toBe(false);
+    expect(matchesStock({ ...pair, model: 'Combat Speed III' }, 'Combat Speed 3')).toBe(true);
+    expect(matchesStock({ ...pair, model: 'Combat Speed 4' }, 'Combat Speed III')).toBe(false);
   });
 });

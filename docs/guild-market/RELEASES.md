@@ -109,8 +109,12 @@ Favorites candidate adds the actual listing cover, shoe name, size and current p
 
 [#36](https://github.com/thehickeyclan/levelup/pull/36) deployed on web at 66fcf065. 420 tests and both type checks passed. Production Market returned 200. No live payment tests. Unsupported youth seller accounts and coaches without a valid adult birth date cannot start a new sale checkout, pay a trade fee or record a payout. Prior hosted links require review.
 
-Receipt candidate isolates fulfillment changes from #24 and #28. Both payment flows start shipping only. Require two independent confirmations or pause the trade for a dispute. Synthetic route tests cover retries, legacy holds, mismatched payments and reversals. Uses the existing collector triggers. No automatic release, new payment rail or new address visibility. Legacy trades without proof require manual support. Native distribution remains separate.
+[#37](https://github.com/thehickeyclan/levelup/pull/37) deployed at bb3fa056. [Web production](https://vercel.com/matthickey-gyaanais-projects/levelup/HqC92eBTSEtXsii8fpbqEmrr1Sgx) passed and Market returned 200. 437 tests, both type checks, Next build and iOS export passed. This isolates receipt changes from #24 and #28. Both payment flows start shipping only. Require two independent confirmations or pause the trade for a dispute. Synthetic route tests cover retries, legacy holds, mismatched payments and reversals. Uses the existing collector triggers. No automatic release, new payment rail or new address visibility. Legacy trades without proof require manual support. Native distribution remains separate.
 
 ## Coach software sandbox
 
-Timeout recovery tested using synthetic bookings and provider responses. No production registration, checkout, pricing, entitlements or subscription settings changed. Existing customer agreements stay intact.
+[#38](https://github.com/thehickeyclan/levelup/pull/38) merged at 1dd9a9f3. [Web production](https://vercel.com/matthickey-gyaanais-projects/levelup/8NKVy19J8WQqE7tgrXHdYQHaSDpu) passed and Market returned 200. 447 tests passed. Timeout recovery tested using synthetic bookings, an in-memory journal and simulated provider responses. No production registration, checkout, pricing, entitlements or subscription settings changed. Existing customer agreements stay intact.
+
+## December 28 · Market search and navigation
+
+Search candidate supports common EX-EO and Combat Speed variants, dual US sizes and stocked secondary sizes. Before release, a guest search for Combat Speed III 11M returned zero while Combat Speed 3 11M returned one. Verify both plus 12.5W after deployment. Signed-in Market navigation adds My training. Web release and installed iPhone distribution are separate checks.

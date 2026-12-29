@@ -45,12 +45,15 @@ export function MarketSubNav({
           ),
         )}
       </nav>
-      <div className="flex gap-5 text-sm text-muted-foreground">
+      <div className="flex flex-wrap gap-x-5 text-sm text-muted-foreground">
         <Link className="py-3" href="/market/offers">
           Offers {pendingOffers > 0 ? '(' + pendingOffers + ')' : ''}
         </Link>
         <Link className="py-3" href="/market/orders">
           Orders
+        </Link>
+        <Link className="py-3" href="/training?tab=mine">
+          My training
         </Link>
       </div>
       {open && <PostSheet close={() => toggle(false)} />}

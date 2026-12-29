@@ -241,10 +241,9 @@ export function MarketBrowseClient({
     if (!isCollectors) return [];
 
     return collectionListings.filter((l) => {
-      if ((savedOnly && !heartedIds?.has(l.id)) || !matchesText(l, query)) return false;
+      if ((savedOnly && !heartedIds?.has(l.id)) || !matchesText(l, query, size)) return false;
       if (!matchesBrand(l.brand, brand)) return false;
       if (color !== 'all' && !matchesBrowseColorFilter(color, l.browse_colors)) return false;
-      if (size && Number(l.size) !== Number(size)) return false;
       if (
         conditionMatch !== 'all' &&
         !matchesBrowseConditionFilter(l.condition, l.wear_state, conditionMatch)
@@ -269,7 +268,7 @@ export function MarketBrowseClient({
     const max = maxPrice ? Number(maxPrice) : undefined;
 
     const result = sourceListings.filter((l) => {
-      if ((savedOnly && !heartedIds?.has(l.id)) || (!stock.rows && !matchesText(l, query))) return false;
+      if ((savedOnly && !heartedIds?.has(l.id)) || (!stock.rows && !matchesText(l, query, size))) return false;
       if (type === 'all' && !savedOnly && !buyNow(l) && !canTrade(l) && !takesOffers(l)) return false;
       if (type === 'buy' && !buyNow(l)) return false;
       if (type === 'offer' && !takesOffers(l)) return false;
@@ -278,7 +277,6 @@ export function MarketBrowseClient({
       if (type === 'trade' && !canTrade(l)) return false;
       if (!matchesBrand(l.brand, brand)) return false;
       if (color !== 'all' && !matchesBrowseColorFilter(color, l.browse_colors)) return false;
-      if (size && Number(l.size) !== Number(size)) return false;
       if (
         conditionMatch !== 'all' &&
         !matchesBrowseConditionFilter(l.condition, l.wear_state, conditionMatch)

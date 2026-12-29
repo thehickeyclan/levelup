@@ -39,3 +39,9 @@ Photos in Favorites shipped on web. Next, verify public coach discovery, then re
 - Verify the four live homepage links and two actions at phone and desktop widths. Confirm Training remains next.
 - Check the founder's two-photo correction through the seller interface and verify public output and price afterward.
 - Test installed iPhone signup and editing when Expo distribution access is restored. Decide on contact verification separately before changing any access or message policies.
+
+## December 28 · After trade receipts and subscription retries
+
+- Keep live billing off. Finish the durable claim store, verified provider testing, signed terms, cancellation and entitlement recovery and existing customer comparison before any activation.
+- Verify both trade shipments in isolated accounts with a safe address flow. Keep legacy and disputed orders on manual review and reconcile preexisting payment links separately.
+- Check model aliases, dual US sizing, secondary stock and the My training shortcut on web and iPhone. Follow the selected size into listing and checkout. Track the installed build separately from iOS export.

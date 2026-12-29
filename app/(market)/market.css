@@ -732,7 +732,27 @@
 .gp-editor button:disabled{opacity:.5}
 @media(max-width:767px){
  .gp-thumbs{display:none}
- .gp-media>.relative :is(.gp-prev,.gp-next){width:36px;height:44px;background:#0005}
+ .gp-media>.relative :is(.gp-prev,.gp-next){background:#0005}
+ /* Keep actions below the sticky Guild header after the photo scrolls away. */
+ .gp-bar {top:calc(57px + env(safe-area-inset-top,0px))}
+}
+@media(max-width:767px) and (min-width:640px){
+ .gp-bar {top:calc(65px + env(safe-area-inset-top,0px))}
+}
+@media(max-width:375px) and (orientation:portrait){
+ /* Budget space for the header, details and buttons on short phones.
+    Never crop the shoe or clamp text on longer listings. */
+ .gp-root:has(.gp-bar) {--gp-nav:0px;--gp-details:380px}
+ main>.pb-20 .gp-root:has(.gp-bar) {--gp-nav:60px}
+ .gp-root:has(.gp-bar) .gp-rail {
+   max-height:max(170px, calc(100svh - var(--gp-details) - var(--gp-nav) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)));
+ }
+}
+@media(max-width:375px) and (max-height:750px) and (orientation:portrait){
+ .gp-root:has(.gp-bar) {--gp-details:350px}
+ .gp-info:has(.gp-bar) {gap:8px;padding-top:12px}
+ .gp-info:has(.gp-bar) h1 {margin-block:2px 4px}
+ .gp-info .gp-bar {padding-block:4px}
 }
 @media(min-width:768px){
  .gp-columns{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);padding:16px;gap:32px}

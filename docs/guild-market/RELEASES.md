@@ -136,3 +136,9 @@ Seven-day funnel candidate uses existing tenant-scoped records. See [definitions
 [#40](https://github.com/thehickeyclan/levelup/pull/40) merged at c2c2d653. The hosted preview redirected a signed-out admin request to Login.
 
 The Market landing page previously returned the generic Guild logo to Facebook and X. Its replacement uses the existing approved Cronin, custom adidas and ASICS campaign photos, with no live prices or availability claims. The canonical URL stays [wrestlingguild.com/market](https://www.wrestlingguild.com/market). Check the raw HTML and [1200 × 630 JPEG](https://www.wrestlingguild.com/market/guild-market-share-v1.jpg) anonymously after deployment. Social networks may retain a cached preview. Leave individual listing cards and the default site image alone.
+
+## December 29 · Compact listing controls
+
+Web listing CSS only. Both gallery controls use the existing 44 px square touch target. The action row sticks below the Guild header. On portrait screens up to 375 px wide the rail reserves space for the controls and safe areas, with tighter spacing on short screens. Photos still use contain. Long names, disclosures and large text can extend the page.
+
+Local QA passed 469 tests and the web type check. Isolated guest and member navigation fixtures for the Combat Speed 3 listing passed at 320 × 568, 375 × 667, 375 × 812, a 375 px safe-area case, 390, 430, 768, 1000 and 1440 px. At 320 × 568 the guest buttons ended at 535 px instead of 632 px. These are browser measurements, not physical device results. No server, checkout or native code change.

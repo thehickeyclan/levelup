@@ -48,7 +48,7 @@ export function PublicTraining({ coaches, scheduleKnown, locationsKnown }: Direc
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {results.map(c => <li key={c.id} className="flex min-w-0 flex-col rounded-2xl border border-white/15 bg-zinc-950 p-3">
         <Link prefetch={false} href={'/athlete/' + c.id} className="flex grow gap-3 break-words">
-          <ProfileImage src={c.photo_url} alt="" rounded="lg" fit="contain" className="size-20 shrink-0 overflow-hidden bg-black" />
+          <ProfileImage guildFallback src={c.photo_url} alt="" rounded="lg" fit="contain" className="size-20 shrink-0 overflow-hidden bg-black" />
           <div className="min-w-0"><h2 className="text-lg font-bold leading-tight">{c.first_name} {c.last_name}</h2>
             {c.school && <p className="text-sm text-zinc-300">{c.school}</p>}
             <p className="mt-1 text-sm text-zinc-400">{c.venues.map(v => v.name).join(' · ')}</p>

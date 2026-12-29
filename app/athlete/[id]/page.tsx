@@ -13,7 +13,6 @@ import { Star, MapPin, Award, Shield, CheckCircle, DollarSign, Pencil, Calendar,
 import { BackLink } from '@/components/back-link';
 import { formatEST } from '@/lib/format-date';
 import { SchoolLogo } from '@/components/school-logo';
-import { CoachSessionBadge } from '@/components/coach-session-badge';
 import { FollowCoachButton } from '@/components/follow-coach-button';
 import { DeleteAthleteProfileButton } from '@/components/delete-athlete-profile-button';
 import { ProfileImage } from '@/components/profile-image';
@@ -157,7 +156,7 @@ export default async function AthleteProfilePage({
   /** Hero rating must match listed reviews — derive from rows, not athletes.average_rating (can be stale). */
   const averageFromReviews =
     reviewCount > 0 ? reviews.reduce((sum, r) => sum + Number((r as { rating: number }).rating), 0) / reviewCount : 0;
-  const rating = averageFromReviews > 0 ? averageFromReviews.toFixed(1) : 'New';
+  const rating = averageFromReviews.toFixed(1);
 
   const { data: { user } } = await supabase.auth.getUser();
   const { data: userData } = user
@@ -324,7 +323,7 @@ export default async function AthleteProfilePage({
           <div className="flex flex-col sm:flex-row items-start gap-4 sm:gap-6 w-full min-w-0">
             {/* Photo */}
             <div className="shrink-0">
-              <ProfileImage
+              <ProfileImage guildFallback
                 src={athlete.photo_url}
                 alt={`${athlete.first_name} ${athlete.last_name}`}
                 focusX={athlete.photo_focus_x}
@@ -351,7 +350,9 @@ export default async function AthleteProfilePage({
               </div>
               
               <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-                <CoachSessionBadge totalSessions={completedSessions} size="lg" />
+                {completedSessions > 0 && (
+                  <Badge variant="outline">{completedSessions} completed {completedSessions === 1 ? 'session' : 'sessions'}</Badge>
+                )}
                 <SchoolLogo school={athlete.school} size="md" />
                 <Badge className={schoolBadgeClassName(schoolColor)}>
                   {athlete.school}
@@ -366,21 +367,15 @@ export default async function AthleteProfilePage({
                 )}
               </div>
 
-              {/* Rating summary only; full stars + comments are below in "What parents say" */}
-              <div className="flex items-center gap-2 flex-wrap">
-                <Star className="h-5 w-5 fill-accent text-accent" />
-                <span className="text-lg font-semibold">{rating}</span>
-                {reviewCount > 0 && (
+              {reviewCount > 0 && (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Star aria-hidden className="h-5 w-5 fill-accent text-accent" />
+                  <span className="text-lg font-semibold">{rating}</span>
                   <span className="text-muted-foreground">
                     ({reviewCount} {reviewCount === 1 ? 'review' : 'reviews'})
                   </span>
-                )}
-                {completedSessions > 0 && reviewCount === 0 && (
-                  <span className="text-muted-foreground">
-                    ({completedSessions} {completedSessions === 1 ? 'session' : 'sessions'})
-                  </span>
-                )}
-              </div>
+                </div>
+              )}
               {canStartBooking && (
                 <div className="mt-3 space-y-2">
                   <p className="text-sm text-zinc-300">{nextOpenLine || 'Ask for a time that works for you.'}</p>
@@ -392,30 +387,6 @@ export default async function AthleteProfilePage({
                   <a href="#coach-rates" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-light">See rates ↓</a>
                 </div>
               )}
-
-              <div className="flex items-center gap-3 rounded-lg border border-border/70 bg-muted/20 p-2.5 w-fit">
-                {/* Data URL generated server-side; no image optimization needed. */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={profileQrDataUrl}
-                  alt={`QR code for ${athleteName}'s coach profile`}
-                  width={72}
-                  height={72}
-                  className="h-[72px] w-[72px] rounded bg-white p-1"
-                />
-                <div className="max-w-[150px]">
-                  <p className="text-xs font-semibold text-foreground">Scan to view &amp; book</p>
-                  <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-                    Share this coach profile.
-                  </p>
-                  <Link
-                    href={`/qr/coach/${athlete.id}`}
-                    className="mt-1 inline-block text-[11px] font-medium text-accent underline"
-                  >
-                    Full-size QR
-                  </Link>
-                </div>
-              </div>
 
               {/* Certification Badges */}
               <div className="flex flex-wrap gap-2">
@@ -658,6 +629,30 @@ export default async function AthleteProfilePage({
           </CardContent>
         </Card>
       )}
+
+      <div className="flex items-center gap-3 rounded-lg border border-border/70 bg-muted/20 p-2.5 w-fit mb-6">
+        {/* Data URL generated server-side; no image optimization needed. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={profileQrDataUrl}
+          alt={`QR code for ${athleteName}'s coach profile`}
+          width={72}
+          height={72}
+          className="h-[72px] w-[72px] rounded bg-white p-1"
+        />
+        <div className="max-w-[150px]">
+          <p className="text-xs font-semibold text-foreground">Scan to view &amp; book</p>
+          <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+            Share this coach profile.
+          </p>
+          <Link
+            href={`/qr/coach/${athlete.id}`}
+            className="mt-1 inline-block text-[11px] font-medium text-accent underline"
+          >
+            Full-size QR
+          </Link>
+        </div>
+      </div>
 
       {/* What parents say — ratings and comments (anonymous; no names shown) */}
       {reviews.length > 0 && (

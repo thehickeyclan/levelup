@@ -126,7 +126,7 @@ export function storyReels<T extends StoryShoe>(rows: T[]): Reel<T>[] {
   add('grails', 'Rare pairs', isRare);
   add('offers', 'Offers', takesOffers);
   add('budget', 'Under $100', (p) => canBuy(p) && p.price_cents! < 10000);
-  add('collection', 'Collections', isCollection);
+  add('collection', 'Showcase', isCollection);
   for (const label of ['ASICS', 'Nike', 'adidas', 'RUDIS'])
     add(label, label, (p) => p.brand?.toLowerCase() === label.toLowerCase());
   return groups;

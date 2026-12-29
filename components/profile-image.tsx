@@ -15,6 +15,7 @@ export interface ProfileImageProps {
   rounded?: 'full' | 'lg' | 'md' | 'none';
   className?: string;
   /** Optional: size for the fallback placeholder to match. */
+  guildFallback?: boolean;
   fallbackIconClassName?: string;
   /**
    * `cover` fills the box (may crop). `contain` fits the whole image inside the box (letterboxing);
@@ -44,6 +45,7 @@ export function ProfileImage({
   focusY = 15,
   rounded = 'full',
   className,
+  guildFallback,
   fallbackIconClassName = 'h-1/3 w-1/3 text-muted-foreground',
   fit = 'cover',
 }: ProfileImageProps) {
@@ -62,9 +64,12 @@ export function ProfileImage({
           roundedCn,
           className
         )}
+        style={guildFallback ? { background: 'radial-gradient(ellipse at center, #32291b, #0b0a08 75%)' } : undefined}
         aria-hidden
       >
-        <User className={cn('shrink-0', fallbackIconClassName)} />
+        {guildFallback ? (
+          <img src="/logos/guild-mark.png" className="size-1/2 object-contain" alt="" />
+        ) : <User className={cn('shrink-0', fallbackIconClassName)} />}
       </div>
     );
   }

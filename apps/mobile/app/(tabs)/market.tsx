@@ -413,7 +413,7 @@ export default function MarketScreen() {
             </View>
             <View style={styles.row}>
               <Text style={styles.heading}>
-                {savedOnly ? 'Saved pairs' : filters.find((t) => t[0] === filter)?.[1] + ' pairs'} ·{' '}
+                {savedOnly ? 'Saved pairs' : filter === 'collection' ? 'Showcase' : filters.find((t) => t[0] === filter)?.[1] + ' pairs'} ·{' '}
                 {filtered.length}{stock.more ? ' shown' : ''}
               </Text>
               {reels[0] && (

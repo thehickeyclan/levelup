@@ -156,3 +156,9 @@ Trading visibility shipped to web in [#46](https://github.com/thehickeyclan/leve
 ## December 29 — Guest navigation candidate
 
 See the [mobile audit](UX-AUDIT-2026-12-29.md). Keep guest actions below both header rows, show all Market categories, label partial counts, increase storefront touch targets, fix the footer and align the request link with coach profiles. Group case variants in the location picker without changing venue records or session paths. Remove ambiguous rate wording from the checklist. No pricing or billing changes.
+
+## December 29 — Browse and profiles
+
+[#48](https://github.com/thehickeyclan/levelup/pull/48) merged at 02b74d51. Vercel production green. Preview at 375px restored the Buy Now query and 810px scroll offset after a photo tap and browser Back. At 390px the separate Story control opened the correct pair. Of 13 Buy Now galleries, only Matbourne and Aggressor 4 needed verified alternate covers. Original order stays intact.
+
+Next candidate aligns web Showcase with iPhone public collection pairs and keeps collector profiles accessible. Coach rate and availability precede QR sharing. Show completed sessions instead of milestone counts and ratings only with reviews. See the audit for photo permissions. Web and native type checks, 485 tests, mocked buyer/seller journeys and iOS export passed. Signed build and device review are separate.

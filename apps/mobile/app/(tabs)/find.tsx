@@ -1,9 +1,9 @@
+import { CoachPhoto } from '@/components/coach-photo';
 import { directoryResults, sessionsPath, type Directory, type SortBy } from '@/lib/training-directory';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   Linking,
   Pressable,
   RefreshControl,
@@ -299,17 +299,7 @@ export default function FindScreen() {
                     accessibilityRole="link"
                     accessibilityLabel={`View ${item.coach.first_name} ${item.coach.last_name}'s coach profile`}
                   >
-                    {item.coach.photo_url ? (
-                      <Image
-                        source={{ uri: item.coach.photo_url }}
-                        style={styles.sessionCoachAvatar}
-                        resizeMode="contain"
-                      />
-                    ) : (
-                      <View style={[styles.sessionCoachAvatar, styles.avatarPlaceholder]}>
-                        <Text style={styles.sessionCoachLetter}>{item.coach.first_name?.[0] ?? '?'}</Text>
-                      </View>
-                    )}
+                    <CoachPhoto src={item.coach.photo_url} style={styles.sessionCoachAvatar} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.sessionCoachName}>
                         {item.coach.first_name} {item.coach.last_name}
@@ -448,21 +438,15 @@ export default function FindScreen() {
           renderItem={({ item }) => (
             <View style={styles.coachRow}>
               <Pressable style={styles.coachIdentity} onPress={() => router.push(`/coach/${item.id}`)}>
-                {item.photo_url ? (
-                  <Image source={{ uri: item.photo_url }} style={styles.avatar} resizeMode="contain" />
-                ) : (
-                  <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                    <Text style={styles.avatarLetter}>{item.first_name?.[0] ?? '?'}</Text>
-                  </View>
-                )}
+                <CoachPhoto src={item.photo_url} style={styles.avatar} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>
                     {item.first_name} {item.last_name}
                   </Text>
                   <Text style={styles.meta}>{item.school ?? 'Coach'}</Text>
-                  {item.review_count ? (
+                  {item.review_count && item.average_rating != null ? (
                     <Text style={styles.meta}>
-                      ★ {Number(item.average_rating ?? 0).toFixed(1)} · {item.review_count} reviews
+                      ★ {Number(item.average_rating ?? 0).toFixed(1)} · {item.review_count} {item.review_count === 1 ? 'review' : 'reviews'}
                     </Text>
                   ) : null}
                   {item.venues.length ? <Text style={styles.meta}>{item.venues.map(v => v.name).join(' · ')}</Text> : null}

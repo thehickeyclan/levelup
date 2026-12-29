@@ -14,7 +14,7 @@ import {
   PostSheet,
   type MarketReel,
 } from '@/components/market/market-stories';
-import { storyReels, canTrade, takesOffers, photos, isRare } from '@/apps/mobile/lib/market-stories';
+import { storyReels, isCollection, canTrade, takesOffers, photos, isRare } from '@/apps/mobile/lib/market-stories';
 import { marketOrder, buyNow, matchesText } from '@/lib/market/discovery';
 import { Button } from '@/components/ui/button';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
@@ -27,7 +27,7 @@ import { matchesBrowseColorFilter } from '@/lib/market/color-family';
 import type { MarketBrowseListing } from '@/lib/market/browse-listings';
 import { filterCollectorsForListings, type MarketCollectorBrowse } from '@/lib/market/collector-browse';
 
-type TypeFilter = 'all' | 'buy' | 'offer' | 'trade' | 'collectors' | 'rare';
+type TypeFilter = 'all' | 'buy' | 'offer' | 'trade' | 'collectors' | 'collection' | 'rare';
 
 function sortListingsByNewest(listings: MarketBrowseListing[]): MarketBrowseListing[] {
   return [...listings].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
@@ -156,7 +156,7 @@ export function MarketBrowseClient({
       ? 'collectors'
       : rawType === 'sell'
         ? 'buy'
-        : ['all', 'buy', 'trade', 'offer', 'collectors', 'rare'].includes(rawType)
+        : ['all', 'buy', 'trade', 'offer', 'collectors', 'collection', 'rare'].includes(rawType)
           ? rawType
           : 'all'
   ) as TypeFilter;
@@ -191,7 +191,7 @@ export function MarketBrowseClient({
       if (!value || value === 'all') params.delete(key);
       else params.set(key, value);
       // Collection pairs have no price — drop stale price filters when switching tabs.
-      if (key === 'type' && value === 'collectors') {
+      if (key === 'type' && (value === 'collectors' || value === 'collection')) {
         params.delete('minPrice');
         params.delete('maxPrice');
       }
@@ -282,6 +282,7 @@ export function MarketBrowseClient({
     const result = sourceListings.filter((l) => {
       if ((savedOnly && !heartedIds?.has(l.id)) || (!stock.rows && !matchesText(l, query, size))) return false;
       if (type === 'all' && !savedOnly && !buyNow(l) && !canTrade(l) && !takesOffers(l)) return false;
+      if (type === 'collection' && !isCollection(l)) return false;
       if (type === 'buy' && !buyNow(l)) return false;
       if (type === 'offer' && !takesOffers(l)) return false;
       if (type === 'rare' && !isRare(l)) return false;
@@ -400,7 +401,7 @@ export function MarketBrowseClient({
           )}
         </div>
         <MarketFilters
-          type={type}
+          type={isCollectors ? 'collection' : type}
           brand={brand}
           color={color}
           size={size}
@@ -418,7 +419,8 @@ export function MarketBrowseClient({
             {savedOnly
               ? 'Saved pairs'
               : isCollectors
-                ? 'Collections'
+                ? 'Collectors'
+                : type === 'collection' ? 'Showcase'
                 : type === 'trade'
                   ? 'Trade floor'
                   : type === 'offer'
@@ -430,7 +432,11 @@ export function MarketBrowseClient({
                         : 'All pairs'}{' '}
             <small role="status">{isCollectors ? displayedCollectors.length : filtered.length}{stock.more ? ' shown' : ''}</small>
           </h2>
-          {reels.length > 0 && (
+          {isCollectors || type === 'collection' ? (
+            <button className="gm-watch" onClick={() => setParam('type', isCollectors ? 'collection' : 'collectors')}>
+              {isCollectors ? 'View pairs' : 'View collectors'} →
+            </button>
+          ) : reels.length > 0 && (
             <button className="gm-watch" onClick={() => setReel(reels[0])}>
               Watch stories →
             </button>

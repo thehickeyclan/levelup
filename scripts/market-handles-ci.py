@@ -116,11 +116,13 @@ def lookup(host, handle, role="service_role"):
             assert role == "service_role"
             return [r["seller_id"] for r in json.load(res)]
     except urllib.error.HTTPError as exc:
+        if exc.code == 503:
+            raise  # Schema cache isn't ready. Only the startup probe retries.
         assert role != "service_role" and exc.code in (401, 403), (exc.code, exc.read())
 
 
 def run(stack):
-    start(stack, db, "supabase/postgres:17.6.1.136",
+    start(stack, db, "supabase/postgres:17.6.1.136@sha256:f371b5f3f2ac0a05703f33d6e6134515fb2498cab708fb948a0aeb7481467c00",
           {"POSTGRES_PASSWORD": pw, "PGPASSWORD": pw, "POSTGRES_DB": "postgres", "PGPORT": "5432",
            "POSTGRES_HOST": "/var/run/postgresql", "POSTGRES_PORT": "5432", "JWT_EXP": "3600"},
           "postgres", "-c", "config_file=/etc/postgresql/postgresql.conf")
@@ -166,7 +168,7 @@ def run(stack):
          approve("fastfeet"), ("cancelled", ""))
     print("PASS overlapping folded claims, tenant separation, same-owner contention, competing approvals,"
           " rename, retired-name protection, rollback and cancellation")
-    start(stack, api, "postgrest/postgrest:v14.18",
+    start(stack, api, "postgrest/postgrest:v14.18@sha256:c7cd7e265a85b05248abf53f4473fcec7e327c282d0bd0cf60f1551996d09fcf",
           {"PGRST_DB_URI": f"postgres://authenticator:{pw}@{db}:5432/postgres",
            "PGRST_DB_SCHEMAS": "public", "PGRST_JWT_SECRET": key, "PGRST_DB_ANON_ROLE": "anon"})
     host = sp.check_output(["docker", "inspect", "-f",
@@ -178,7 +180,12 @@ def run(stack):
         except urllib.error.URLError:
             return False
 
-    wait_until(ready, 20)
+    try:
+        wait_until(ready, 25)
+    except TimeoutError:
+        logs = sp.run(["docker", "logs", "--tail", "6", api], capture_output=True, text=True)
+        print((logs.stdout + logs.stderr).replace(pw, "REDACTED").replace(key, "REDACTED"))
+        raise
     assert lookup(host, "matclub") == [uid(1)]
     for role in ("anon", "authenticated"):
         lookup(host, "matforce", role)
@@ -204,6 +211,11 @@ def run(stack):
     assert lookup(host, "matroom") == []
     assert sql(claim(2, "matroom")) == "conflict"
     assert sql(f"select count(*) from {table} where seller_id in ('{uid(1)}','{uid(5)}','{uid(6)}');") == "0"
+    assert sql(claim(8, "matchtime")) == "pending"
+    race(f"select id from public.users where id='{uid(8)}' for update;",
+         approve("matchtime"), (uid(8), None), wait=False)
+    sql(detach(8))
+    assert sql(approve("matchtime")) == ""
     print("PASS anonymization, concurrent deletion, detached history, pending cancellation and purge")
     # A hardened project may lack default privileges. Confirm that this is a real stop condition.
     sql(f"begin; revoke all on {table} from service_role;" + service + detach(7), prefix="", error="42501")

@@ -136,8 +136,13 @@ export default function ListingDetailClient() {
   const [activeImage, setActiveImage] = useState(0);
   const [following, setFollowing] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
-  const [selectedSizeUs, setSelectedSizeUs] = useState<number | null>(null);
   const [inventorySizes, setInventorySizes] = useState<ListingSizeRow[]>([]);
+  const selectedSizeUs = selectInStock(inventorySizes, preferredSize);
+  const selectSize = (value: number) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('size', String(value));
+    window.history.replaceState(null, '', url);
+  };
   const [loadError, setLoadError] = useState<string | null>(null);
   const gallery = useRef<HTMLDivElement>(null);
   const zoom = useRef<HTMLDialogElement>(null);
@@ -178,7 +183,6 @@ export default function ListingDetailClient() {
         const listingWear = (d.listing.wear_state as string) || 'used';
         const multiSize = supportsMultiSizeInventory(listingWear);
         setInventorySizes(multiSize ? sizes : []);
-        setSelectedSizeUs(multiSize ? selectInStock(sizes, preferredSize) : null);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -186,7 +190,7 @@ export default function ListingDetailClient() {
         setLoadError(err instanceof Error ? err.message : 'Could not load listing');
       });
     return () => { cancelled = true; };
-  }, [id, preferredSize]);
+  }, [id]);
 
   const toggleFollow = async () => {
     if (!data || data.viewer?.isSeller) return;
@@ -623,7 +627,7 @@ export default function ListingDetailClient() {
                 <ListingSizePicker
                   sizes={inventorySizes}
                   value={selectedSizeUs}
-                  onChange={setSelectedSizeUs}
+                  onChange={selectSize}
                 />
               </div>
             )}
@@ -705,7 +709,7 @@ export default function ListingDetailClient() {
             )}
             <ListingSellerCard sellerId={sellerId} displayName={sellerDisplayName} stats={stats} />
             <PairDescription
-              key={id}
+              key={'description-' + id}
               id={id}
               text={description}
               editable={canEdit && !l.reserved}
@@ -714,7 +718,8 @@ export default function ListingDetailClient() {
             <h2 className="text-lg font-semibold">Public questions</h2>
             {sellerId && (
               <ListingQaSection
-                key={id}
+                key={'questions-' + id}
+                preferredSize={selectedSizeUs ?? requestedSize(preferredSize)}
                 listingId={id}
                 sellerId={sellerId}
                 allowDM={isActive && (!isCollection || (collectionOffersOpen && l.accepts_offers !== false))}
@@ -729,7 +734,7 @@ export default function ListingDetailClient() {
             {!isSeller && (
               <div className="text-xs text-muted-foreground space-y-2">
                 <p>{safetyTip}</p>
-                <ReportPair key={id} id={id} signedIn={!!data.viewer?.authenticated} />
+                <ReportPair key={id} id={id} preferredSize={selectedSizeUs ?? requestedSize(preferredSize)} signedIn={!!data.viewer?.authenticated} />
               </div>
             )}
             {isSeller && (

@@ -164,7 +164,7 @@ export function MarketHelp({ close }: { close: () => void }) {
     </Sheet>
   );
 }
-export function ReportPair({ id, signedIn }: { id: string; signedIn: boolean }) {
+export function ReportPair({ id, signedIn, preferredSize }: { id: string; signedIn: boolean; preferredSize?: number | null }) {
   const [state, set] = useState<'ask' | 'choose' | 'sending' | 'sent' | 'failed'>('ask');
   async function report(reason: string) {
     set('sending');
@@ -184,7 +184,7 @@ export function ReportPair({ id, signedIn }: { id: string; signedIn: boolean }) 
     return (
       <Link
         className="inline-flex min-h-11 items-center gap-2 text-sm underline"
-        href={'/login?redirect=' + encodeURIComponent('/market/listing/' + id)}
+        href={'/login?redirect=' + encodeURIComponent('/market/listing/' + id + sizeSuffix(preferredSize))}
       >
         <Flag size={14} /> Sign in to report
       </Link>
@@ -398,7 +398,7 @@ export function ShoeStory({
           </div>
           {feedback?.id === item.id && <small role="status">{feedback.message}</small>}
           {reporting ? (
-            <ReportPair key={item.id} id={item.id} signedIn={signedIn} />
+            <ReportPair key={item.id} id={item.id} preferredSize={preferredSize} signedIn={signedIn} />
           ) : (
             <div className="gm-skip">
               <button onClick={() => go(-1, true)} disabled={at.pair === 0}>

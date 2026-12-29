@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Heart, Images, Play } from 'lucide-react';
 import type { MarketBrowseListing } from '@/lib/market/browse-listings';
 import {
+  cardCover,
   canBuy,
   pairLabel,
   offerLabel,
@@ -27,21 +28,23 @@ export function MarketListingCard({
   onHeartToggle: (id: string) => void;
   open: () => void;
 }) {
+  const href = '/market/listing/' + listing.id + sizeSuffix(preferredSize);
   const shots = photos(listing),
     title = shoeName(listing);
   return (
     <article className="gm-card">
       <div className="gm-cover">
         {shots.length ? (
-          <button className="gm-play" onClick={open} aria-label={'Open ' + title + ' story'}>
-            <img src={shots[0]} loading="lazy" alt={title} />
-            <span>
-              <Play size={11} fill="currentColor" />
-              {shots.length > 1 ? shots.length + ' photos' : 'Story'}
-            </span>
-          </button>
+          <>
+            <Link className="gm-play" href={href} aria-label={'View ' + title}>
+              <img src={cardCover(listing)} loading="lazy" alt={title} />
+            </Link>
+            <button className="gm-story-button" onClick={open} aria-label={'Watch ' + title + ' story'}>
+              <span><Play size={11} fill="currentColor" />Story</span>
+            </button>
+          </>
         ) : (
-          <Link className="gm-missing" href={'/market/listing/' + listing.id + sizeSuffix(preferredSize)}>
+          <Link className="gm-missing" href={href}>
             <Images size={22} /> View pair
           </Link>
         )}
@@ -54,7 +57,7 @@ export function MarketListingCard({
           <Heart size={19} fill={hearted ? '#bb2946' : 'none'} />
         </button>
       </div>
-      <Link className="gm-info" href={'/market/listing/' + listing.id + sizeSuffix(preferredSize)}>
+      <Link className="gm-info" href={href}>
         <h3>{title}</h3>
         <p>
           {sizeLabel(listing)} · {wearLabel(listing)}

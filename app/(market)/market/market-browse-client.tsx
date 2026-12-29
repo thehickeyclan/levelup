@@ -1,5 +1,6 @@
 'use client';
 
+import { rememberBrowse, useBrowseRestore } from '@/lib/market/browse-return';
 import { searchSize, sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -245,6 +246,7 @@ export function MarketBrowseClient({
       return res.json();
     },
   );
+  useBrowseRestore(stock, signedIn, savedOnly, setSavedOnly, heartedIds !== null);
   const sourceListings = isCollectors ? collectionListings : stock.rows || initialListings;
 
   const filteredCollectionListings = useMemo(() => {
@@ -328,7 +330,12 @@ export function MarketBrowseClient({
     if (i >= 0) setReel({ key: 'feed', label: 'Shoe stories', pairs: sequence.slice(i, i + 12) });
   }
   return (
-    <div className="gm-store min-h-screen bg-background pb-24">
+    <div className="gm-store min-h-screen bg-background pb-24" onClickCapture={event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
+      const id = link?.pathname.match(/^\/market\/listing\/([a-f0-9-]{36})$/i)?.[1];
+      if (id && link?.origin === window.location.origin) rememberBrowse(id, savedOnly, stock.rows?.length ?? 0);
+    }}>
       <div className="mx-auto max-w-6xl px-4">
         <div className="gm-top">
           <div>

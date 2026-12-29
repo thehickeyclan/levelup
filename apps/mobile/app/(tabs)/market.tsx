@@ -33,6 +33,7 @@ import {
   takesOffers,
   isCollection,
   isRare,
+  cardCover,
   storyReels,
   shoeName,
   sizeLabel,
@@ -330,7 +331,7 @@ export default function MarketScreen() {
                     onPress={() => open(r)}
                   >
                     <View style={styles.ring}>
-                      <Image style={styles.round} source={{ uri: photos(r.pairs[0])[0] }} />
+                      {r.cover ? <Image style={styles.round} source={{ uri: r.cover }} /> : <Ionicons name="play" size={22} color="#111" />}
                     </View>
                     <Text style={styles.caption}>{r.label}</Text>
                   </Pressable>
@@ -434,20 +435,21 @@ export default function MarketScreen() {
               <Pressable
                 style={styles.fill}
                 accessibilityRole="button"
-                accessibilityLabel={'Open ' + shoeName(item) + ' story'}
-                onPress={() => show(item)}
+                accessibilityLabel={'View ' + shoeName(item)}
+                onPress={() => router.push(`/listing/${item.id}${sizeSuffix(preferredSize)}`)}
               >
                 {photos(item).length ? (
-                  <>
-                    <Image style={StyleSheet.absoluteFill} source={{ uri: photos(item)[0] }} />
-                    <Text style={styles.play}>
-                      ▶ {photos(item).length > 1 ? photos(item).length + ' photos' : 'Story'}
-                    </Text>
-                  </>
+                  <Image style={[StyleSheet.absoluteFill, { backgroundColor: 'white' }]} resizeMode="contain" source={{ uri: cardCover(item) }} />
                 ) : (
                   <Text style={styles.short}>View pair</Text>
                 )}
               </Pressable>
+              {photos(item).length > 0 && (
+                <Pressable style={styles.storyButton} accessibilityRole="button"
+                  accessibilityLabel={'Watch ' + shoeName(item) + ' story'} onPress={() => show(item)}>
+                  <Text style={styles.play}>▶ Story</Text>
+                </Pressable>
+              )}
               <Pressable
                 style={styles.heart}
                 accessibilityRole="button"
@@ -665,10 +667,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: '#fffffff2',
   },
+  storyButton: { position: 'absolute', bottom: 0, left: 0, padding: 8, minHeight: 44, justifyContent: 'center' },
   play: {
-    position: 'absolute',
-    bottom: 10,
-    left: 9,
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 13,

@@ -18,7 +18,7 @@ export type StoryShoe = {
   status?: string | null;
   created_at?: string;
 };
-export type Reel<T extends StoryShoe = StoryShoe> = { key: string; label: string; pairs: T[] };
+export type Reel<T extends StoryShoe = StoryShoe> = { key: string; label: string; pairs: T[]; cover?: string };
 export const canBuy = (p: StoryShoe) => p.listing_type === 'sell' && (p.price_cents ?? 0) > 0;
 export const canTrade = (p: Pick<StoryShoe, 'listing_type' | 'open_to_trade'>) =>
   p.listing_type === 'trade' || (p.listing_type === 'sell' && p.open_to_trade === true);
@@ -70,6 +70,28 @@ export function photos(p: StoryShoe) {
     ...new Set([p.primary_image_url, ...(p.story_images ?? [])].filter((url): url is string => !!url)),
   ].slice(0, 6);
 }
+
+// Reviewed public photos, December 29. Never infer roles from upload position.
+// Match both the existing cover and an exact side view within the same listing.
+// Changes to the seller's cover or removal of the photo retire the exception.
+const reviewed: Record<string, [string, string]> = {
+  'a49f7751-2fcc-4331-8572-09df333b617b': [
+    '45390140-5490-4f81-81a4-c5444fc10efe-clean.jpg',
+    '164b3125-a803-4c05-b573-341584409dd3-clean.jpg',
+  ],
+  'e7e6c672-02c7-40a3-999e-edb38a511ffc': [
+    '6350bf35-4b62-415e-8f98-183fb4e2839b-clean.jpg',
+    '55b873f4-4cf1-459a-8c40-34462c1f901c-clean.jpg',
+  ],
+};
+
+export function cardCover(pair: StoryShoe) {
+  const shots = photos(pair);
+  const match = reviewed[pair.id];
+  if (!match || !shots[0]?.endsWith('/' + match[0])) return shots[0];
+  return shots.find(url => url.endsWith('/' + match[1])) ?? shots[0];
+}
+
 export function storyReels<T extends StoryShoe>(rows: T[]): Reel<T>[] {
   const seen = new Set<string>();
   const shoes = [...rows]
@@ -84,7 +106,7 @@ export function storyReels<T extends StoryShoe>(rows: T[]): Reel<T>[] {
   function add(key: string, label: string, test: (item: T) => boolean) {
     const pairs = shoes.filter(test).slice(0, 12);
     if (!pairs.length) return;
-    const cover = pairs.findIndex((p) => !covers.has(p.id));
+    const cover = pairs.findIndex((p) => !covers.has(cardCover(p).split('?')[0]));
     if (cover > 0 && key !== 'latest') pairs.unshift(...pairs.splice(cover, 1));
     if (
       groups.some(
@@ -93,8 +115,10 @@ export function storyReels<T extends StoryShoe>(rows: T[]): Reel<T>[] {
       )
     )
       return;
-    covers.add(pairs[0].id);
-    groups.push({ key, label, pairs });
+    // Keep every distinct reel accessible even when it has no unique cover left.
+    const image = cover < 0 ? undefined : cardCover(pairs[0]);
+    if (image) covers.add(image.split('?')[0]);
+    groups.push({ key, label, pairs, cover: image });
   }
   add('latest', 'Latest', () => true);
   add('trade', 'Trades', canTrade);

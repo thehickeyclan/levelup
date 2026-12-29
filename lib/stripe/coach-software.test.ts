@@ -1,3 +1,4 @@
+import type { StartRecord } from './subscription-start';
 import { stripeSandbox } from './sandbox';
 import { describe, it, expect, vi } from 'vitest';
 import type Stripe from 'stripe';
@@ -15,12 +16,21 @@ const business: Business = {
   account: 'acct_gym',
   customer: 'cus_gym',
   priceId: 'price_1',
+  agreement: {
+    id: 'terms1',
+    plan: 'solo',
+    priceId: 'price_1',
+    customer: 'cus_gym',
+    account: 'acct_gym',
+    acceptedAt: 100,
+  },
 };
 const booking = { id: 'b1', cents: 6000, business: 'gym', checkout: 'cs_1' };
 function fixture() {
   const stripe = stripeSandbox('sk_test_fixture');
   const event = {
     type: 'checkout.session.completed',
+    created: 110,
     account: 'acct_gym',
     livemode: false,
     data: { object: { id: 'cs_1' } },
@@ -36,6 +46,7 @@ function fixture() {
   const session = {
     livemode: false,
     mode: 'payment',
+    created: 105,
     currency: 'usd',
     payment_status: 'paid',
     status: 'complete',
@@ -61,34 +72,55 @@ function fixture() {
     customer: 'cus_gym',
     livemode: false,
     status: 'active',
-    metadata: { guild_business: 'gym' },
-    items: { data: [{ price }] },
+    metadata: { guild_business: 'gym', plan: 'solo', first_booking: 'b1', agreement: 'terms1' },
+    items: { data: [{ price, quantity: 1 }] },
   };
   const checkout = vi.fn(),
     subscribe = vi.fn(async () => sub),
     update = vi.fn();
+  const history: (typeof sub)[] = [];
   Object.assign(stripe, {
     accounts: { retrieve: async () => merchant, create: vi.fn() },
     checkout: { sessions: { create: checkout, retrieve: async () => session } },
     prices: { retrieve: async () => price },
     customers: {
       retrieve: async () => ({
+        id: 'cus_gym',
+        livemode: false,
         metadata: { guild_business: 'gym' },
         invoice_settings: { default_payment_method: 'pm_gym' },
       }),
     },
-    subscriptions: { create: subscribe, retrieve: async () => sub, update },
+    subscriptions: {
+      list: async () => ({ data: history, has_more: false }),
+      create: subscribe,
+      retrieve: async () => sub,
+      update,
+    },
   });
-  let claimed = false;
+  const records = new Map<string, StartRecord>();
   const journal = {
-    claimStart: vi.fn(async () => {
-      if (claimed) return false;
-      claimed = true;
+    read: vi.fn(async (id: string) => records.get(id) ?? null),
+    compareAndSet: vi.fn(async (id: string, version: number | null, next: StartRecord) => {
+      if ((records.get(id)?.version ?? null) !== version) return false;
+      records.set(id, next);
       return true;
     }),
-    record: vi.fn(),
   };
-  return { stripe, merchant, event, session, price, checkout, subscribe, update, journal };
+  return {
+    stripe,
+    merchant,
+    event,
+    session,
+    price,
+    checkout,
+    subscribe,
+    update,
+    journal,
+    records,
+    sub,
+    history,
+  };
 }
 describe('Independent coach software in Stripe test mode', () => {
   it('never uses a production client or the previous transfer account', async () => {
@@ -112,37 +144,58 @@ describe('Independent coach software in Stripe test mode', () => {
     ['solo', 2000],
     ['club', 4900],
   ] as const)('starts %s once on a verified first payment', async (plan, cents) => {
-    const { stripe, subscribe, price, journal, event } = fixture();
+    const { stripe, subscribe, price, journal, event, sub, records } = fixture();
+    sub.metadata.plan = plan;
     price.unit_amount = cents;
     await Promise.all(
-      [1, 2].map(() => firstPaidBooking(stripe, event, { ...business, plan }, booking, journal)),
+      [1, 2].map(() =>
+        firstPaidBooking(
+          stripe,
+          event,
+          { ...business, plan, agreement: { ...business.agreement!, plan } },
+          booking,
+          journal,
+        ),
+      ),
     );
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(subscribe).toHaveBeenCalledWith(
       expect.objectContaining({ customer: 'cus_gym', items: [{ price: 'price_1', quantity: 1 }] }),
       { idempotencyKey: 'guild-subscription-gym' },
     );
-    expect(journal.record).toHaveBeenCalledWith('gym', 'sub_1', 'active');
+    expect(records.get('gym')).toMatchObject({ subscription: 'sub_1', providerStatus: 'active' });
   });
-  it.each(['checkout.session.expired', 'checkout.session.async_payment_failed', 'payment_intent.payment_failed', 'payment_intent.canceled'] as const)(
-    'never starts billing for %s', async type => {
-      const { stripe, subscribe, journal, event } = fixture();
-      await firstPaidBooking(stripe, { ...event, type } as Stripe.Event, business, booking, journal);
-      expect(journal.claimStart).not.toHaveBeenCalled();
-      expect(subscribe).not.toHaveBeenCalled();
-    }
-  );
-  it.each(['canceled', 'requires_payment_method', 'processing'])('rejects a %s payment behind checkout', async status => {
-    const { stripe, subscribe, journal, event, session } = fixture();
-    session.payment_intent.status = status;
-    await firstPaidBooking(stripe, event, business, booking, journal);
-    expect(journal.claimStart).not.toHaveBeenCalled();
+  it.each([
+    'checkout.session.expired',
+    'checkout.session.async_payment_failed',
+    'payment_intent.payment_failed',
+    'payment_intent.canceled',
+  ] as const)('never starts billing for %s', async (type) => {
+    const { stripe, subscribe, journal, event } = fixture();
+    await firstPaidBooking(stripe, { ...event, type } as Stripe.Event, business, booking, journal);
+    expect(journal.compareAndSet).not.toHaveBeenCalled();
     expect(subscribe).not.toHaveBeenCalled();
   });
+  it.each(['canceled', 'requires_payment_method', 'processing'])(
+    'rejects a %s payment behind checkout',
+    async (status) => {
+      const { stripe, subscribe, journal, event, session } = fixture();
+      session.payment_intent.status = status;
+      await firstPaidBooking(stripe, event, business, booking, journal);
+      expect(journal.compareAndSet).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    },
+  );
   it('rejects an incorrect rate before charging', async () => {
     const { stripe, subscribe, journal, event } = fixture();
     await expect(
-      firstPaidBooking(stripe, event, { ...business, plan: 'club' }, booking, journal),
+      firstPaidBooking(
+        stripe,
+        event,
+        { ...business, plan: 'club', agreement: { ...business.agreement!, plan: 'club' } },
+        booking,
+        journal,
+      ),
     ).rejects.toThrow();
     expect(subscribe).not.toHaveBeenCalled();
   });
@@ -173,5 +226,81 @@ describe('Independent coach software in Stripe test mode', () => {
       { pause_collection: { behavior: 'void' } },
       { pause_collection: '' },
     ]);
+  });
+});
+describe('sandbox start reconciliation', () => {
+  it('recovers a lost response from provider history without a second create', async () => {
+    const { stripe, event, journal, subscribe, sub, history, records } = fixture();
+    subscribe.mockImplementationOnce(async () => {
+      history.push(sub);
+      throw Error('timeout');
+    });
+    const run = () => firstPaidBooking(stripe, event, business, booking, journal);
+    await expect(run()).rejects.toThrow('timeout');
+    await Promise.all([run(), run()]);
+    await run();
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(records.get('gym')?.subscription).toBe(sub.id);
+  });
+  it('retries a timeout before creation using identical parameters and key', async () => {
+    const { stripe, event, journal, subscribe, records } = fixture();
+    subscribe.mockRejectedValueOnce(Error('timeout'));
+    const run = () => firstPaidBooking(stripe, event, business, booking, journal);
+    await expect(run()).rejects.toThrow('timeout');
+    await run();
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(subscribe.mock.calls[1]).toEqual(subscribe.mock.calls[0]);
+    expect(records.get('gym')?.subscription).toBe('sub_1');
+  });
+  it('never recreates an ambiguous old start, but can reconcile it later', async () => {
+    const { stripe, event, journal, subscribe, records, history, sub } = fixture();
+    subscribe.mockRejectedValueOnce(Error('timeout'));
+    const run = () => firstPaidBooking(stripe, event, business, booking, journal);
+    await expect(run()).rejects.toThrow('timeout');
+    records.get('gym')!.started -= 3600001;
+    await expect(run()).rejects.toThrow('Reconcile');
+    history.push(sub);
+    await run();
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(records.get('gym')?.subscription).toBe('sub_1');
+  });
+  it('recovers after journal write failure with the original provider result', async () => {
+    const { stripe, event, journal, subscribe, records, history, sub } = fixture();
+    const save = journal.compareAndSet.getMockImplementation()!;
+    journal.compareAndSet.mockImplementationOnce(save).mockRejectedValueOnce(Error('write failed'));
+    const run = () => firstPaidBooking(stripe, event, business, booking, journal);
+    await expect(run()).rejects.toThrow('write failed');
+    history.push(sub);
+    await run();
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(records.get('gym')?.subscription).toBe('sub_1');
+  });
+  it.each(['incomplete', 'past_due', 'canceled', 'incomplete_expired'])(
+    'records %s without restarting',
+    async (status) => {
+      const { stripe, event, journal, subscribe, sub, records } = fixture();
+      sub.status = status;
+      await firstPaidBooking(stripe, event, business, booking, journal);
+      await firstPaidBooking(stripe, event, business, booking, journal);
+      expect(subscribe).toHaveBeenCalledTimes(1);
+      expect(records.get('gym')?.providerStatus).toBe(status);
+    },
+  );
+  it('does not enroll a legacy customer or bill a canceled booking', async () => {
+    const { stripe, event, journal, subscribe, session } = fixture();
+    await firstPaidBooking(stripe, event, { ...business, agreement: undefined }, booking, journal);
+    await firstPaidBooking(stripe, event, { ...business, subscription: 'current' }, booking, journal);
+    await firstPaidBooking(stripe, event, business, { ...booking, cancelled: true }, journal);
+    session.created = 99;
+    await firstPaidBooking(stripe, event, business, booking, journal);
+    expect(journal.read).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+  it('does not replace another agreement or adopt a different customer subscription', async () => {
+    const { stripe, event, journal, subscribe, history, sub } = fixture();
+    sub.metadata.agreement = 'previous-contract';
+    history.push(sub);
+    await expect(firstPaidBooking(stripe, event, business, booking, journal)).rejects.toThrow('existing');
+    expect(subscribe).not.toHaveBeenCalled();
   });
 });

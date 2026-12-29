@@ -1,3 +1,4 @@
+import { reconcileStart, type StartJournal } from './subscription-start';
 import type Stripe from 'stripe';
 import { requireTestMode } from './sandbox';
 
@@ -9,8 +10,17 @@ export type Business = {
   customer: string; // Software customer on Guild's account
   priceId: string;
   subscription?: string;
+  // Server-owned, explicit opt-in only. Existing businesses lack this grant.
+  agreement?: {
+    id: string;
+    plan: keyof typeof plans;
+    priceId: string;
+    acceptedAt: number;
+    customer: string;
+    account: string;
+  };
 };
-type Booking = { id: string; business: string; cents: number; checkout?: string };
+type Booking = { id: string; business: string; cents: number; checkout?: string; cancelled?: boolean };
 
 export function startMerchant(stripe: Stripe, businessId: string) {
   requireTestMode(stripe);
@@ -77,13 +87,21 @@ export async function firstPaidBooking(
   event: Stripe.Event,
   business: Business,
   booking: Booking,
-  journal: {
-    claimStart: (businessId: string, bookingId: string) => Promise<boolean>;
-    record: (businessId: string, subscription: string, status: string) => Promise<void>;
-  },
+  journal: StartJournal,
 ) {
   requireTestMode(stripe);
   if (
+    !business.agreement?.id ||
+    business.agreement.plan !== business.plan ||
+    business.agreement.priceId !== business.priceId ||
+    business.agreement.customer !== business.customer ||
+    business.agreement.account !== business.account ||
+    !Number.isSafeInteger(business.agreement.acceptedAt) ||
+    business.agreement.acceptedAt <= 0 ||
+    !Number.isSafeInteger(event.created) ||
+    event.created < business.agreement.acceptedAt ||
+    !booking.id ||
+    booking.cancelled ||
     business.subscription ||
     !business.account ||
     !business.customer ||
@@ -104,6 +122,8 @@ export async function firstPaidBooking(
   const pi = session.payment_intent;
   if (
     session.livemode !== false ||
+    !Number.isSafeInteger(session.created) ||
+    session.created < business.agreement.acceptedAt ||
     session.mode !== 'payment' ||
     session.payment_status !== 'paid' ||
     session.status !== 'complete' ||
@@ -132,6 +152,7 @@ export async function firstPaidBooking(
     stripe.customers.retrieve(business.customer),
   ]);
   if (
+    price.id !== business.priceId ||
     !price.active ||
     price.livemode !== false ||
     price.currency !== 'usd' ||
@@ -140,22 +161,13 @@ export async function firstPaidBooking(
     price.recurring.interval_count !== 1 ||
     price.recurring.usage_type !== 'licensed' ||
     customer.deleted ||
+    customer.livemode !== false ||
+    customer.id !== business.customer ||
     customer.metadata.guild_business !== business.id ||
     !customer.invoice_settings.default_payment_method
   )
     throw Error('Verify subscription setup');
-  if (!(await journal.claimStart(business.id, booking.id))) return;
-  const subscription = await stripe.subscriptions.create(
-    {
-      customer: business.customer,
-      items: [{ price: price.id, quantity: 1 }],
-      payment_behavior: 'default_incomplete',
-      metadata: { guild_business: business.id, plan: business.plan },
-    },
-    { idempotencyKey: 'guild-subscription-' + business.id },
-  );
-  await journal.record(business.id, subscription.id, subscription.status);
-  return subscription.id;
+  return reconcileStart(stripe, business, booking.id, booking.checkout, journal);
 }
 
 // Only future invoices are voided. Preserve the current paid period and

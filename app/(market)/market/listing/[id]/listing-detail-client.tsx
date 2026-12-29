@@ -1,5 +1,6 @@
 'use client';
 
+import { requestedSize, selectInStock, sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { saleSteps, sellerSteps, sellerFees, tradeFees } from '@/apps/mobile/lib/market-terms';
 import { ReportPair } from '@/components/market/market-stories';
 import { safetyTip, dollars } from '@/apps/mobile/lib/market-stories';
@@ -7,7 +8,7 @@ import { safetyTip, dollars } from '@/apps/mobile/lib/market-stories';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { ArrowLeft, MessageCircle, Heart, Share2, ChevronLeft, ChevronRight, X, Expand } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ListingSellerCard } from '@/components/market/listing-seller-card';
@@ -109,6 +110,7 @@ import { OfferFormClient } from './offer/offer-form-client';
 import { RelatedPairs } from '@/components/market/related-pairs';
 export default function ListingDetailClient() {
   const params = useParams();
+  const preferredSize = useSearchParams().get('size');
   const id = params.id as string;
 
   const [offering, offer] = useState(false);
@@ -149,6 +151,7 @@ export default function ListingDetailClient() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     setLoadError(null);
     void fetch(`/api/market/listings/${id}`)
       .then(async (r) => {
@@ -159,6 +162,7 @@ export default function ListingDetailClient() {
         return d;
       })
       .then((d) => {
+        if (cancelled) return;
         setData(d);
         if (
           d.viewer?.isSeller &&
@@ -174,14 +178,15 @@ export default function ListingDetailClient() {
         const listingWear = (d.listing.wear_state as string) || 'used';
         const multiSize = supportsMultiSizeInventory(listingWear);
         setInventorySizes(multiSize ? sizes : []);
-        const firstAvailable = multiSize ? sizes.find((row) => row.quantity > 0) : undefined;
-        setSelectedSizeUs(sizes.length === 1 ? (firstAvailable?.size_us ?? null) : null);
+        setSelectedSizeUs(multiSize ? selectInStock(sizes, preferredSize) : null);
       })
       .catch((err) => {
+        if (cancelled) return;
         setData(null);
         setLoadError(err instanceof Error ? err.message : 'Could not load listing');
       });
-  }, [id]);
+    return () => { cancelled = true; };
+  }, [id, preferredSize]);
 
   const toggleFollow = async () => {
     if (!data || data.viewer?.isSeller) return;
@@ -376,7 +381,8 @@ export default function ListingDetailClient() {
     accepts_offers: l.accepts_offers as boolean,
   });
   const viewerId = (data.viewer as { id?: string })?.id;
-  const askPath = '/market/listing/' + id + '/offer';
+  const pairSize = sizeSuffix(selectedSizeUs ?? preferredSize);
+  const askPath = '/market/listing/' + id + '/offer' + pairSize;
   const signIn = '/login?redirect=' + encodeURIComponent(askPath);
   const description = sanitizeBuyerListingDescription(l.description as string, displayTitle);
   const title = [l.brand, displayTitle].filter(Boolean).join(' ');
@@ -659,7 +665,7 @@ export default function ListingDetailClient() {
               ) : (
                 <Link
                   className="text-sm font-semibold py-3 text-center"
-                  href={'/login?redirect=' + encodeURIComponent('/market/listing/' + id)}
+                  href={'/login?redirect=' + encodeURIComponent('/market/listing/' + id + pairSize)}
                 >
                   Message Seller · Private DM
                 </Link>
@@ -678,7 +684,7 @@ export default function ListingDetailClient() {
                     pendingOffer={null}
                     myListings={[]}
                     embedded
-                    initialSize={selectedSizeUs}
+                    initialSize={selectedSizeUs ?? requestedSize(preferredSize)}
                     listing={{
                       id,
                       model: displayTitle,
@@ -691,6 +697,7 @@ export default function ListingDetailClient() {
                       priceCents,
                       shippingCents,
                       sizes: inventorySizes.filter((x) => x.quantity > 0).map((x) => x.size_us),
+                      soldOut: inventorySizes.length > 0 && !inventorySizes.some((row) => row.quantity > 0),
                     }}
                   />
                 </div>

@@ -1,3 +1,4 @@
+import { requestedSize, selectInStock, sizeSuffix } from '@/lib/market-intent';
 import { Ionicons } from '@expo/vector-icons';
 import { descriptionHint } from '@/lib/shoe-wizard';
 import { Protection } from '@/components/protection';
@@ -83,13 +84,14 @@ type Seller = {
 };
 
 export default function ListingDetailScreen() {
-  const { id, published } = useLocalSearchParams<{ id: string; published?: string }>();
+  const { id, published, size: requested } = useLocalSearchParams<{ id: string; published?: string; size?: string }>();
   const router = useRouter();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
   type Stock = { size_us: number; quantity: number };
   const [stock, setStock] = useState<Stock[]>([]);
   const [sizeUs, setSizeUs] = useState<number | null>(null);
+  const returnToPair = { listing: id, size: (sizeUs ?? requestedSize(requested))?.toString() };
   const [listing, setListing] = useState<Listing | null>(null);
   const [seller, setSeller] = useState<Seller | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +124,7 @@ export default function ListingDetailScreen() {
         }>(`/api/market/listings/${id}`);
         if (!cancelled) {
           setStock(res.sizes ?? []);
-          setSizeUs(null);
+          setSizeUs(selectInStock(res.sizes ?? [], requested));
           setListing(res.listing);
           setValueReference(res.value_reference ?? null);
           setValueEvidence(res.value_evidence ?? null);
@@ -138,7 +140,7 @@ export default function ListingDetailScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, requested]);
 
   const images = useMemo(() => {
     const rows = [...(listing?.market_listing_images ?? [])].sort(
@@ -179,7 +181,7 @@ export default function ListingDetailScreen() {
   const canMakeOffer = active && !isOwner && (canTrade(pair) || takesOffers(pair));
   const { action: offerLabel, availability } = dealOptions(pair);
   async function toggleFollow() {
-    if (!session) return promptSignIn(router, 'favorite this pair');
+    if (!session) return promptSignIn(router, 'favorite this pair', returnToPair);
     if (savingFollow) return;
     setSavingFollow(true);
     setError(null);
@@ -194,7 +196,7 @@ export default function ListingDetailScreen() {
   }
 
   async function messageSeller() {
-    if (!session) return promptSignIn(router, 'message the seller');
+    if (!session) return promptSignIn(router, 'message the seller', returnToPair);
     if (openingDM) return;
     setOpeningDM(true);
     try {
@@ -211,7 +213,7 @@ export default function ListingDetailScreen() {
   }
 
   async function askSeller() {
-    if (!session) return promptSignIn(router, 'post a public question');
+    if (!session) return promptSignIn(router, 'post a public question', returnToPair);
     const text = question.trim();
     if (!text || sendingQuestion) return;
     setSendingQuestion(true);
@@ -236,7 +238,7 @@ export default function ListingDetailScreen() {
   }
 
   async function buyNow() {
-    if (!session) return promptSignIn(router, 'buy this pair');
+    if (!session) return promptSignIn(router, 'buy this pair', returnToPair);
     if (checkingOut || (stock.length && !sizeUs)) return;
     setCheckingOut(true);
     setError(null);
@@ -508,7 +510,7 @@ export default function ListingDetailScreen() {
                     canBuy ? styles.actionButtonSecondary : styles.actionButtonPrimary,
                   ]}
                   onPress={() =>
-                    session ? router.push(`/make-offer/${id}`) : promptSignIn(router, 'make an offer')
+                    session ? router.push(`/make-offer/${id}${sizeSuffix(returnToPair.size)}`) : promptSignIn(router, 'make an offer', returnToPair)
                   }
                 >
                   <Text style={[styles.buttonText, canBuy && styles.actionButtonSecondaryText]}>
@@ -538,7 +540,7 @@ export default function ListingDetailScreen() {
                 <Pressable
                   style={[styles.actionButton, styles.actionButtonSecondary]}
                   onPress={() =>
-                    session ? setAskPublicly(!askPublicly) : promptSignIn(router, 'ask publicly')
+                    session ? setAskPublicly(!askPublicly) : promptSignIn(router, 'ask publicly', returnToPair)
                   }
                 >
                   <Text style={styles.actionButtonSecondaryText}>

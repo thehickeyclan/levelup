@@ -1,5 +1,6 @@
 'use client';
 
+import { sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { saleSteps, sellerSteps, sellerFees, tradeFees } from '@/apps/mobile/lib/market-terms';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -235,12 +236,14 @@ export function StoryRail({ reels, open }: { reels: MarketReel[]; open: (r: Mark
   );
 }
 export function ShoeStory({
+  preferredSize,
   reel,
   close,
   toggle,
   saved,
   signedIn,
 }: {
+  preferredSize?: number | null;
   reel: MarketReel;
   close: () => void;
   toggle: (id: string) => void;
@@ -369,7 +372,7 @@ export function ShoeStory({
             {sizeLabel(item)} · {wearLabel(item)} · {offerLabel(item)}
           </p>
           <div className="gm-actions">
-            <Link href={'/market/listing/' + item.id} onClick={close}>
+            <Link href={'/market/listing/' + item.id + sizeSuffix(preferredSize)} onClick={close}>
               View listing <ArrowRight size={18} />
             </Link>
             <button

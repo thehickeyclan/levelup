@@ -1,3 +1,4 @@
+import { sizeSuffix } from '@/lib/market-intent';
 import { useState } from 'react';
 import {
   Alert,
@@ -30,12 +31,14 @@ import {
 } from '@/lib/market-stories';
 
 export function MarketStory({
+  preferredSize,
   reel,
   close,
   loggedIn,
   toggle,
   saved,
 }: {
+  preferredSize?: number | null;
   reel: Reel;
   close: () => void;
   loggedIn: boolean;
@@ -143,7 +146,7 @@ export function MarketStory({
               style={[s.button, s.gold]}
               onPress={() => {
                 close();
-                router.push(`/listing/${item.id}`);
+                router.push(`/listing/${item.id}${sizeSuffix(preferredSize)}`);
               }}
             >
               <Text style={s.buttonLabel}>View listing →</Text>
@@ -179,7 +182,7 @@ export function MarketStory({
               onPress={() => {
                 if (loggedIn) return reportContent('listing', item.id);
                 close();
-                promptSignIn(router, 'report this pair');
+                promptSignIn(router, 'report this pair', { listing: item.id, size: preferredSize?.toString() });
               }}
             >
               <Ionicons name="flag-outline" size={20} color="white" />

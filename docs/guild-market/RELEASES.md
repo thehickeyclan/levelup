@@ -1,6 +1,12 @@
 # Guild Market · release ledger
 
-As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
+As of December 29, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
+
+## December 29 · Market shopping and seller controls
+
+The web editor exposes the existing sale listing trade flag separately from cash offers. Search results and stories pass sizing through registration, listing and offer entry. A missing size requires a new selection. Native sign-in returns to the original pair without replaying an action. The Market inbox shortcut filters conversations for coaches too. No schema, access, payment or pricing changes.
+
+Local verification passed 464 tests, web and iPhone type checks, Next production build and Expo iOS export. Check the linked PR and Vercel for deployment. App Store lookup still shows 1.0.3. Exporting 1.0.4 does not distribute the app.
 
 ## December 28 · Favorites and Training
 

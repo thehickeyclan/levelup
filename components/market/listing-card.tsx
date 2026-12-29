@@ -1,5 +1,6 @@
 'use client';
 
+import { sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import Link from 'next/link';
 import { Heart, Images, Play } from 'lucide-react';
 import type { MarketBrowseListing } from '@/lib/market/browse-listings';
@@ -14,11 +15,13 @@ import {
 } from '@/apps/mobile/lib/market-stories';
 
 export function MarketListingCard({
+  preferredSize,
   listing,
   hearted,
   onHeartToggle,
   open,
 }: {
+  preferredSize?: number | null;
   listing: MarketBrowseListing;
   hearted: boolean;
   onHeartToggle: (id: string) => void;
@@ -38,7 +41,7 @@ export function MarketListingCard({
             </span>
           </button>
         ) : (
-          <Link className="gm-missing" href={'/market/listing/' + listing.id}>
+          <Link className="gm-missing" href={'/market/listing/' + listing.id + sizeSuffix(preferredSize)}>
             <Images size={22} /> View pair
           </Link>
         )}
@@ -51,7 +54,7 @@ export function MarketListingCard({
           <Heart size={19} fill={hearted ? '#bb2946' : 'none'} />
         </button>
       </div>
-      <Link className="gm-info" href={'/market/listing/' + listing.id}>
+      <Link className="gm-info" href={'/market/listing/' + listing.id + sizeSuffix(preferredSize)}>
         <h3>{title}</h3>
         <p>
           {sizeLabel(listing)} · {wearLabel(listing)}

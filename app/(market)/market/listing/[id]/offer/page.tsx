@@ -1,3 +1,4 @@
+import { requestedSize } from '@/apps/mobile/lib/market-intent';
 import { fetchListingSizes } from '@/lib/market/listing-sizes';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -57,11 +58,15 @@ export default async function ListingOfferPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ trade?: string; sent?: string }>;
+  searchParams: Promise<{ trade?: string; sent?: string; size?: string }>;
 }) {
   const { id: listingId } = await params;
   const sp = await searchParams;
   const requestedTrade = sp.trade === '1';
+  const preferredSize = requestedSize(sp.size);
+  const query = new URLSearchParams();
+  if (requestedTrade) query.set('trade', '1');
+  if (preferredSize) query.set('size', String(preferredSize));
 
   const headersList = await headers();
   const host = headersList.get('host') || '';
@@ -74,7 +79,7 @@ export default async function ListingOfferPage({
   } = await supabase.auth.getUser();
   if (!user)
     redirect(
-      `/login?redirect=${encodeURIComponent(`/market/listing/${listingId}/offer${requestedTrade ? '?trade=1' : ''}`)}`
+      `/login?redirect=${encodeURIComponent(`/market/listing/${listingId}/offer${query.size ? '?' + query : ''}`)}`
     );
 
   const { data: listing } = await supabase
@@ -159,10 +164,12 @@ export default async function ListingOfferPage({
   return (
     <OfferFormClient
       listingId={listingId}
+      initialSize={preferredSize}
       listing={{
         ...toSummary(listingRow),
         shippingCents: listingRow.shipping_cents,
         sizes: sizes.filter((r) => r.quantity > 0).map((r) => r.size_us),
+        soldOut: sizes.length > 0 && !sizes.some((row) => row.quantity > 0),
       }}
       myListings={myListings}
       allowsCash={allowsCash}

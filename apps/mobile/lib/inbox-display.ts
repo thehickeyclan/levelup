@@ -35,12 +35,18 @@ export function threadKind(row: Row) {
   }
 }
 
+const marketTypes = new Set(['trade', 'order', 'dispute', 'offer', 'listing_qa', 'listing_dm']);
+
+export function isMarketThread(row: Row) {
+  return row.category ? row.category === 'marketplace' : marketTypes.has(row.thread_type ?? '');
+}
+
 export function inboxSections<T extends Row>(rows: T[]) {
   const groups = new Map<string, T[]>();
   for (const row of rows) {
     const name = row.has_messages === false ? 'No messages yet'
       : row.thread_type === 'listing_qa' ? 'Public questions'
-      : row.category === 'marketplace' ? 'Market'
+      : isMarketThread(row) ? 'Market'
       : 'Training';
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name)!.push(row);

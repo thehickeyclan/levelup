@@ -1,3 +1,4 @@
+import { listingReturn } from '@/lib/market-intent';
 import { coachReturn } from '@/lib/booking-intent';
 import { useState } from 'react';
 import {
@@ -20,8 +21,10 @@ import { colors, typography } from '@/lib/theme';
 export default function LoginScreen() {
   const { session, signIn, loading: authLoading } = useAuth();
   const router = useRouter();
-  const { coach, intent } = useLocalSearchParams<{ coach?: string; intent?: string }>();
-  const resume = coachReturn(coach, intent);
+  const { coach, intent, listing, size } = useLocalSearchParams<{
+    coach?: string; intent?: string; listing?: string; size?: string;
+  }>();
+  const resume = coachReturn(coach, intent) ?? listingReturn(listing, size);
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -101,7 +104,7 @@ export default function LoginScreen() {
             <Text style={styles.buttonText}>Sign in</Text>
           )}
         </Pressable>
-        <Pressable style={styles.signupButton} onPress={() => router.push({ pathname: '/(tabs)/signup', params: { coach, intent } })}>
+        <Pressable style={styles.signupButton} onPress={() => router.push({ pathname: '/(tabs)/signup', params: { coach, intent, listing, size } })}>
           <Text style={styles.signupButtonText}>Create your free account</Text>
         </Pressable>
         <Pressable style={styles.guestRow} onPress={() => router.replace('/(tabs)/find')}>

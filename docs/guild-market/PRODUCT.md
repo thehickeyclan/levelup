@@ -63,3 +63,7 @@ Buyers see the seller's chosen condition, photos and description. Photo scores, 
 ### Saved favorites
 
 Show the listing cover beside the model, size and price or availability. The whole row opens that pair. Keep sold and traded favorites recognizable with a clear status. Never substitute a different shoe when a photo is unavailable.
+
+## December 29 · Coach software boundary
+
+Guild Market transactions remain separate from coach software. The [proposed agreement](staged/COACH-AGREEMENT.md) applies only to explicitly enrolled new business activity after release gates. The current contractor program remains unchanged.

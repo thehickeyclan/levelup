@@ -1,5 +1,6 @@
 import type Stripe from 'stripe';
 import { requireTestMode } from './sandbox';
+import { requireConfirmation, type Confirmation } from './initial-invoice';
 import type { Business } from './coach-software';
 
 export type StartRecord = {
@@ -24,8 +25,10 @@ export async function reconcileStart(
   bookingId: string,
   checkoutId: string,
   journal: StartJournal,
+  consent: Confirmation,
 ) {
   requireTestMode(stripe);
+  requireConfirmation(business, bookingId, checkoutId, consent);
   const key = 'guild-subscription-' + business.id;
   const { id, customer, priceId, plan, account, agreement } = business;
   if (!agreement || business.subscription) return;
@@ -38,11 +41,14 @@ export async function reconcileStart(
     bookingId,
     checkoutId,
     agreement.id,
+    agreement.payer,
+    agreement.version,
   ]);
   const prior = await journal.read(id);
   const now = Date.now();
-  if (prior && (prior.subscription || prior.leaseUntil > now)) return;
   if (prior && prior.fingerprint !== fingerprint) throw Error('Reconcile original billing attempt');
+  if (prior?.subscription) return prior.subscription;
+  if (prior && prior.leaseUntil > now) return;
   const claim: StartRecord = {
     version: (prior?.version ?? 0) + 1,
     fingerprint,
@@ -61,6 +67,7 @@ export async function reconcileStart(
       const age = Date.now() - claim.started;
       if (!Number.isFinite(age) || age < 0 || age >= 3600000)
         throw Error('Reconcile original billing attempt');
+      requireConfirmation(business, bookingId, checkoutId, consent);
       sub = await stripe.subscriptions.create(
         {
           customer,

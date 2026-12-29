@@ -47,3 +47,9 @@ Photos in Favorites shipped on web. Next, verify public coach discovery, then re
 - Keep live billing off. Finish the durable claim store, verified provider testing, signed terms, cancellation and entitlement recovery and existing customer comparison before any activation.
 - Verify both trade shipments in isolated accounts with a safe address flow. Keep legacy and disputed orders on manual review and reconcile preexisting payment links separately.
 - Check model aliases, dual US sizing, secondary stock and the My training shortcut on web and iPhone. Follow the selected size into listing and checkout. Track the installed build separately from iOS export.
+
+## December 29 · Remaining release gates
+
+1. Resolve [GM-S1 review items](staged/COACH-AGREEMENT.md), preserve legacy terms and check the [sandbox matrix](staged/ACTIVATION.md) before any future activation. Keep current disclosures.
+2. Use the existing Guild Expo account. Confirm Apple signing and internal TestFlight access for the exact release candidate. [Read-only findings and next steps](staged/VERIFICATION.md).
+3. Coordinate photo hit targets and short-screen validation with the listing owner. Retest the full signed-in shell and device journey. No second redesign.

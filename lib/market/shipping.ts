@@ -7,7 +7,7 @@ export function orderStatusLabel(status: string): string {
     case 'paid':
       return 'Paid — ship soon';
     case 'shipped':
-      return 'Shipped';
+      return 'Tracking added · Check the carrier for scans';
     case 'delivered':
       return 'Delivered';
     case 'completed':

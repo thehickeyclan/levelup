@@ -1,3 +1,5 @@
+import { verifyTradeFees } from '@/lib/market/verify-trade-fees';
+import { linkedTrade } from '@/lib/market/order-access';
 import { getStripeInstance } from '@/lib/stripe/webhooks';
 import { marketSellerPayout } from '@/lib/market/fees';
 import { validOrderRecipient } from '@/lib/market/seller';
@@ -46,7 +48,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
   const { data: order } = await admin
     .from('market_orders')
     .select(
-      'stripe_payment_intent_id,amount_cents,shipping_cents,platform_fee_cents,seller_payout_cents,seller_id,payout_recipient_id,delivered_at'
+      'buyer_id,listing_id,stripe_payment_intent_id,amount_cents,shipping_cents,platform_fee_cents,seller_payout_cents,seller_id,payout_recipient_id,delivered_at',
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', orderId)
@@ -57,10 +59,40 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
   if (
     !order?.stripe_payment_intent_id ||
     !order.delivered_at ||
-    due == null || body.amountCents !== due ||
+    due == null ||
+    body.amountCents !== due ||
     !(await validOrderRecipient(admin, order.seller_id, order.payout_recipient_id))
   )
     return NextResponse.json({ error: 'Verify delivery, seller and payout first.' }, { status: 409 });
+  const linked = await linkedTrade(admin, tenant.slug, orderId);
+  if (linked.error) return NextResponse.json({ error: 'Check trade status.' }, { status: 409 });
+  if (linked.data?.accepted_trade_id) {
+    const { data: swap } = await admin
+      .from('market_trades')
+      .select(
+        'id,fulfillment,initiator_id,receiver_id,boot_amount_cents,initiator_stripe_session_id,receiver_stripe_session_id',
+      )
+      .eq('tenant_slug', tenant.slug)
+      .eq('id', linked.data.accepted_trade_id)
+      .eq('receiver_id', order.seller_id)
+      .eq('initiator_id', order.buyer_id)
+      .eq('receiver_listing_id', order.listing_id)
+      .eq('boot_amount_cents', order.amount_cents)
+      .eq('initiator_fee_paid', true)
+      .eq('receiver_fee_paid', true)
+      .eq('status', 'completed')
+      .maybeSingle();
+    if (
+      swap?.fulfillment?.issue ||
+      !swap?.fulfillment?.initiator?.received ||
+      !swap.fulfillment.receiver?.received ||
+      (await verifyTradeFees(tenant.slug, swap)) !== 'clear'
+    )
+      return NextResponse.json(
+        { error: 'Manual review required. Verify both trade deliveries before payout.' },
+        { status: 409 },
+      );
+  }
   const pi = await getStripeInstance(tenant.slug).paymentIntents.retrieve(order.stripe_payment_intent_id, {
     expand: ['latest_charge'],
   });
@@ -92,7 +124,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
       .select('id')
       .in(
         'thread_id',
-        threads.map((t) => t.id)
+        threads.map((t) => t.id),
       )
       .eq('reason', 'marketplace_dispute')
       .in('status', ['open', 'reviewing'])
@@ -127,7 +159,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
   if (!recorded)
     return NextResponse.json(
       { error: 'Payout unavailable. Verify delivery, disputes and prior payment.' },
-      { status: 409 }
+      { status: 409 },
     );
 
   return NextResponse.json({ success: true });

@@ -1,3 +1,4 @@
+import { verifyTradeFees } from '@/lib/market/verify-trade-fees';
 import { marketSellerPayout } from '@/lib/market/fees';
 import { resolvePayoutRecipientId, validOrderRecipient } from '@/lib/market/seller';
 import { offerSize } from '@/lib/market/checkout-state';
@@ -99,7 +100,7 @@ export async function POST(req: NextRequest) {
         return fail('This trade is not ready for payment.');
       const { data: trade } = await admin
         .from('market_trades')
-        .select('id,expires_at')
+        .select('id,expires_at,initiator_id,receiver_id,boot_amount_cents,initiator_stripe_session_id,receiver_stripe_session_id')
         .eq('tenant_slug', tenant.slug)
         .eq('id', offer.accepted_trade_id)
         .eq('initiator_id', buyer)
@@ -110,7 +111,7 @@ export async function POST(req: NextRequest) {
         .eq('receiver_fee_paid', true)
         .eq('status', 'fees_pending')
         .maybeSingle();
-      if (!trade || Date.parse(trade.expires_at) <= Date.now())
+      if (!trade || Date.parse(trade.expires_at) <= Date.now() || (await verifyTradeFees(tenant.slug, trade)) !== 'clear')
         return fail('Both trade fees must be paid before the cash payment. Open the trade in Offers.');
     }
     const total = order.amount_cents + order.shipping_cents;

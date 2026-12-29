@@ -92,3 +92,7 @@ Keep #15 separate. Its schema and agreement changes are not part of the booking 
 ### Seller eligibility
 
 Check the server-side role and the self-managed youth record before reserving a size, returning a hosted payment link or recording an external payout. Recheck both sellers for trade fees. An account link alone establishes no financial authorization. Live Market has no trusted youth payment mandate, so youth seller and trade payment paths remain unavailable until guardian authorization and provider verification can be validated. Preserve purchase history and review any prior settlements manually. Treat a changed recipient, unknown role or failed lookup as ineligible.
+
+### Trade receipts
+
+Payment callbacks verify both fee sessions against the tenant, trade, payer, amount and charge. A cash order with a reversed fee keeps its payment intent under dispute. Only the winning fees_pending to shipping transition emits a payment update. The installed guild_sync_swap trigger handles inventory and linked order status. The participant endpoint uses revision checks and opposite-side receipts. A provider outage blocks advancement while issue reporting stays available. The legacy completion status alone cannot authorize settlement. No new delivery addresses are exposed. Support must confirm unresolved shipping details outside chat.

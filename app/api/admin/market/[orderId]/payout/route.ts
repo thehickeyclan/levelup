@@ -1,6 +1,6 @@
 import { getStripeInstance } from '@/lib/stripe/webhooks';
 import { marketSellerPayout } from '@/lib/market/fees';
-import { resolvePayoutRecipientId } from '@/lib/market/seller';
+import { validOrderRecipient } from '@/lib/market/seller';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ord
     !order?.stripe_payment_intent_id ||
     !order.delivered_at ||
     due == null || body.amountCents !== due ||
-    order.payout_recipient_id !== (await resolvePayoutRecipientId(admin, order.seller_id))
+    !(await validOrderRecipient(admin, order.seller_id, order.payout_recipient_id))
   )
     return NextResponse.json({ error: 'Verify delivery, seller and payout first.' }, { status: 409 });
   const pi = await getStripeInstance(tenant.slug).paymentIntents.retrieve(order.stripe_payment_intent_id, {

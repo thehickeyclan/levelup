@@ -98,3 +98,9 @@ Favorites candidate adds the actual listing cover, shoe name, size and current p
 ## December 28 · Coach signup verified
 
 [#34](https://github.com/thehickeyclan/levelup/pull/34) merged at aaab0c46. [Production](https://vercel.com/matthickey-gyaanais-projects/levelup/9m8yEiq658skHG2U7bx43PuorQLw) returned 200 on the coach landing page, registration, terms and FAQ with the corrected direct access and fee wording. Preview tested via Home → Coaches → Create coach account across five widths. Simulated Stripe events and local tests passed. No live account or payment was created. First-paid-booking subscriptions are not live.
+
+## December 28 · Booking and seller safeguards
+
+- [#33](https://github.com/thehickeyclan/levelup/pull/33) and [#34](https://github.com/thehickeyclan/levelup/pull/34) deployed. Verified the guest directory and current coach terms. Billing is unchanged.
+- [#35](https://github.com/thehickeyclan/levelup/pull/35) merged at f565cef7. Production coach profile displayed both actions, estimated rates and a request-specific login redirect. Preview signup kept the intended request. No purchase or App Store release.
+- Seller guard candidate passed 416 tests, web and native type checks and Next build. Tested the fee and payout handlers with synthetic fixtures. Existing external checkout URLs and payments already in flight require separate reconciliation. No live financial actions were taken.

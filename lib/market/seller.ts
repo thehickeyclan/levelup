@@ -1,3 +1,4 @@
+import { signupAge } from '@/apps/mobile/lib/signup-age';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type SellerProfile = {
@@ -90,17 +91,32 @@ export async function fetchSellerPublicMetaBatch(
 export async function getSellerProfile(_tenant: string, id: string): Promise<SellerProfile> {
   return { id, displayName: sellerFallbackDisplayName(id), role: 'member', school: null, photoUrl: null };
 }
-/** Youth seller payouts go to linked parent when possible. */
-export async function resolvePayoutRecipientId(supabase: SupabaseClient, sellerId: string): Promise<string> {
-  const { data: user } = await supabase.from('users').select('role').eq('id', sellerId).maybeSingle();
+// A family link, role label on the client or saved payout address is not
+// guardian consent or provider approval. Live Market has no verified youth
+// mandate yet. Hold those cases, including inconsistent legacy role records.
+export async function resolvePayoutRecipientId(db: SupabaseClient, sellerId: string): Promise<string | null> {
+  if (!sellerId) return null;
+  const [account, youth] = await Promise.all([
+    db.from('users').select('role').eq('id', sellerId).maybeSingle(),
+    db.from('youth_wrestlers').select('id').eq('id', sellerId).maybeSingle(),
+  ]);
+  if (account.error || youth.error || youth.data || !account.data) return null;
+  if (account.data.role === 'coach') {
+    const coach = await db.from('athletes').select('date_of_birth').eq('id', sellerId).maybeSingle();
+    const dob = coach.data?.date_of_birth;
+    if (coach.error || typeof dob !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null;
+    const [year, month, day] = dob.split('-');
+    return signupAge({ year, month, day }) === 'adult' ? sellerId : null;
+  }
+  return ['parent', 'admin'].includes(account.data.role) ? sellerId : null;
+}
 
-  if (user?.role !== 'youth_wrestler') return sellerId;
+export async function validOrderRecipient(db: SupabaseClient, seller: string, stored: string | null) {
+  return !!stored && stored === (await resolvePayoutRecipientId(db, seller));
+}
 
-  const { data: yw } = await supabase
-    .from('youth_wrestlers')
-    .select('parent_id')
-    .eq('id', sellerId)
-    .maybeSingle();
-
-  return yw?.parent_id ?? sellerId;
+export async function eligibleTradePair(db: SupabaseClient, first: string, second: string) {
+  if (!first || !second || first === second) return false;
+  const recipients = await Promise.all([resolvePayoutRecipientId(db, first), resolvePayoutRecipientId(db, second)]);
+  return recipients.every(Boolean);
 }

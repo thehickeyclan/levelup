@@ -1,3 +1,4 @@
+import { eligibleTradePair } from '@/lib/market/seller';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -99,6 +100,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const offerType = offer.offer_type as string;
   // Check the proposed pair before creating an order for cash plus trade.
   if (offerType === 'trade' || offerType === 'cash_and_trade') {
+    if (!(await eligibleTradePair(admin, offer.buyer_id, listing.seller_id))) {
+      return NextResponse.json({ error: 'This trade is not ready for payment.' }, { status: 409 });
+    }
     if (!offer.trade_listing_id) return NextResponse.json({ error: 'Trade pair missing.' }, { status: 409 });
     const { data: available } = await admin
       .from('market_listings')

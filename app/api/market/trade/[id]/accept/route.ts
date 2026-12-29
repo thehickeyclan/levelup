@@ -1,3 +1,4 @@
+import { eligibleTradePair } from '@/lib/market/seller';
 import { inventory, release } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -30,6 +31,9 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
 
   if (trade.boot_amount_cents || Date.parse(trade.expires_at) <= Date.now())
     return NextResponse.json({ error: 'Send a new offer from the listing.' }, { status: 409 });
+  if (!(await eligibleTradePair(admin, trade.initiator_id, trade.receiver_id))) {
+    return NextResponse.json({ error: 'This trade is not ready for payment.' }, { status: 409 });
+  }
   const locked: string[] = [];
   const stamp = new Date().toISOString();
   try {

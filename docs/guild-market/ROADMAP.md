@@ -47,3 +47,5 @@ Photos in Favorites shipped on web. Next, verify public coach discovery, then re
 - Keep live billing off. Finish the durable claim store, verified provider testing, signed terms, cancellation and entitlement recovery and existing customer comparison before any activation.
 - Verify both trade shipments in isolated accounts with a safe address flow. Keep legacy and disputed orders on manual review and reconcile preexisting payment links separately.
 - Check model aliases, dual US sizing, secondary stock and the My training shortcut on web and iPhone. Follow the selected size into listing and checkout. Track the installed build separately from iOS export.
+
+Market first. Keep training availability unchanged. Matt controls which pairs enter the market and at what prices. Track photo permissions in the December 29 audit. Validate the public sitemap and structured data, then measure the two search queries once Guild property access exists. Hold public iOS release for device QA. The subscription draft stays separate.

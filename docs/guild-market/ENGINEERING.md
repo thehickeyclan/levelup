@@ -102,3 +102,9 @@ Payment callbacks verify both fee sessions against the tenant, trade, payer, amo
 Only a matching, paid, non-refunded direct booking created after explicit agreement can claim a start. The claim records the original terms, customer, merchant and booking. On retry, reconcile all provider subscription statuses for that customer first. Only retry an unchanged claim using the original idempotency key within an hour. After that, reconcile only. A competing write cannot erase a recorded result. A subscription ID alone never grants access.
 
 Live billing remains disabled. The tests use an in-memory versioned store and a simulated provider. Before live activation require a durable atomic journal, signed event routing, explicit terms, entitlement and cancellation reconciliation, payment failure recovery, grandfathering checks, and test-mode provider validation. Pending, canceled and incomplete invoices cannot silently enroll an existing customer.
+
+## Market indexing
+
+Start with the tenant-scoped market_stock view, limited to active unlocked inventory with stock. Read only product facts for search. Published offers in market_listings are separate from private pairs in market_collector. The latter is never a source. No seller accounts, conversations, free-form descriptions, youth details or payment data in the search projection. Only fixed-price sales with positive integer cents, a model, available size and HTTPS photo get Product and Offer. Recheck listing state before loading photos. Keep checkout authority in the existing transaction code.
+
+Brand and model guides require three pairs and two sizes. A model group identical to the whole brand is suppressed. Filters share the Market canonical. Each pair uses its own canonical regardless of preselected size. The search directory is bounded at 500 listings. Split into stable sitemap pages before that threshold. Verify private routes using existing auth tests. Robots directives are crawl hints only.

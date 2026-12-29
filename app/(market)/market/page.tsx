@@ -11,6 +11,8 @@ import { fetchMarketBrowseListings } from '@/lib/market/browse-listings';
 import { fetchMarketCollectorBrowseData } from '@/lib/market/collector-browse';
 import { fetchMarketBrandCatalog } from '@/lib/market/market-brand-catalog';
 import { MarketBrowseClient } from './market-browse-client';
+import Link from 'next/link';
+import { catalog as publicCatalog } from '@/lib/market/public-catalog';
 import { marketMetadata } from '@/lib/market/share-metadata';
 
 export const metadata = marketMetadata;
@@ -33,8 +35,7 @@ export default async function MarketPage({
   const brand = typeof sp.brand === 'string' ? sp.brand.trim() : '';
   const minPrice = parsePriceParam(sp.minPrice);
   const maxPrice = parsePriceParam(sp.maxPrice);
-  const browseFilters =
-    minPrice != null || maxPrice != null ? { minPrice, maxPrice } : undefined;
+  const browseFilters = minPrice != null || maxPrice != null ? { minPrice, maxPrice } : undefined;
 
   let signedIn = false;
   let listings: Awaited<ReturnType<typeof fetchMarketBrowseListings>> = [];
@@ -107,24 +108,46 @@ export default async function MarketPage({
   }
 
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen pb-24 px-4 pt-6 max-w-4xl mx-auto text-muted-foreground">
-          Loading…
-        </div>
-      }
-    >
-      <MarketBrowseClient
-        giveawayOpen={Boolean(activeGiveaway())}
-        signedIn={signedIn}
-        initialListings={listings}
-        collectionListings={collectionListings}
-        collectors={collectors}
-        browseBrands={browseBrands}
-        pendingOffers={pendingOffers}
-        browsePairCount={browsePairCount}
-        myCollectionCount={myCollectionCount}
-      />
-    </Suspense>
+    <>
+      <Suspense
+        fallback={
+          <div className="min-h-screen pb-24 px-4 pt-6 max-w-4xl mx-auto text-muted-foreground">
+            Loading…
+          </div>
+        }
+      >
+        <MarketBrowseClient
+          giveawayOpen={Boolean(activeGiveaway())}
+          signedIn={signedIn}
+          initialListings={listings}
+          collectionListings={collectionListings}
+          collectors={collectors}
+          browseBrands={browseBrands}
+          pendingOffers={pendingOffers}
+          browsePairCount={browsePairCount}
+          myCollectionCount={myCollectionCount}
+        />
+      </Suspense>
+      <Suspense fallback={null}>
+        {Object.keys(sp).length === 0 && <ShoeLinks />}
+      </Suspense>
+    </>
+  );
+}
+
+async function ShoeLinks() {
+  const { groups } = await publicCatalog().catch(() => ({ groups: [] }));
+  if (!groups.length) return null;
+  return (
+    <nav aria-label="Browse wrestling shoes by brand and model" className="mx-auto max-w-6xl px-4 pb-24">
+      <h2 className="font-semibold">Wrestling shoes by brand and model</h2>
+      <div className="mt-2 flex flex-wrap gap-x-5">
+        {groups.map((group) => (
+          <Link key={group.slug} prefetch={false} className="py-3 text-accent-light" href={group.path}>
+            {group.name}
+          </Link>
+        ))}
+      </div>
+    </nav>
   );
 }

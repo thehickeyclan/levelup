@@ -45,3 +45,7 @@ Proposed launch benchmarks from product feedback are 100 founding collectors, 1,
 The existing admin dashboard now groups the last seven days of offer and order creation by current status. Accepted offers do not establish payment. The paid group includes paid, shipped, delivered and completed orders. Confirmed orders are a subset. Disputed, refunded and canceled orders appear separately. Cash swaps may also have an order. Do not add these columns to estimate unique transactions.
 
 Repeat editors have activity markers on at least two distinct UTC days in the rolling window. This excludes read-only visits. It is not a retention cohort. Founder activity can be present. A second receipt is required to count a completed trade, and trades use the most recent update timestamp. Missing or truncated samples show a dash for the affected breakdown. This uses existing records only and adds no tracking or third-party events.
+
+## December 29 public snapshot
+
+78 Shop pairs include 13 Buy Now and 65 unpriced pairs. Public Showcase and Shop overlap. These totals include founder inventory and do not measure independent seller adoption. No ownership attribution was attempted. The available Search Console property picker did not include wrestlingguild.com. Impressions, CTR and average position for “wrestling shoes” and “wrestling sneakers” are unknown. Use a verified Guild property, Web results, last 28 complete days, exact queries and Market landing pages for the first baseline.

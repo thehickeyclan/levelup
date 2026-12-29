@@ -3,13 +3,18 @@ import { useState } from 'react';
 import Link from 'next/link';
 
 type Row = { id: string; handle: string; seller_id: string; state: string };
-export function HandleReview() {
+export function HandleReview({ frozen }: { frozen: boolean }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, message] = useState('');
   const [term, search] = useState('');
   async function load(command?: { id: string; action: string }) {
     if (busy) return;
+    if (frozen && !term.trim()) {
+      setRows([]);
+      message('Enter an exact published handle.');
+      return;
+    }
     setBusy(true);
     message('');
     const path = '/api/admin/market/handles';
@@ -40,7 +45,7 @@ export function HandleReview() {
     <details
       className="rounded-xl border p-4"
       onToggle={(e) => {
-        if (e.currentTarget.open) void load();
+        if (e.currentTarget.open && !frozen) void load();
       }}
     >
       <summary className="cursor-pointer font-semibold">Storefront handle review</summary>
@@ -49,6 +54,7 @@ export function HandleReview() {
         or team names and offensive or suggestive language. Removing a published name disables its link
         permanently.
       </p>
+      {frozen && <p>Requests paused. Only published links can be removed.</p>}
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -59,7 +65,7 @@ export function HandleReview() {
         <input
           className="min-w-0 flex-1 rounded border bg-background px-3"
           aria-label="Exact handle"
-          placeholder="Exact handle or leave blank for queue"
+          placeholder={frozen ? 'Exact published handle' : 'Exact handle or leave blank for queue'}
           value={term}
           onChange={(e) => search(e.target.value)}
         />

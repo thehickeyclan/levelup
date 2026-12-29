@@ -1,4 +1,3 @@
-import { handleDb } from '@/lib/market/storefront-handles';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchSellerPublicMetaBatch } from '@/lib/market/seller';
 import type { ActivityFeedPost } from '@/lib/activity-feed/types';
@@ -77,7 +76,7 @@ export async function attachMarketListingFeedMeta(
     ),
   ];
 
-  const sellerMeta = await fetchSellerPublicMetaBatch(tenantSlug, sellerIds, handleDb(tenantSlug));
+  const sellerMeta = await fetchSellerPublicMetaBatch(tenantSlug, sellerIds);
 
   return posts.map((post) => {
     if (!isMarketListingActivityPost(post.trigger_type)) return post;

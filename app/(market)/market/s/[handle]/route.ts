@@ -11,7 +11,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ handle: 
     if (db) {
       const { data, error } = await db
         .from(handleTable)
-        .select('seller_id')
+        .select('seller_id,owner:users!inner(id)')
+        .is('owner.archived_at', null)
         .eq('tenant_slug', tenant.slug)
         .eq('handle', handle.toLowerCase())
         .in('state', ['active', 'retired'])

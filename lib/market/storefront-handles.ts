@@ -7,8 +7,20 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const handlesEnabled = () => process.env.GUILD_MARKET_HANDLES === '1';
 // During rollback, freeze requests and reviews but keep approved names and links working.
-export const handleDb = (tenant: string) =>
-  handlesEnabled() || process.env.GUILD_MARKET_HANDLES === 'readonly' ? marketServer(tenant) : undefined;
+export const handlesReadable = () => handlesEnabled() || process.env.GUILD_MARKET_HANDLES === 'readonly';
+export function handleDb(tenant: string) {
+  if (tenant !== 'guild' || !handlesReadable()) return;
+  try {
+    return marketServer(tenant);
+  } catch {
+    return undefined;
+  }
+}
+// This list can only narrow the existing admin gate. Never authorize via email or editable profile data.
+export const handleReviewer = (tenant: string, id: string) =>
+  tenant === 'guild' &&
+  validId(id) &&
+  (process.env.GUILD_MARKET_HANDLE_REVIEWERS ?? '').split(',').some((value) => value.trim() === id);
 export const handleTable = 'market_storefront_handles';
 export const validId = (id: unknown): id is string =>
   typeof id === 'string' && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id);
@@ -51,7 +63,8 @@ export async function editorState(
 ): Promise<HandleEditorState | undefined> {
   const { data, error } = await db
     .from(handleTable)
-    .select('id,handle,state')
+    .select('id,handle,state,owner:users!inner(id)')
+    .is('owner.archived_at', null)
     .eq('tenant_slug', tenant)
     .eq('seller_id', owner)
     .in('state', ['active', 'pending'])
@@ -63,7 +76,9 @@ export async function editorState(
   };
   const { data: last } = await db
     .from(handleTable)
-    .select('state')
+    .select('state,owner:users!inner(id)')
+    .is('owner.archived_at', null)
+    .neq('state', 'conflict')
     .eq('tenant_slug', tenant)
     .eq('seller_id', owner)
     .order('created_at', { ascending: false })
@@ -89,23 +104,22 @@ export async function changeHandle(
     if (error) return failure(error, 400);
     if (!(await publicSeller(db, tenant, owner)))
       return failure('List a public pair before requesting a handle.', 403);
-    const recent = await db
+    // Quota, collision accounting and public eligibility are enforced in the insert transaction.
+    const result = await db
       .from(handleTable)
-      .select('id')
-      .eq('tenant_slug', tenant)
-      .eq('seller_id', owner)
-      .gte('created_at', new Date(Date.now() - 86400000).toISOString())
-      .limit(3);
-    if (recent.error) return failure();
-    if (recent.data.length >= 3) return failure('Three requests in 24 hours. Try again tomorrow.', 429);
-    // Unique indexes arbitrate simultaneous claims. No client-provided ID or state enters the insert.
-    const result = await db.from(handleTable).insert({ tenant_slug: tenant, seller_id: owner, handle });
-    if (result.error?.code === '23505')
+      .insert({ tenant_slug: tenant, seller_id: owner, handle })
+      .select('state')
+      .single();
+    if (result.error?.code === 'GM429')
+      return failure('Request limit reached. Try again in 24 hours.', 429);
+    if (result.error?.code === 'GM403')
+      return failure('A public pair and active account are required.', 403);
+    if (result.error?.code === '23505' || result.data?.state === 'conflict')
       return failure(
         'That name or a similar one is unavailable, or you already have a request pending.',
         409,
       );
-    return result.error ? failure() : reply({ ok: true }, 201);
+    return result.error || result.data?.state !== 'pending' ? failure() : reply({ ok: true }, 201);
   }
   if ((body.action !== 'cancel' && body.action !== 'reset') || !validId(body.id))
     return failure('Invalid request.', 400);
@@ -133,13 +147,14 @@ export async function reviewHandle(
 ) {
   if (
     !validId(body.id) ||
-    !['approve', 'decline', 'block'].includes(String(body.action)) ||
-    typeof body.action !== 'string'
+    typeof body.action !== 'string' ||
+    !['approve', 'decline', 'block'].includes(body.action)
   )
     return failure('Invalid review.', 400);
   const { data: row, error } = await db
     .from(handleTable)
-    .select('seller_id,handle,state')
+    .select('seller_id,handle,state,owner:users!inner(id)')
+    .is('owner.archived_at', null)
     .eq('tenant_slug', tenant)
     .eq('id', body.id)
     .maybeSingle();
@@ -159,9 +174,12 @@ export async function reviewHandle(
     .update({ state: block ? 'blocked' : approve ? 'active' : 'declined', reviewed_by: reviewer })
     .eq('tenant_slug', tenant)
     .eq('id', body.id)
-    .eq('state', row.state)
+    .eq('seller_id', row.seller_id)
+    .in('state', block ? ['active', 'retired'] : ['pending'])
     .select('id')
     .maybeSingle();
+  if (result.error?.code === 'GM403')
+    return failure('Review eligibility changed. Refresh and retry.', 409);
   if (result.error) return failure();
   return result.data ? reply({ ok: true }) : failure('Request already changed.', 409);
 }

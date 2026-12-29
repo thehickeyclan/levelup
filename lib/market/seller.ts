@@ -91,7 +91,7 @@ export async function fetchSellerPublicMetaBatch(
   const uuids = [...names.keys()].filter((id) => /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id));
   for (let i=0; i<uuids.length; i+=60) {
     try {
-      const {data,error} = await handles.from('market_storefront_handles').select('seller_id,handle')
+      const {data,error} = await handles.from('market_storefront_handles').select('seller_id,handle,owner:users!inner(id)').is('owner.archived_at',null)
         .eq('tenant_slug',tenant).eq('state','active').in('seller_id',uuids.slice(i,i+60)).limit(60);
       if (!error) for (const row of data ?? []) {
         const meta = names.get(row.seller_id);

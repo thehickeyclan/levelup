@@ -1,6 +1,14 @@
 # Guild Market · release ledger
 
-As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
+As of December 29, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
+
+## December 29 · Market shopping and seller controls
+
+The web editor exposes the existing sale listing trade flag separately from cash offers. Search results and stories pass sizing through registration, listing and offer entry. A missing size requires a new selection. Native sign-in returns to the original pair without replaying an action. The Market inbox shortcut filters conversations for coaches too. No schema, access, payment or pricing changes.
+
+[PR #42](https://github.com/thehickeyclan/levelup/pull/42) includes guest middleware coverage after preview found a missing offer size. Local verification passed 469 tests, web and iPhone type checks and Expo iOS export. With simulated data, web buyer and seller components passed offer size, checkout link, switch persistence and lock checks. Native component tests covered guest signup return, size overrides and four inbox roles. Hosted signed-in and device verification remain separate.
+
+The 29 subscription tests use a fake provider. A separate local exercise verified webhook signature rejection, 25 concurrent deliveries producing one simulated subscription, Club plan consent and expired-lease recovery. No remote Stripe test credential was available. Live billing stays disconnected. App Store lookup still shows 1.0.3. Exporting 1.0.4 does not distribute the app.
 
 ## December 28 · Favorites and Training
 

@@ -1099,6 +1099,8 @@ export default function EditListingPage() {
             <div>
               <Label>Price ($)</Label>
               <Input
+                inputMode="decimal"
+                aria-label="Price ($)"
                 value={form.price_cents}
                 onChange={(e) => setForm({ ...form, price_cents: e.target.value })}
               />
@@ -1106,36 +1108,42 @@ export default function EditListingPage() {
             <div>
               <Label>Shipping ($)</Label>
               <Input
+                inputMode="decimal"
+                aria-label="Shipping ($)"
                 value={form.shipping_cents}
                 onChange={(e) => setForm({ ...form, shipping_cents: e.target.value })}
               />
             </div>
           </div>
-          <div className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-3">
-            <div>
-              <p className="text-sm text-foreground">Accept offers</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Buyers can offer less than your asking price.
-              </p>
-            </div>
+          {([
+            ['accepts_offers', 'Accept offers', 'Buyers can offer less than your asking price.'],
+            ['open_to_trade', 'Open to trades', 'Buyers can offer a pair in exchange.'],
+          ] as const).map(([key, label, hint]) => (
             <button
+              key={key}
               type="button"
               role="switch"
-              aria-checked={form.accepts_offers}
-              onClick={() => setForm((f) => ({ ...f, accepts_offers: !f.accepts_offers }))}
-              className={cn(
-                'relative w-11 h-6 rounded-full transition-colors shrink-0',
-                form.accepts_offers ? 'bg-accent' : 'bg-muted'
-              )}
+              aria-label={label}
+              aria-checked={form[key]}
+              disabled={Boolean(modeBlockedReason) || saving}
+              onClick={() => setForm((f) => ({ ...f, [key]: !f[key] }))}
+              className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-3 text-left disabled:opacity-60"
             >
+              <span>
+                <span className="block text-sm text-foreground">{label}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
+              </span>
               <span
+                aria-hidden
                 className={cn(
-                  'absolute top-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform',
-                  form.accepts_offers ? 'translate-x-5' : 'translate-x-0.5'
+                  'flex h-6 w-11 shrink-0 items-center rounded-full px-0.5',
+                  form[key] ? 'justify-end bg-accent' : 'bg-muted'
                 )}
-              />
+              >
+                <span className="size-5 rounded-full bg-white" />
+              </span>
             </button>
-          </div>
+          ))}
         </div>
       ) : null}
 

@@ -1,3 +1,4 @@
+import { searchSize, sizeSuffix } from '@/lib/market-intent';
 import { dealGuide } from '@/lib/market-terms';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
@@ -114,6 +115,7 @@ export default function MarketScreen() {
   const [post, setPost] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [size, setSize] = useState('');
+  const preferredSize = searchSize(query, size);
   const args = useLocalSearchParams<{ q?: string; size?: string }>();
   useEffect(() => {
     if (args.q != null || args.size != null) {
@@ -137,7 +139,7 @@ export default function MarketScreen() {
     router.push({ pathname: '/add-shoe', params: { mode } });
   }
   async function toggle(id: string) {
-    if (!session) return promptSignIn(router, 'save your favorite shoes');
+    if (!session) return promptSignIn(router, 'save your favorite shoes', { listing: id, size: preferredSize?.toString() });
     if (busy.current.has(id)) return;
     busy.current.add(id);
     const old = heartedIds.has(id);
@@ -202,7 +204,7 @@ export default function MarketScreen() {
       .slice(index)
       .filter((row) => photos(row).length)
       .slice(0, 12);
-    if (!photos(p).length || !pairs.length) return router.push(`/listing/${p.id}`);
+    if (!photos(p).length || !pairs.length) return router.push(`/listing/${p.id}${sizeSuffix(preferredSize)}`);
     open({ key: 'feed', label: 'Shoe stories', pairs });
   }
   return (
@@ -461,7 +463,7 @@ export default function MarketScreen() {
             </View>
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.push(`/listing/${item.id}`)}
+              onPress={() => router.push(`/listing/${item.id}${sizeSuffix(preferredSize)}`)}
               style={styles.info}
             >
               <Text numberOfLines={1} style={styles.name}>
@@ -496,6 +498,7 @@ export default function MarketScreen() {
       />
       {reel && (
         <MarketStory
+          preferredSize={preferredSize}
           reel={reel}
           close={() => open(null)}
           loggedIn={!!session}

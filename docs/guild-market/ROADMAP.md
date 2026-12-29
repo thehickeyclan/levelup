@@ -4,6 +4,8 @@ December 28, 2026 through January 26, 2027, inclusive. [Product](PRODUCT.md) · 
 
 **Release objective.** Prove one private inquiry and one complete exchange between two independent accounts, then measure how often a saved shoe brings a collector back. Review launch activity against [the baseline](METRICS.md) every week. Dates are planning windows, not commitments to activate.
 
+December 29 update. The seller trade switch, size handoff, native Market inbox and listing return are in the current release branch. Verify the four paths on a signed iPhone build when the linked Expo project grants build access. Keep subscription activation off pending Stripe test events, recovery, entitlement and existing customer terms checks.
+
 | Window | Priority and owner | Work and current state | Done when |
 | --- | --- | --- | --- |
 | Dec 28–30 · days 1–3 | P0 Engineering | All three database changes observed. Synthetic buyer and seller route checks passed. Passed an isolated Next.js exchange using test sign-ins and local adapters. Verify hosted and physical iPhone behavior separately. The collector release excludes the #24 exchange routes. | Evidence includes both policies, trigger names, public search by model/size and second page, denied private reads, buyer/seller exchange and bystander denial. |

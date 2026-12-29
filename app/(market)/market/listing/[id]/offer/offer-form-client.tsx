@@ -31,6 +31,7 @@ export type OfferListingSummary = {
   priceCents?: number | null;
   shippingCents?: number;
   sizes?: number[];
+  soldOut?: boolean;
 };
 
 const OFFER_MODES: { id: OfferMode; label: string }[] = [
@@ -75,7 +76,9 @@ export function OfferFormClient({
   const router = useRouter();
   const [offerMode, setOfferMode] = useState<OfferMode>(defaultTrade ? 'trade' : 'cash');
   const [size, setSize] = useState(
-    initialSize ? String(initialSize) : listing.sizes?.length === 1 ? String(listing.sizes[0]) : '',
+    initialSize
+      ? listing.sizes?.includes(initialSize) ? String(initialSize) : ''
+      : listing.sizes?.length === 1 ? String(listing.sizes[0]) : '',
   );
   const [amount, setAmount] = useState('');
   const [tradeListingId, setTradeListingId] = useState<string | null>(null);
@@ -142,7 +145,7 @@ export function OfferFormClient({
     listing.shippingCents || 0,
     showTrade,
   );
-  const canSubmit = (!listing.sizes?.length || !!size) && !submitting && Object.keys(validation).length === 0;
+  const canSubmit = !listing.soldOut && (!listing.sizes?.length || !!size) && !submitting && Object.keys(validation).length === 0;
 
   const submit = async () => {
     setFieldErrors(validation);
@@ -273,7 +276,7 @@ export function OfferFormClient({
             <p className="font-semibold truncate">{listing.model || listing.title}</p>
             <p className="text-xs text-accent font-medium mt-0.5">{listing.brand}</p>
             <p className="text-xs text-muted-foreground mt-1">
-              {listing.sizes && listing.sizes.length > 1 && !size
+              {listing.soldOut ? 'Sold out' : listing.sizes && listing.sizes.length > 0 && !size
                 ? 'Choose a size'
                 : formatMarketShoeSizeDual(size ? Number(size) : listing.size)}
               {listing.conditionLabel ? ` · ${listing.conditionLabel}` : ''}
@@ -287,7 +290,7 @@ export function OfferFormClient({
             : 'No set price — the seller will review your offer'}
         </p>
 
-        {!!listing.sizes && listing.sizes.length > 1 && (
+        {!!listing.sizes?.length && (listing.sizes.length > 1 || !size) && (
           <label className="block">
             US men’s size
             <select

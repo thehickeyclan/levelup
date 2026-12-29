@@ -1,5 +1,6 @@
 'use client';
 
+import { sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { saleSteps, sellerSteps, sellerFees, tradeFees } from '@/apps/mobile/lib/market-terms';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -163,7 +164,7 @@ export function MarketHelp({ close }: { close: () => void }) {
     </Sheet>
   );
 }
-export function ReportPair({ id, signedIn }: { id: string; signedIn: boolean }) {
+export function ReportPair({ id, signedIn, preferredSize }: { id: string; signedIn: boolean; preferredSize?: number | null }) {
   const [state, set] = useState<'ask' | 'choose' | 'sending' | 'sent' | 'failed'>('ask');
   async function report(reason: string) {
     set('sending');
@@ -183,7 +184,7 @@ export function ReportPair({ id, signedIn }: { id: string; signedIn: boolean }) 
     return (
       <Link
         className="inline-flex min-h-11 items-center gap-2 text-sm underline"
-        href={'/login?redirect=' + encodeURIComponent('/market/listing/' + id)}
+        href={'/login?redirect=' + encodeURIComponent('/market/listing/' + id + sizeSuffix(preferredSize))}
       >
         <Flag size={14} /> Sign in to report
       </Link>
@@ -235,12 +236,14 @@ export function StoryRail({ reels, open }: { reels: MarketReel[]; open: (r: Mark
   );
 }
 export function ShoeStory({
+  preferredSize,
   reel,
   close,
   toggle,
   saved,
   signedIn,
 }: {
+  preferredSize?: number | null;
   reel: MarketReel;
   close: () => void;
   toggle: (id: string) => void;
@@ -369,7 +372,7 @@ export function ShoeStory({
             {sizeLabel(item)} · {wearLabel(item)} · {offerLabel(item)}
           </p>
           <div className="gm-actions">
-            <Link href={'/market/listing/' + item.id} onClick={close}>
+            <Link href={'/market/listing/' + item.id + sizeSuffix(preferredSize)} onClick={close}>
               View listing <ArrowRight size={18} />
             </Link>
             <button
@@ -395,7 +398,7 @@ export function ShoeStory({
           </div>
           {feedback?.id === item.id && <small role="status">{feedback.message}</small>}
           {reporting ? (
-            <ReportPair key={item.id} id={item.id} signedIn={signedIn} />
+            <ReportPair key={item.id} id={item.id} preferredSize={preferredSize} signedIn={signedIn} />
           ) : (
             <div className="gm-skip">
               <button onClick={() => go(-1, true)} disabled={at.pair === 0}>

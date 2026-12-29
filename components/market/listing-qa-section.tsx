@@ -1,5 +1,6 @@
 'use client';
 
+import { sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { MessageThread } from '@/components/guild/message-thread';
@@ -48,11 +49,13 @@ function senderHandle(name: string): string {
 }
 
 export function ListingQaSection({
+  preferredSize,
   listingId,
   allowDM,
   sellerId,
   currentUserId,
 }: {
+  preferredSize?: number | null;
   listingId: string;
   allowDM: boolean;
   sellerId: string;
@@ -175,7 +178,7 @@ export function ListingQaSection({
 
       {!currentUserId && (
         <Link
-          href={`/login?redirect=/market/listing/${listingId}`}
+          href={'/login?redirect=' + encodeURIComponent('/market/listing/' + listingId + sizeSuffix(preferredSize))}
           className="flex min-h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold"
         >
           {allowDM ? 'Sign in to send a private DM or ask publicly' : 'Sign in to ask publicly'}

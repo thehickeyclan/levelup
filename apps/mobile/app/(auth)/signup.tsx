@@ -1,3 +1,4 @@
+import { listingReturn } from '@/lib/market-intent';
 import { coachReturn } from '@/lib/booking-intent';
 import { coachAccess, coachPayment } from '@/lib/coach-access';
 import { useState } from 'react';
@@ -26,8 +27,10 @@ let needsGuardian = false;
 
 export default function SignupScreen() {
   const router = useRouter();
-  const { coach, intent } = useLocalSearchParams<{ coach?: string; intent?: string }>();
-  const resume = coachReturn(coach, intent);
+  const { coach, intent, listing, size } = useLocalSearchParams<{
+    coach?: string; intent?: string; listing?: string; size?: string;
+  }>();
+  const resume = coachReturn(coach, intent) ?? listingReturn(listing, size);
   const { signIn } = useAuth();
   const [birth, setBirth] = useState<BirthInput | null>(null);
   const [month, setMonth] = useState('');
@@ -129,7 +132,7 @@ export default function SignupScreen() {
         Alert.alert(
           'Coach account created',
           coachAccess,
-          [{ text: 'Let’s go', onPress: () => router.replace('/(tabs)') }]
+          [{ text: 'Let’s go', onPress: () => router.replace(resume ?? '/(tabs)') }]
         );
       }
     } catch (e) {
@@ -144,7 +147,7 @@ export default function SignupScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.hero}>
           <Pressable
-            onPress={() => router.replace('/(tabs)/join')}
+            onPress={() => router.replace({ pathname: '/(tabs)/join', params: { coach, intent, listing, size } })}
             accessibilityRole="link"
             accessibilityLabel="Back to home"
           >
@@ -255,7 +258,7 @@ export default function SignupScreen() {
           </Pressable>
         )}
         </>)}
-        <Pressable style={styles.signinRow} onPress={() => router.replace({ pathname: '/(tabs)/join', params: { coach, intent } })}>
+        <Pressable style={styles.signinRow} onPress={() => router.replace({ pathname: '/(tabs)/join', params: { coach, intent, listing, size } })}>
           <Text style={styles.signinText}>
             Already in the Guild? <Text style={styles.signinLink}>Sign in</Text>
           </Text>

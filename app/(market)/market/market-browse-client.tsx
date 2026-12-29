@@ -1,5 +1,6 @@
 'use client';
 
+import { searchSize, sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -56,6 +57,16 @@ export function MarketBrowseClient({
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
   const [query, setQuery] = useState(initialQuery);
+  const size = searchParams.get('size') || '';
+  const preferredSize = searchSize(query, size);
+  function updateQuery(value: string) {
+    setQuery(value);
+    // Back from a listing should restore the search without a server request per keystroke.
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set('q', value);
+    else url.searchParams.delete('q');
+    window.history.replaceState(null, '', url);
+  }
   useEffect(() => setQuery(initialQuery), [initialQuery]);
 
   const [reel, setReel] = useState<MarketReel | null>(null);
@@ -110,7 +121,7 @@ export function MarketBrowseClient({
   const toggleHeart = useCallback(
     (listingId: string) => {
       if (!signedIn) {
-        router.push('/market-signup?redirect=' + encodeURIComponent('/market/listing/' + listingId));
+        router.push('/market-signup?redirect=' + encodeURIComponent('/market/listing/' + listingId + sizeSuffix(preferredSize)));
         return;
       }
       if (!heartedIds || pending.current.has(listingId)) return;
@@ -135,7 +146,7 @@ export function MarketBrowseClient({
         })
         .finally(() => pending.current.delete(listingId));
     },
-    [heartedIds, router, signedIn],
+    [heartedIds, router, signedIn, preferredSize],
   );
 
   const rawType = searchParams.get('type') || 'all';
@@ -150,7 +161,6 @@ export function MarketBrowseClient({
   ) as TypeFilter;
   const brand = searchParams.get('brand') || 'all';
   const color = searchParams.get('color') || 'all';
-  const size = searchParams.get('size') || '';
   const rawCondition = searchParams.get('condition') || 'all';
   const conditionMatch: BrowseConditionFilter | 'new' =
     rawCondition === 'bnib' ||
@@ -366,7 +376,7 @@ export function MarketBrowseClient({
             aria-label="Search wrestling shoes"
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => updateQuery(e.target.value)}
             placeholder="Search shoes, brands or sizes"
           />
           <Link
@@ -377,7 +387,7 @@ export function MarketBrowseClient({
             <Camera size={22} />
           </Link>
           {query && (
-            <button onClick={() => setQuery('')} aria-label="Clear search">
+            <button onClick={() => updateQuery('')} aria-label="Clear search">
               <X size={18} />
             </button>
           )}
@@ -421,6 +431,7 @@ export function MarketBrowseClient({
         </div>
         {reel && (
           <ShoeStory
+            preferredSize={preferredSize}
             reel={reel}
             close={() => setReel(null)}
             signedIn={signedIn}
@@ -505,6 +516,7 @@ export function MarketBrowseClient({
           <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4">
             {filtered.map((listing) => (
               <MarketListingCard
+                preferredSize={preferredSize}
                 key={listing.id}
                 listing={listing}
                 open={() => openPair(listing.id)}

@@ -1,4 +1,4 @@
-import {checkoutReturn} from '@/lib/market/checkout-state';
+import { checkoutReturn, offerReturn } from '@/lib/market/checkout-state';
 import { NextRequest, NextResponse } from 'next/server';
 import { getTenantByDomain, resolveHostnameFromHeaders } from '@/config/tenants';
 
@@ -46,12 +46,18 @@ export async function middleware(req: NextRequest) {
     if (!hasSession) {
       const login = req.nextUrl.clone();
       login.pathname = '/login';
-      const mode = req.nextUrl.searchParams.get('type');
-      const checkout=/^\/market\/listing\/([a-zA-Z0-9-]+)\/checkout$/.exec(req.nextUrl.pathname);
-      const target = checkout?checkoutReturn(checkout[1],req.nextUrl.searchParams.get('order'),req.nextUrl.searchParams.get('size')):req.nextUrl.pathname === '/market/listing/new' && mode && ['trade','sell','collection','vault','offers'].includes(mode)
-        ? req.nextUrl.pathname + '?type=' + mode
-        : /^\/market\/listing\/[a-zA-Z0-9-]+\/offer$/.test(req.nextUrl.pathname) && req.nextUrl.searchParams.get('trade')==='1'
-          ? req.nextUrl.pathname + '?trade=1' : req.nextUrl.pathname;
+      const { pathname, searchParams } = req.nextUrl;
+      const mode = searchParams.get('type');
+      const pair = /^\/market\/listing\/([a-zA-Z0-9-]+)\/(checkout|offer)$/.exec(pathname);
+      let target = pathname;
+      if (pair) {
+        const size = searchParams.get('size');
+        target = pair[2] === 'checkout'
+          ? checkoutReturn(pair[1], searchParams.get('order'), size)
+          : offerReturn(pair[1], searchParams.get('trade'), size);
+      } else if (pathname === '/market/listing/new' && mode && ['trade','sell','collection','vault','offers'].includes(mode)) {
+        target += '?type=' + mode;
+      }
       login.search = `?redirect=${encodeURIComponent(target)}`;
       return NextResponse.redirect(login);
     }

@@ -1,5 +1,6 @@
+import { selectInStock } from '@/lib/market-intent';
 import { useFocusEffect } from 'expo-router';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { calcMarketFees } from '@/lib/market-fees';
 import { totals } from '@/lib/market-guide';
 import { dollars, safetyTip } from '@/lib/market-stories';
@@ -70,12 +71,14 @@ function tradeAllowed(listing: Listing) {
 }
 
 export default function MakeOfferScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, size: requested } = useLocalSearchParams<{ id: string; size?: string }>();
   const router = useRouter();
   const [listing, setListing] = useState<Listing | null>(null);
   const [ownListings, setOwnListings] = useState<OwnListing[]>([]);
   const [offerType, setOfferType] = useState<OfferType>('cash');
+  const [soldOut, setSoldOut] = useState(false);
   const [sizes, setSizes] = useState<number[]>([]);
+  const chosenSize = useRef<{ id: string; size: number } | null>(null);
   const [size, setSize] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const [tradeListingId, setTradeListingId] = useState<string | null>(null);
@@ -100,8 +103,10 @@ export default function MakeOfferScreen() {
           if (cancelled) return;
           const target = listingRes.listing;
           const options = (listingRes.sizes ?? []).filter((s) => s.quantity > 0).map((s) => s.size_us);
+          setSoldOut(!!listingRes.sizes?.length && !options.length);
           setSizes(options);
-          setSize((old) => (old && options.includes(old) ? old : options.length === 1 ? options[0] : null));
+          const preferred = chosenSize.current?.id === id ? chosenSize.current.size : requested;
+          setSize(selectInStock(listingRes.sizes ?? [], preferred));
           const mine = mineRes.listings ?? [];
           setListing({
             ...target,
@@ -122,7 +127,7 @@ export default function MakeOfferScreen() {
       return () => {
         cancelled = true;
       };
-    }, [id]),
+    }, [id, requested]),
   );
 
   const canCash = listing ? cashAllowed(listing) : false;
@@ -139,6 +144,7 @@ export default function MakeOfferScreen() {
   const selected = ownListings.find((p) => p.id === tradeListingId);
   const cost = totals(needsCash ? amountCents : 0, listing?.shipping_cents || 0, needsTrade);
   const canSubmit =
+    !soldOut &&
     !listing?.reserved &&
     listing?.status === 'active' &&
     !submitting &&
@@ -227,7 +233,7 @@ export default function MakeOfferScreen() {
             <Text style={styles.listingTitle}>{titleFor(listing)}</Text>
             <Text style={styles.listingMeta}>
               {[
-                listing.size ? `Size ${listing.size}` : null,
+                soldOut ? 'Sold out' : sizes.length ? (size ? `Size ${size}` : 'Choose a size') : listing.size ? `Size ${listing.size}` : null,
                 listing.price_cents ? `$${Math.round(listing.price_cents / 100)}` : null,
               ]
                 .filter(Boolean)
@@ -236,14 +242,15 @@ export default function MakeOfferScreen() {
           </View>
         </View>
       )}
-      {sizes.length > 1 && (
+      {sizes.length > 0 && (
         <>
           <Text style={styles.section}>US men’s size</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {sizes.map((n) => (
               <Pressable
                 key={n}
-                onPress={() => setSize(n)}
+                onPress={() => { chosenSize.current = { id, size: n }; setSize(n); }}
+                accessibilityState={{ selected: size === n }}
                 style={{
                   minHeight: 46,
                   minWidth: 46,

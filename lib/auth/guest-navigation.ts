@@ -24,6 +24,7 @@ export function guestLinks(pathname: string, params: Pick<URLSearchParams, 'get'
   const filters = new URLSearchParams();
   const keys = pathname === '/market'
     ? ['size', 'q', 'brand', 'type', 'condition', 'color', 'minPrice', 'maxPrice']
+    : /^\/market\/listing\/[^/]+(?:\/(?:offer|checkout))?$/.test(pathname) ? ['size']
     : pathname === '/training' ? ['tab', 'type', 'coach', 'location', 'date', 'time'] : [];
   for (const key of keys) {
     const value = params.get(key);

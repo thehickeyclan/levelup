@@ -17,7 +17,7 @@ import { colors, typography } from '@/lib/theme';
 import { useAuth } from '@/lib/auth';
 import { MIN_TOUCH_TARGET } from '@/lib/accessibility';
 
-import { inboxSections, shoeDetails, threadKind } from '@/lib/inbox-display';
+import { inboxSections, isMarketThread, shoeDetails, threadKind } from '@/lib/inbox-display';
 
 type Thread = {
   has_messages?: boolean;
@@ -39,15 +39,6 @@ type Thread = {
 };
 
 type InboxFilter = 'all' | 'unread' | 'training' | 'marketplace';
-
-const MARKET_TYPES = new Set(['trade', 'order', 'dispute', 'offer', 'listing_qa', 'listing_dm']);
-
-function getCategory(thread: Thread): NonNullable<Thread['category']> {
-  if (thread.category) return thread.category;
-  if (MARKET_TYPES.has(thread.thread_type ?? '')) return 'marketplace';
-  if (thread.thread_type === 'coach_inquiry') return 'direct';
-  return 'training';
-}
 
 function cleanTitle(thread: Thread) {
   const raw = thread.title ?? thread.label ?? thread.thread_type ?? 'Conversation';
@@ -75,14 +66,14 @@ export default function InboxScreen() {
   const request = useRef(0);
   const queryRef = useRef('');
   const params = useLocalSearchParams<{ filter?: string }>();
-  const [filter, setFilter] = useState<InboxFilter>('all');
+  const [filter, setFilter] = useState<InboxFilter>(params.filter === 'market' ? 'marketplace' : 'all');
   useFocusEffect(useCallback(() => {
     if (params.filter !== 'market') return;
-    setFilter(role === 'coach' ? 'all' : 'marketplace');
+    setFilter('marketplace');
     setQuery('');
     queryRef.current = '';
     router.setParams({ filter: undefined });
-  }, [params.filter, role, router]));
+  }, [params.filter, router]));
 
   const load = useCallback(async (search = '') => {
     const current = ++request.current;
@@ -119,10 +110,9 @@ export default function InboxScreen() {
 
   const visibleThreads = useMemo(() => threads.filter((thread) => {
     const unread = (thread.unread ?? thread.unread_count ?? 0) > 0;
-    const category = getCategory(thread);
     if (filter === 'unread') return unread;
-    if (filter === 'training') return category !== 'marketplace';
-    if (filter === 'marketplace') return category === 'marketplace';
+    if (filter === 'training') return !isMarketThread(thread);
+    if (filter === 'marketplace') return isMarketThread(thread);
     return true;
   }), [filter, threads]);
 

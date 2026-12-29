@@ -2,6 +2,17 @@
 
 December 29, 2026 · Read-only verification against [#42](https://github.com/thehickeyclan/levelup/pull/42), merged into main at [6128690a](https://github.com/thehickeyclan/levelup/commit/6128690a560bc5824dec6f7617368dbf64b7aa8c). This record supersedes the earlier missing-access note. No account switch, production record changes, provider writes, billing, outbound contact or distribution.
 
+## December 29 · Hosted first invoice retest on draft #43
+
+**Staged only.** No signup route, webhooks, native build or production settings point to the draft adapter. The existing 85/15 contractor flow remains in place. Tests cover both displayed plans, legacy terms, the five existing payment disclosure surfaces, Connect readiness, stale or withdrawn authorization and duplicate attempts.
+
+- The existing QA merchant returned 15 outstanding requirements. A real Accounts v2 account link reached Stripe-hosted onboarding in The Guild sandbox. Stripe requested an owner account and password. No credentials or terms were submitted. Charges and payouts were unavailable. No access change, fake verification or fallback payment path.
+- The invoice test used a synthetic qualifying booking and payer, a disposable Stripe test-clock customer and real Solo price. The actual staged review component displayed $20 due today and monthly recurrence. **Not now** left the provider subscription count at zero. Explicit continuation, 25 concurrent attempts and a simulated lost local journal resolved to one incomplete subscription.
+- A test decline left that same invoice open. The recovery page on invoice.stripe.com displayed the sandbox and $20. A Stripe test card paid the invoice through the hosted form. The browser displayed Invoice paid. Independently reloading Stripe showed one active subscription, 2,000 cents paid, a succeeded payment intent and the original invoice ID. The signed local receiver verified creation, failure, payment, update and cancellation. The disposable subscription was canceled and the local receiver stopped.
+- This does not prove a family payment triggered the first review. Finish Stripe-controlled test onboarding before testing signed Connect delivery, expired checkout and direct checkout from the real booking entry point. No permanent webhook registration, durable journal, real authenticated payer session or entitlement changes. The hosted recovery retest was Solo only. Club was tested through provider APIs during the earlier run.
+- Before activation decide whether additional paid bookings pause while a payer defers, and how to handle a reversal of the only qualifying booking. Keep existing obligations accessible. Specify how to update the recurring payment method with consent after recovery. A successful one-time retry alone does not prove the next renewal will succeed. Review final terms, tax, invoice dates and the exact release gates in [ACTIVATION.md](ACTIVATION.md).
+- TestFlight project [The Wrestling Guild](https://appstoreconnect.apple.com/apps/6792125037/testflight/ios), com.wrestlingguild.app, iOS 1.0.4 (72). The existing App Store Connect sign-in tab was identified by its redirect target only. No new Apple authentication request.
+
 ## December 29 follow-up · supersedes initial access and setup findings
 
 The following checks used separate authorization for a sandbox run and an internal Apple upload. No live billing, terms release, new signing credentials, distribution settings changes or public App Store release. The initial findings below remain for comparison.

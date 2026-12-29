@@ -1,8 +1,9 @@
 import { reconcileStart, type StartJournal } from './subscription-start';
 import type Stripe from 'stripe';
-import { requireTestMode } from './sandbox';
+import { requireTestMode, sandboxConnect } from './sandbox';
 
-export const plans = { solo: 2000, club: 4900 } as const;
+import { plans, softwareAgreement, invoiceQuote, type Confirmation } from './initial-invoice';
+export { plans, initialInvoice, invoiceQuote } from './initial-invoice';
 export type Business = {
   id: string;
   plan: keyof typeof plans;
@@ -13,6 +14,9 @@ export type Business = {
   // Server-owned, explicit opt-in only. Existing businesses lack this grant.
   agreement?: {
     id: string;
+    payer: string;
+    version: 'GM-S1';
+    revoked?: boolean;
     plan: keyof typeof plans;
     priceId: string;
     acceptedAt: number;
@@ -24,36 +28,88 @@ type Booking = { id: string; business: string; cents: number; checkout?: string;
 
 export function startMerchant(stripe: Stripe, businessId: string) {
   requireTestMode(stripe);
-  return stripe.accounts.create(
+  if (!businessId) throw Error('Missing business');
+  return sandboxConnect(
+    stripe,
+    'accounts',
     {
-      type: 'standard',
-      country: 'US',
+      dashboard: 'full',
+      identity: { country: 'us' },
+      configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+      defaults: { responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' } },
       metadata: { guild_business: businessId },
     },
-    { idempotencyKey: 'guild-merchant-' + businessId },
+    'guild-merchant-' + businessId,
+  ).then((account) => {
+    if (!account.id?.startsWith('acct_') || account.metadata?.guild_business !== businessId)
+      throw Error('Merchant binding mismatch');
+    return account.id as string;
+  });
+}
+
+// Reload on return, refresh, and before collecting payment. A redirect is never proof.
+export async function merchantReadiness(stripe: Stripe, business: Pick<Business, 'account' | 'id'>) {
+  requireTestMode(stripe);
+  if (!business.id || !business.account) throw Error('Missing merchant');
+  const account = await stripe.accounts.retrieve(business.account);
+  if (account.id !== business.account || account.metadata?.guild_business !== business.id)
+    throw Error('Merchant binding mismatch');
+  if (account.controller?.fees?.payer !== 'account' || account.controller?.losses?.payments !== 'stripe')
+    return 'unsupported';
+  if (account.requirements?.currently_due?.length || account.requirements?.past_due?.length)
+    return 'onboarding';
+  if (
+    account.requirements?.disabled_reason ||
+    !account.charges_enabled ||
+    !account.payouts_enabled ||
+    account.capabilities?.card_payments !== 'active'
+  )
+    return 'pending';
+  return 'ready';
+}
+
+// Only a signed-in business owner may request this from the future server adapter.
+// The operation is unique per link request and stable for retries of that request.
+export async function merchantOnboarding(
+  stripe: Stripe,
+  business: Pick<Business, 'account' | 'id'>,
+  operation: string,
+) {
+  if (!operation || (await merchantReadiness(stripe, business)) !== 'onboarding')
+    throw Error('Merchant onboarding unavailable');
+  const link = await sandboxConnect(
+    stripe,
+    'account_links',
+    {
+      account: business.account,
+      use_case: {
+        type: 'account_onboarding',
+        account_onboarding: {
+          refresh_url: 'http://localhost:4595/refresh',
+          return_url: 'http://localhost:4595/return',
+        },
+      },
+    },
+    'guild-onboarding-' + business.account + '-' + operation,
   );
+  if (link.account !== business.account || new URL(link.url).origin !== 'https://connect.stripe.com')
+    throw Error('Invalid onboarding destination');
+  return link.url as string;
 }
 export async function sessionCheckout(stripe: Stripe, business: Business, booking: Booking, origin: string) {
   requireTestMode(stripe);
+  softwareAgreement(business);
   if (
+    booking.cancelled ||
     !booking.id ||
     !business.id ||
     booking.business !== business.id ||
     !Number.isSafeInteger(booking.cents) ||
     booking.cents < 50 ||
-    !['https://www.wrestlingguild.com', 'http://localhost:3000'].includes(origin)
+    origin !== 'http://localhost:3000'
   )
     throw Error('Invalid booking');
-  const account = await stripe.accounts.retrieve(business.account);
-  if (
-    account.id !== business.account ||
-    account.metadata?.guild_business !== business.id ||
-    !account.charges_enabled ||
-    !account.payouts_enabled ||
-    account.capabilities?.card_payments !== 'active' ||
-    account.controller?.fees?.payer !== 'account' ||
-    account.controller?.losses?.payments !== 'stripe'
-  )
+  if ((await merchantReadiness(stripe, business)) !== 'ready')
     throw Error('Complete Stripe setup and verify payment responsibilities');
   const metadata = { app: 'guild-coaching', booking_id: booking.id, business_id: business.id };
   const back = origin + '/bookings';
@@ -76,7 +132,7 @@ export async function sessionCheckout(stripe: Stripe, business: Business, bookin
       metadata,
       payment_intent_data: { metadata },
     },
-    { stripeAccount: account.id, idempotencyKey: 'guild-direct-' + booking.id },
+    { stripeAccount: business.account, idempotencyKey: 'guild-direct-' + booking.id },
   );
 }
 
@@ -88,10 +144,15 @@ export async function firstPaidBooking(
   business: Business,
   booking: Booking,
   journal: StartJournal,
+  consent?: Confirmation,
 ) {
   requireTestMode(stripe);
   if (
     !business.agreement?.id ||
+    !business.agreement.payer ||
+    business.agreement.version !== 'GM-S1' ||
+    business.agreement.revoked ||
+    (consent && consent.reviewedAt < event.created) ||
     business.agreement.plan !== business.plan ||
     business.agreement.priceId !== business.priceId ||
     business.agreement.customer !== business.customer ||
@@ -114,6 +175,7 @@ export async function firstPaidBooking(
     event.data.object.id !== booking.checkout
   )
     return;
+  if ((await merchantReadiness(stripe, business)) !== 'ready') return;
   const session = await stripe.checkout.sessions.retrieve(
     booking.checkout,
     { expand: ['payment_intent.latest_charge'] },
@@ -124,6 +186,7 @@ export async function firstPaidBooking(
     session.livemode !== false ||
     !Number.isSafeInteger(session.created) ||
     session.created < business.agreement.acceptedAt ||
+    session.created > event.created ||
     session.mode !== 'payment' ||
     session.payment_status !== 'paid' ||
     session.status !== 'complete' ||
@@ -167,7 +230,8 @@ export async function firstPaidBooking(
     !customer.invoice_settings.default_payment_method
   )
     throw Error('Verify subscription setup');
-  return reconcileStart(stripe, business, booking.id, booking.checkout, journal);
+  if (!consent) return invoiceQuote(business, booking.id, booking.checkout);
+  return reconcileStart(stripe, business, booking.id, booking.checkout, journal, consent);
 }
 
 // Only future invoices are voided. Preserve the current paid period and

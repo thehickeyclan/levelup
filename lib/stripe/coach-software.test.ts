@@ -1,3 +1,5 @@
+import { invoiceQuote, initialInvoice, type Confirmation } from './initial-invoice';
+import { merchantReadiness, merchantOnboarding } from './coach-software';
 import type { StartRecord } from './subscription-start';
 import { stripeSandbox } from './sandbox';
 import { describe, it, expect, vi } from 'vitest';
@@ -18,6 +20,8 @@ const business: Business = {
   priceId: 'price_1',
   agreement: {
     id: 'terms1',
+    payer: 'owner',
+    version: 'GM-S1',
     plan: 'solo',
     priceId: 'price_1',
     customer: 'cus_gym',
@@ -26,6 +30,16 @@ const business: Business = {
   },
 };
 const booking = { id: 'b1', cents: 6000, business: 'gym', checkout: 'cs_1' };
+function consent(b = business): Confirmation {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    actor: 'owner',
+    action: 'confirm-monthly',
+    reviewedAt: now,
+    confirmedAt: now,
+    quote: invoiceQuote(b, booking.id, booking.checkout),
+  };
+}
 function fixture() {
   const stripe = stripeSandbox('sk_test_fixture');
   const event = {
@@ -155,6 +169,7 @@ describe('Independent coach software in Stripe test mode', () => {
           { ...business, plan, agreement: { ...business.agreement!, plan } },
           booking,
           journal,
+          consent({ ...business, plan, agreement: { ...business.agreement!, plan } }),
         ),
       ),
     );
@@ -181,7 +196,7 @@ describe('Independent coach software in Stripe test mode', () => {
     async (status) => {
       const { stripe, subscribe, journal, event, session } = fixture();
       session.payment_intent.status = status;
-      await firstPaidBooking(stripe, event, business, booking, journal);
+      await firstPaidBooking(stripe, event, business, booking, journal, consent());
       expect(journal.compareAndSet).not.toHaveBeenCalled();
       expect(subscribe).not.toHaveBeenCalled();
     },
@@ -235,7 +250,7 @@ describe('sandbox start reconciliation', () => {
       history.push(sub);
       throw Error('timeout');
     });
-    const run = () => firstPaidBooking(stripe, event, business, booking, journal);
+    const run = () => firstPaidBooking(stripe, event, business, booking, journal, consent());
     await expect(run()).rejects.toThrow('timeout');
     await Promise.all([run(), run()]);
     await run();
@@ -245,7 +260,7 @@ describe('sandbox start reconciliation', () => {
   it('retries a timeout before creation using identical parameters and key', async () => {
     const { stripe, event, journal, subscribe, records } = fixture();
     subscribe.mockRejectedValueOnce(Error('timeout'));
-    const run = () => firstPaidBooking(stripe, event, business, booking, journal);
+    const run = () => firstPaidBooking(stripe, event, business, booking, journal, consent());
     await expect(run()).rejects.toThrow('timeout');
     await run();
     expect(subscribe).toHaveBeenCalledTimes(2);
@@ -255,7 +270,7 @@ describe('sandbox start reconciliation', () => {
   it('never recreates an ambiguous old start, but can reconcile it later', async () => {
     const { stripe, event, journal, subscribe, records, history, sub } = fixture();
     subscribe.mockRejectedValueOnce(Error('timeout'));
-    const run = () => firstPaidBooking(stripe, event, business, booking, journal);
+    const run = () => firstPaidBooking(stripe, event, business, booking, journal, consent());
     await expect(run()).rejects.toThrow('timeout');
     records.get('gym')!.started -= 3600001;
     await expect(run()).rejects.toThrow('Reconcile');
@@ -268,7 +283,7 @@ describe('sandbox start reconciliation', () => {
     const { stripe, event, journal, subscribe, records, history, sub } = fixture();
     const save = journal.compareAndSet.getMockImplementation()!;
     journal.compareAndSet.mockImplementationOnce(save).mockRejectedValueOnce(Error('write failed'));
-    const run = () => firstPaidBooking(stripe, event, business, booking, journal);
+    const run = () => firstPaidBooking(stripe, event, business, booking, journal, consent());
     await expect(run()).rejects.toThrow('write failed');
     history.push(sub);
     await run();
@@ -280,8 +295,8 @@ describe('sandbox start reconciliation', () => {
     async (status) => {
       const { stripe, event, journal, subscribe, sub, records } = fixture();
       sub.status = status;
-      await firstPaidBooking(stripe, event, business, booking, journal);
-      await firstPaidBooking(stripe, event, business, booking, journal);
+      await firstPaidBooking(stripe, event, business, booking, journal, consent());
+      await firstPaidBooking(stripe, event, business, booking, journal, consent());
       expect(subscribe).toHaveBeenCalledTimes(1);
       expect(records.get('gym')?.providerStatus).toBe(status);
     },
@@ -292,7 +307,7 @@ describe('sandbox start reconciliation', () => {
     await firstPaidBooking(stripe, event, { ...business, subscription: 'current' }, booking, journal);
     await firstPaidBooking(stripe, event, business, { ...booking, cancelled: true }, journal);
     session.created = 99;
-    await firstPaidBooking(stripe, event, business, booking, journal);
+    await firstPaidBooking(stripe, event, business, booking, journal, consent());
     expect(journal.read).not.toHaveBeenCalled();
     expect(subscribe).not.toHaveBeenCalled();
   });
@@ -300,28 +315,36 @@ describe('sandbox start reconciliation', () => {
     const { stripe, event, journal, subscribe, history, sub } = fixture();
     sub.metadata.agreement = 'previous-contract';
     history.push(sub);
-    await expect(firstPaidBooking(stripe, event, business, booking, journal)).rejects.toThrow('existing');
+    await expect(firstPaidBooking(stripe, event, business, booking, journal, consent())).rejects.toThrow(
+      'existing',
+    );
     expect(subscribe).not.toHaveBeenCalled();
   });
 });
 
 describe('Staged software agreement boundaries (no provider calls)', () => {
-  it.each(['session predates consent', 'event predates consent', 'live envelope', 'previous split', 'transfer', 'Market', 'unmatched amount'])(
-    'does not claim the business for %s',
-    async (reason) => {
-      const { stripe, event, session, journal, subscribe } = fixture();
-      if (reason === 'session predates consent') session.created = business.agreement!.acceptedAt - 1;
-      if (reason === 'event predates consent') event.created = business.agreement!.acceptedAt - 1;
-      if (reason === 'live envelope') event.livemode = true;
-      if (reason === 'previous split') Object.assign(session.payment_intent, { application_fee_amount: 900 });
-      if (reason === 'transfer') Object.assign(session.payment_intent, { transfer_data: { destination: 'acct_other' } });
-      if (reason === 'Market') session.metadata.app = 'guild-market';
-      if (reason === 'unmatched amount') session.payment_intent.amount_received--;
-      await firstPaidBooking(stripe, event, business, booking, journal);
-      expect(journal.compareAndSet).not.toHaveBeenCalled();
-      expect(subscribe).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    'session predates consent',
+    'event predates consent',
+    'live envelope',
+    'previous split',
+    'transfer',
+    'Market',
+    'unmatched amount',
+  ])('does not claim the business for %s', async (reason) => {
+    const { stripe, event, session, journal, subscribe } = fixture();
+    if (reason === 'session predates consent') session.created = business.agreement!.acceptedAt - 1;
+    if (reason === 'event predates consent') event.created = business.agreement!.acceptedAt - 1;
+    if (reason === 'live envelope') event.livemode = true;
+    if (reason === 'previous split') Object.assign(session.payment_intent, { application_fee_amount: 900 });
+    if (reason === 'transfer')
+      Object.assign(session.payment_intent, { transfer_data: { destination: 'acct_other' } });
+    if (reason === 'Market') session.metadata.app = 'guild-market';
+    if (reason === 'unmatched amount') session.payment_intent.amount_received--;
+    await firstPaidBooking(stripe, event, business, booking, journal, consent());
+    expect(journal.compareAndSet).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
 
   it.each(['plan', 'account', 'priceId', 'customer'] as const)(
     'requires new authorization if the accepted %s changes',
@@ -339,7 +362,7 @@ describe('Staged software agreement boundaries (no provider calls)', () => {
     async (state) => {
       const { stripe, event, journal, subscribe, sub, records } = fixture();
       sub.status = state;
-      const deliver = () => firstPaidBooking(stripe, event, business, booking, journal);
+      const deliver = () => firstPaidBooking(stripe, event, business, booking, journal, consent());
       await deliver();
       await deliver();
       expect(subscribe).toHaveBeenCalledTimes(1);
@@ -352,7 +375,11 @@ describe('Staged software agreement boundaries (no provider calls)', () => {
     const club: Business = { ...business, plan: 'club', agreement: { ...business.agreement!, plan: 'club' } };
     sub.metadata.plan = 'club';
     price.unit_amount = 4900;
-    await Promise.all(Array.from({ length: 25 }, () => firstPaidBooking(stripe, event, club, booking, journal)));
+    await Promise.all(
+      Array.from({ length: 25 }, () =>
+        firstPaidBooking(stripe, event, club, booking, journal, consent(club)),
+      ),
+    );
     session.id = 'cs_second';
     session.metadata.booking_id = 'b2';
     const second = { ...event, data: { object: { id: session.id } } } as Stripe.Event;
@@ -362,5 +389,184 @@ describe('Staged software agreement boundaries (no provider calls)', () => {
       expect.objectContaining({ items: [{ price: price.id, quantity: 1 }] }),
       { idempotencyKey: 'guild-subscription-gym' },
     );
+  });
+});
+
+describe('Owner review and hosted payment', () => {
+  it('a verified booking alone prepares a review without creating an invoice', async () => {
+    const { stripe, event, journal, subscribe } = fixture();
+    expect(await firstPaidBooking(stripe, event, business, booking, journal)).toEqual(consent().quote);
+    expect(journal.compareAndSet).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+  it.each([
+    'stale',
+    'future',
+    'wrong signer',
+    'wrong total',
+    'wrong booking',
+    'different checkout',
+    'different terms',
+    'wrong cadence',
+    'not now',
+  ])('rejects %s before a claim', async (reason) => {
+    const { stripe, event, journal, subscribe } = fixture();
+    const c = consent();
+    if (reason === 'stale') c.reviewedAt -= 901;
+    if (reason === 'future') c.confirmedAt += 100;
+    if (reason === 'wrong signer') c.actor = 'coach';
+    if (reason === 'wrong total') Object.assign(c.quote, { amount: 4900 });
+    if (reason === 'wrong booking') Object.assign(c.quote, { booking: 'b2' });
+    if (reason === 'different checkout') Object.assign(c.quote, { checkout: 'cs_2' });
+    if (reason === 'different terms') Object.assign(c.quote, { agreement: 'old' });
+    if (reason === 'wrong cadence') Object.assign(c.quote, { interval: 'week' });
+    if (reason === 'not now') Object.assign(c, { action: 'later' });
+    await expect(firstPaidBooking(stripe, event, business, booking, journal, c)).rejects.toThrow('Review');
+    expect(journal.compareAndSet).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+  it.each(['revoked', 'legacy', 'invalid version', 'no payer'])(
+    'keeps %s off software billing',
+    async (reason) => {
+      const { stripe, event, journal, subscribe } = fixture();
+      const b = structuredClone(business);
+      if (reason === 'legacy') delete b.agreement;
+      if (reason === 'revoked') b.agreement!.revoked = true;
+      if (reason === 'invalid version') Object.assign(b.agreement!, { version: 'v0' });
+      if (reason === 'no payer') b.agreement!.payer = '';
+      await firstPaidBooking(stripe, event, b, booking, journal, consent());
+      expect(journal.read).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    },
+  );
+  it.each(['payout', 'charges', 'due', 'review', 'merchant', 'fees', 'card'])(
+    'stops at %s readiness check',
+    async (reason) => {
+      const { stripe, event, journal, merchant, subscribe, checkout } = fixture();
+      if (reason === 'payout') merchant.payouts_enabled = false;
+      if (reason === 'charges') merchant.charges_enabled = false;
+      if (reason === 'due') Object.assign(merchant, { requirements: { currently_due: ['identity'] } });
+      if (reason === 'review') Object.assign(merchant, { requirements: { disabled_reason: 'under_review' } });
+      if (reason === 'merchant') merchant.metadata.guild_business = 'wrong';
+      if (reason === 'fees') merchant.controller.fees.payer = 'application';
+      if (reason === 'card') merchant.capabilities.card_payments = 'inactive';
+      await expect(sessionCheckout(stripe, business, booking, 'http://localhost:3000')).rejects.toThrow();
+      if (reason === 'merchant')
+        await expect(
+          firstPaidBooking(stripe, event, business, booking, journal, consent()),
+        ).rejects.toThrow();
+      else await firstPaidBooking(stripe, event, business, booking, journal, consent());
+      expect(checkout).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    },
+  );
+  it('rechecks provider readiness after hosted onboarding', async () => {
+    const { stripe, merchant } = fixture();
+    Object.assign(merchant, { requirements: { currently_due: ['identity'] } });
+    expect(await merchantReadiness(stripe, business)).toBe('onboarding');
+    Object.assign(merchant, { requirements: { currently_due: [] } });
+    expect(await merchantReadiness(stripe, business)).toBe('ready');
+    await expect(merchantOnboarding(stripe, business, 'already')).rejects.toThrow();
+  });
+  function billing() {
+    const { stripe, sub, price } = fixture();
+    sub.status = 'incomplete';
+    const inv = {
+      id: 'in_first',
+      subscription: sub.id,
+      customer: sub.customer,
+      currency: 'usd',
+      livemode: false,
+      billing_reason: 'subscription_create',
+      lines: { data: [{ price, quantity: 1 }] },
+      status: 'open',
+      paid: false,
+      amount_due: 2000,
+      amount_remaining: 2000,
+      total: 2000,
+      amount_paid: 0,
+      hosted_invoice_url: 'https://invoice.stripe.com/i/test',
+    };
+    Object.assign(sub, { latest_invoice: inv });
+    return { sub, inv, read: () => initialInvoice(stripe, business, sub.id, consent()) };
+  }
+  it('returns the same invoice after failure and verifies payment independently', async () => {
+    const { sub, inv, read } = billing();
+    const pending = await read();
+    expect(pending.state).toBe('confirm-payment');
+    Object.assign(inv, { attempt_count: 1 });
+    expect(await read()).toEqual(pending);
+    sub.status = 'active';
+    expect((await read()).state).toBe('review-required');
+    Object.assign(inv, { paid: true, status: 'paid', amount_paid: 2000, amount_remaining: 0 });
+    expect((await read()).state).toBe('paid');
+    Object.assign(inv, { paid_out_of_band: true });
+    expect((await read()).state).toBe('review-required');
+  });
+  it.each([
+    { customer: 'wrong' },
+    { subscription: 'wrong' },
+    { livemode: true },
+    { amount_due: 1999 },
+    { currency: 'eur' },
+    { billing_reason: 'subscription_cycle' },
+  ])('rejects a mismatched invoice %o', async (patch) => {
+    const { inv, read } = billing();
+    Object.assign(inv, patch);
+    await expect(read()).rejects.toThrow();
+  });
+});
+
+describe('Connect v2 sandbox boundaries', () => {
+  it('does not open direct checkout for legacy, withdrawn or unbound terms', async () => {
+    const { stripe, checkout } = fixture();
+    for (const agreement of [
+      undefined,
+      { ...business.agreement!, revoked: true },
+      { ...business.agreement!, customer: 'changed' },
+    ]) {
+      await expect(
+        sessionCheckout(stripe, { ...business, agreement }, booking, 'http://localhost:3000'),
+      ).rejects.toThrow();
+    }
+    await expect(
+      sessionCheckout(stripe, business, booking, 'https://www.wrestlingguild.com'),
+    ).rejects.toThrow();
+    expect(checkout).not.toHaveBeenCalled();
+  });
+  it('uses the full dashboard, provider fee and loss settings and a bound one-time onboarding link', async () => {
+    const { stripe, merchant } = fixture();
+    const platform = { settings: { dashboard: { display_name: 'The Guild sandbox' } } };
+    Object.assign(stripe, {
+      balance: { retrieve: async () => ({ livemode: false }) },
+      accounts: {
+        retrieve: async (id?: string) =>
+          id ? { ...merchant, requirements: { currently_due: ['identity'] } } : platform,
+      },
+    });
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ ...merchant, livemode: false }))
+      .mockResolvedValueOnce(
+        Response.json({ account: merchant.id, livemode: false, url: 'https://connect.stripe.com/test' }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ account: 'wrong', livemode: false, url: 'https://connect.stripe.com/test' }),
+      );
+    try {
+      expect(await startMerchant(stripe, 'gym')).toBe(merchant.id);
+      expect(send.mock.calls[0][0]).toBe('https://api.stripe.com/v2/core/accounts');
+      expect(JSON.parse(String(send.mock.calls[0][1]?.body))).toMatchObject({
+        dashboard: 'full',
+        defaults: { responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' } },
+      });
+      expect(await merchantOnboarding(stripe, business, 'open')).toBe('https://connect.stripe.com/test');
+      await expect(merchantOnboarding(stripe, business, 'refresh')).rejects.toThrow('Invalid onboarding');
+      platform.settings.dashboard.display_name = 'Unrelated';
+      await expect(startMerchant(stripe, 'gym')).rejects.toThrow('Wrong Stripe sandbox');
+      expect(send).toHaveBeenCalledTimes(3);
+    } finally {
+      send.mockRestore();
+    }
   });
 });

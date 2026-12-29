@@ -24,9 +24,9 @@ Stripe sets payout timing and may delay or restrict payouts. If available, you c
 
 **Solo costs $20 USD per month for one independent coach. Club costs $49 USD per month for the whole club, including its coaches, on one bill.** We show your selected plan and any applicable tax before you agree. The business pays for software separately from family payments. No software charge is due at signup.
 
-**Your first paid booking starts monthly billing.** This means the first successful payment through Guild for an eligible new training session for your enrolled business after you authorize billing. For Club, a qualifying booking with any included coach counts once for the club. Requests, unpaid reservations, free sessions, failed or abandoned checkouts, purchases or redemptions of packages, shoe sales and older bookings do not start billing. A payment already canceled, refunded or disputed when checked does not qualify.
+**Your first paid booking makes your plan eligible to start. You decide when to confirm the first invoice.** This means the first successful payment through Guild for an eligible new training session for your enrolled business after you authorize billing. For Club, a qualifying booking with any included coach counts once for the club. Requests, unpaid reservations, free sessions, failed or abandoned checkouts, purchases or redemptions of packages, shoe sales and older bookings do not start billing. A payment already canceled, refunded or disputed when checked does not qualify.
 
-We charge your authorized business payment method when that payment is verified. Your subscription renews automatically every month on the same calendar day, or the last day of a shorter month, until you pause or cancel. Find the amount, next billing date and receipt in Account → Billing. We will not take the subscription fee from a family payment.
+We show your first invoice amount and monthly renewal terms after we verify the booking. Choosing Not now creates no subscription. Continue to Stripe and pay the invoice to activate your plan. A failed payment does not create a second plan. Review the same invoice to try again. Your subscription renews automatically every month on the same calendar day, or the last day of a shorter month, until you pause or cancel. Find the amount, next billing date and receipt in Account → Billing. We will not take the subscription fee from a family payment.
 
 ## 5. Pause, cancellation and billing problems
 
@@ -64,8 +64,8 @@ North Carolina law applies subject to mandatory protections. Give written notice
 
 **Safety acknowledgment** — I have current SafeSport training and a valid background check. I will meet the safety and supervision requirements in section 2 and verify that each instructor meets them before coaching.
 
-**Solo billing** — I authorize Guild to charge my business payment method $20 USD plus any disclosed applicable tax at my first paid booking and every month after that until I pause or cancel in Account → Billing. Nothing is due today.
+**Solo billing** — I authorize Guild to charge my business payment method $20 USD plus any disclosed applicable tax when I confirm the first invoice through Stripe after my first paid booking and every month after that until I pause or cancel in Account → Billing. Nothing is due today.
 
-**Club billing** — I authorize Guild to charge the club’s payment method $49 USD plus any disclosed applicable tax at the club’s first paid booking with any included coach and every month after that until I pause or cancel in Account → Billing. One bill covers the club. Nothing is due today.
+**Club billing** — I authorize Guild to charge the club’s payment method $49 USD plus any disclosed applicable tax when I confirm the first invoice through Stripe after the club’s first paid booking with any included coach and every month after that until I pause or cancel in Account → Billing. One bill covers the club. Nothing is due today.
 
 **Implementation note, never render.** Show the agreement and only the selected plan’s authorization as separate unchecked choices. Show business name, payment method summary, amount including tax, renewal and cancellation details together. Require the separate safety acknowledgment and current evidence from each instructor before teaching. For a nonteaching club signer, collect it from instructors instead. Preserve all age and provider eligibility checks. Support withdrawal before a trigger. Make the accepted version downloadable. Never use this enrollment wording for a restart or an amount due today.

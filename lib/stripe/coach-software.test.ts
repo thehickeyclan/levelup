@@ -304,3 +304,63 @@ describe('sandbox start reconciliation', () => {
     expect(subscribe).not.toHaveBeenCalled();
   });
 });
+
+describe('Staged software agreement boundaries (no provider calls)', () => {
+  it.each(['session predates consent', 'event predates consent', 'live envelope', 'previous split', 'transfer', 'Market', 'unmatched amount'])(
+    'does not claim the business for %s',
+    async (reason) => {
+      const { stripe, event, session, journal, subscribe } = fixture();
+      if (reason === 'session predates consent') session.created = business.agreement!.acceptedAt - 1;
+      if (reason === 'event predates consent') event.created = business.agreement!.acceptedAt - 1;
+      if (reason === 'live envelope') event.livemode = true;
+      if (reason === 'previous split') Object.assign(session.payment_intent, { application_fee_amount: 900 });
+      if (reason === 'transfer') Object.assign(session.payment_intent, { transfer_data: { destination: 'acct_other' } });
+      if (reason === 'Market') session.metadata.app = 'guild-market';
+      if (reason === 'unmatched amount') session.payment_intent.amount_received--;
+      await firstPaidBooking(stripe, event, business, booking, journal);
+      expect(journal.compareAndSet).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['plan', 'account', 'priceId', 'customer'] as const)(
+    'requires new authorization if the accepted %s changes',
+    async (field) => {
+      const { stripe, event, journal, subscribe } = fixture();
+      const agreement = { ...business.agreement!, [field]: field === 'plan' ? 'club' : 'previous' };
+      await firstPaidBooking(stripe, event, { ...business, agreement }, booking, journal);
+      expect(journal.compareAndSet).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['incomplete', 'incomplete_expired', 'past_due', 'canceled', 'unpaid'])(
+    'records %s without starting another subscription on replay',
+    async (state) => {
+      const { stripe, event, journal, subscribe, sub, records } = fixture();
+      sub.status = state;
+      const deliver = () => firstPaidBooking(stripe, event, business, booking, journal);
+      await deliver();
+      await deliver();
+      expect(subscribe).toHaveBeenCalledTimes(1);
+      expect(records.get(business.id)).toMatchObject({ subscription: sub.id, providerStatus: state });
+    },
+  );
+
+  it('keeps one club subscription across simultaneous deliveries and a second coach booking', async () => {
+    const { stripe, event, journal, subscribe, price, sub, session } = fixture();
+    const club: Business = { ...business, plan: 'club', agreement: { ...business.agreement!, plan: 'club' } };
+    sub.metadata.plan = 'club';
+    price.unit_amount = 4900;
+    await Promise.all(Array.from({ length: 25 }, () => firstPaidBooking(stripe, event, club, booking, journal)));
+    session.id = 'cs_second';
+    session.metadata.booking_id = 'b2';
+    const second = { ...event, data: { object: { id: session.id } } } as Stripe.Event;
+    await firstPaidBooking(stripe, second, club, { ...booking, id: 'b2', checkout: session.id }, journal);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledWith(
+      expect.objectContaining({ items: [{ price: price.id, quantity: 1 }] }),
+      { idempotencyKey: 'guild-subscription-gym' },
+    );
+  });
+});

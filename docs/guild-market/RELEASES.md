@@ -8,7 +8,13 @@ The web editor exposes the existing sale listing trade flag separately from cash
 
 [PR #42](https://github.com/thehickeyclan/levelup/pull/42) includes guest middleware coverage after preview found a missing offer size. Local verification passed 469 tests, web and iPhone type checks and Expo iOS export. With simulated data, web buyer and seller components passed offer size, checkout link, switch persistence and lock checks. Native component tests covered guest signup return, size overrides and four inbox roles. Hosted signed-in and device verification remain separate.
 
-The 29 subscription tests use a fake provider. A separate local exercise verified webhook signature rejection, 25 concurrent deliveries producing one simulated subscription, Club plan consent and expired-lease recovery. No remote Stripe test credential was available. Live billing stays disconnected. App Store lookup still shows 1.0.3. Exporting 1.0.4 does not distribute the app.
+The 29 subscription tests use a fake provider. A separate local exercise verified webhook signature rejection, 25 concurrent deliveries producing one simulated subscription, Club plan consent and expired-lease recovery. The release checkout alone did not contain Stripe test access. See the follow-up below. Live billing stays disconnected. App Store lookup still shows 1.0.3. Exporting 1.0.4 does not distribute the app.
+
+## December 29 · Access follow-up and staged terms
+
+[#42](https://github.com/thehickeyclan/levelup/pull/42) merged at 6128690a. Public web assets match the reviewed listing changes. The installed iPhone release still predates them. [Read-only verification](staged/VERIFICATION.md) found the existing Guild Expo project and Stripe test access. Provider setup and signed device validation remain open.
+
+[GM-S1](staged/COACH-AGREEMENT.md) and the [activation plan](staged/ACTIVATION.md) are drafts. The 486-test suite and web type check passed locally, including 17 additional simulated payment cases. No runtime, fee, enrollment, deployment or distribution change in this follow-up.
 
 ## December 28 · Favorites and Training
 

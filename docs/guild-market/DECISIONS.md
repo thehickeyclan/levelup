@@ -34,3 +34,7 @@ Stale image analysis contradicted seller updates. Restrict analysis to seller as
 ## December 28 · Coach access and revenue
 
 The intended offer is $20 Solo or $49 Club monthly after the first paid booking with zero Guild commission and processor fees paid by the coach. Do not market this as available. The live session split, existing coach contract and software plan differ. Keep public copy accurate while direct charges and first-payment activation remain unverified. Consent to the existing coach agreement must be explicit. Preserve historical records and leave missing acceptance unset.
+
+## December 29 · Keep proposed terms out of live enrollment
+
+Stage [GM-S1 and activation checks](staged/ACTIVATION.md) separately. A legacy agreement timestamp cannot authorize recurring charges. Preserve original bookings, rates, obligations and customer access. No approved effective date.

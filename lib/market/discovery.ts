@@ -17,14 +17,4 @@ export function marketOrder(p: Pair) {
   if (p.listing_type === 'trade' || p.open_to_trade) return 2;
   return 3;
 }
-export function matchesText(
-  p: { brand: string; model: string; title: string; colorway: string | null; size: number },
-  query: string,
-) {
-  const text = [p.brand, p.model, p.title, p.colorway, p.size].join(' ').toLowerCase();
-  return query
-    .toLowerCase()
-    .trim()
-    .split(/\s+/)
-    .every((word) => text.includes(word));
-}
+export { matchesStock as matchesText } from '../../apps/mobile/lib/collector';

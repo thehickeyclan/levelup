@@ -22,6 +22,7 @@ import { useAuth } from '@/lib/auth';
 import { promptSignIn } from '@/lib/guest';
 import { useMarketAttention } from '@/lib/use-market-attention';
 import { marketColors as colors, typography } from '@/lib/theme';
+import { matchesStock, validSize } from '@/lib/collector';
 import { brandChoices, matchesBrand } from '@/lib/market-brand-filter';
 import { MarketStory } from '@/components/market-story';
 import {
@@ -169,8 +170,12 @@ export default function MarketScreen() {
     }, [load, refreshAttention, session]),
   );
   const sizes = useMemo(
-    () => [...new Set(listings.map((p) => Number(p.size)).filter((n) => n > 0))].sort((a, b) => a - b),
-    [listings],
+    () => {
+      const pairs = [...listings, ...(stock.rows || [])];
+      const values = pairs.flatMap((p) => p.available_sizes ?? [Number(p.size)]);
+      return [...new Set([...values, Number(size)].filter(validSize))].sort((a, b) => a - b);
+    },
+    [listings, stock.rows, size],
   );
   const filtered = useMemo(() => {
     const matches = {
@@ -185,15 +190,8 @@ export default function MarketScreen() {
     return (stock.rows || listings)
       .filter((p) => {
         if (!matchesBrand(p.brand, brand)) return false;
-        if (!matches(p) || (size && Number(p.size) !== Number(size)) || (savedOnly && !heartedIds.has(p.id)))
-          return false;
-        if (stock.rows) return true;
-        const words = [p.title, p.brand, p.model, p.size, p.condition].join(' ').toLowerCase();
-        return query
-          .toLowerCase()
-          .trim()
-          .split(/\s+/)
-          .every((w) => words.includes(w));
+        if (!matches(p) || (savedOnly && !heartedIds.has(p.id))) return false;
+        return !!stock.rows || matchesStock(p, query, size);
       })
       .sort((a, b) => (filter === 'all' ? rank(a) - rank(b) : 0));
   }, [stock.rows, listings, filter, brand, size, savedOnly, heartedIds, query]);
@@ -304,11 +302,16 @@ export default function MarketScreen() {
               </View>
             )}
             {session && (
-              <Pressable onPress={() => router.push('/market-activity')} style={styles.icon}>
-                <Text style={styles.short}>
-                  Offers &amp; orders {attention.total ? '(' + attention.total + ')' : ''}
-                </Text>
-              </Pressable>
+              <View style={[styles.row, { flexWrap: 'wrap', columnGap: 16 }]}>
+                <Pressable accessibilityRole="link" onPress={() => router.push('/market-activity')} style={styles.icon}>
+                  <Text style={styles.short}>
+                    Offers &amp; orders {attention.total ? '(' + attention.total + ')' : ''}
+                  </Text>
+                </Pressable>
+                <Pressable accessibilityRole="link" onPress={() => router.push('/(tabs)/bookings')} style={styles.icon}>
+                  <Text style={styles.short}>My training</Text>
+                </Pressable>
+              </View>
             )}
             {reels.length > 0 && (
               <ScrollView

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { optionalMarketUser, marketServer } from '@/lib/market/auth';
-import { stockTerms, validSize } from '@/apps/mobile/lib/collector';
+import { modelAliases, stockTerms, validSize } from '@/apps/mobile/lib/collector';
 import { fetchMarketBrowseListings } from '@/lib/market/browse-listings';
 function unavailable(stage: 'stock' | 'listings') {
   console.warn('[market/discover] unavailable', stage);
@@ -21,7 +21,12 @@ export async function GET(req: Request) {
     tenant = ctx.tenant.slug;
   const { words, size } = stockTerms(term);
   let q = db.from('market_stock').select('id,sizes').eq('tenant_slug', tenant);
-  for (const part of words) q = q.ilike('words', '%' + part + '%');
+  for (const part of words) {
+    const aliases = modelAliases(part, words);
+    q = aliases.length
+      ? q.or(aliases.map(term => 'words.ilike.%' + term + '%').join(','))
+      : q.ilike('words', '%' + part + '%');
+  }
   const brand = sp.get('brand')?.trim();
   if (brand && brand !== 'all') q = q.ilike('brand', brand.replace(/[%*_]/g, '').slice(0, 80));
   const selected = Number(sp.get('size')) || size;

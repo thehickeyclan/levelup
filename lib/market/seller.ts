@@ -1,3 +1,4 @@
+import { signupAge } from '@/apps/mobile/lib/signup-age';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type SellerProfile = {
@@ -100,7 +101,14 @@ export async function resolvePayoutRecipientId(db: SupabaseClient, sellerId: str
     db.from('youth_wrestlers').select('id').eq('id', sellerId).maybeSingle(),
   ]);
   if (account.error || youth.error || youth.data || !account.data) return null;
-  return ['parent', 'coach', 'admin'].includes(account.data.role) ? sellerId : null;
+  if (account.data.role === 'coach') {
+    const coach = await db.from('athletes').select('date_of_birth').eq('id', sellerId).maybeSingle();
+    const dob = coach.data?.date_of_birth;
+    if (coach.error || typeof dob !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null;
+    const [year, month, day] = dob.split('-');
+    return signupAge({ year, month, day }) === 'adult' ? sellerId : null;
+  }
+  return ['parent', 'admin'].includes(account.data.role) ? sellerId : null;
 }
 
 export async function validOrderRecipient(db: SupabaseClient, seller: string, stored: string | null) {

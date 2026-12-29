@@ -27,7 +27,12 @@ const db = {
       update(value: unknown) { writes(table, value); return this; },
       eq(field: string, value: string) { if(field === 'id') key = value; return this; },
       maybeSingle() {
+        if (table === 'athletes') {
+          if (key === 'coach-error') return {error:{},data:{date_of_birth:'1980-01-01'}};
+          return {data:{date_of_birth:key === 'coach' ? '1990-01-01' : key === 'coach-teen' ? '2013-09-12' : key === 'coach-invalid' ? '2001-02-29' : null}};
+        }
         if (table === 'users') {
+          if (key.startsWith('coach-')) return {data:{role:'coach'}};
           if (key === 'missing') return {data:null};
           if (key === 'error') return {error:{},data:{role:'parent'}};
           return {data:{role: ['linked','teen'].includes(key) ? 'youth_wrestler' : key === 'conflict' ? 'parent' : key}};
@@ -53,6 +58,11 @@ describe('Market payment eligibility', () => {
     expect(await validOrderRecipient(db,id,null)).toBe(false);
     expect(await validOrderRecipient(db,id,'parent')).toBe(false);
     expect(await eligibleTradePair(db,'parent',id)).toBe(false);
+    expect(await eligibleTradePair(db,id,'parent')).toBe(false);
+  });
+  it.each(['coach-teen','coach-invalid','coach-missing','coach-error'])('holds coach with unsupported age %s',async id=>{
+    expect(await resolvePayoutRecipientId(db,id)).toBeNull();
+    expect(await validOrderRecipient(db,id,id)).toBe(false);
     expect(await eligibleTradePair(db,id,'parent')).toBe(false);
   });
   it('preserves adult trades',async()=>expect(await eligibleTradePair(db,'parent','coach')).toBe(true));

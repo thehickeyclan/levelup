@@ -178,3 +178,7 @@ Before this change, robots and sitemap returned 404 and the sampled listing HTML
 ### Handle security review follow-up
 
 Read-only source review of bcf6dc32 identified soft-delete linkage, a family activity identity crossover, request race and optional client initialization concerns. The follow-up isolates the feed, protects account removal and review, moves quota and inventory checks into the transaction and permits takedowns while publication is paused. After the lock-order follow-up, 15 focused tests and all 503 Vitest cases passed. Both type checks, mocked journeys, iPhone renderer, 10,000 alias comparisons and disposable PostgreSQL tests passed. The isolated engine cannot prove multi-session behavior. No production SQL, release, distribution or activation.
+
+### Storefront verification only
+
+[Hosted run on 57775d35](https://github.com/thehickeyclan/levelup/actions/runs/52605554366) passed concurrent claim and rename races, permissions, PostgREST, deletion and anonymization. Missing service privileges blocked anonymization in the negative control. Check the latest PR run for the additional restricted-grant test. [iPhone routing #52](https://github.com/thehickeyclan/levelup/pull/52) is independent of the migration. Signed device verification and hosted deployment settings remain gates. No production activation.

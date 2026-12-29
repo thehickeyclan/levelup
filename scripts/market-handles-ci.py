@@ -149,6 +149,16 @@ def run(stack):
     sql(migration.read_text(), prefix="")
     assert sql("select current_user;") == "service_role"
     assert sql(f"select relrowsecurity from pg_class where oid='{table}'::regclass;") == "t"
+    for relation, privileges in {
+        table: ("SELECT", "INSERT", "UPDATE"),
+        "public.users": ("SELECT", "UPDATE"),
+        "public.market_listings": ("SELECT", "UPDATE"),
+        "public.market_listing_sizes": ("SELECT", "UPDATE"),
+    }.items():
+        for privilege in privileges:
+            assert sql(f"select has_table_privilege(current_user,'{relation}','{privilege}');") == "t", (
+                relation, privilege)
+    print("PASS service_role effective table privileges for handle writes and inventory/user locks")
     for role in ("anon", "authenticated"):
         for stmt in (f"select * from {table};", claim(1, "denied"), f"update {table} set handle='nope';",
                      f"delete from {table};"):
@@ -221,6 +231,16 @@ def run(stack):
     sql(f"begin; revoke all on {table} from service_role;" + service + detach(7), prefix="", error="42501")
     assert sql(f"select archived_at is null from public.users where id='{uid(7)}';") == "t"
     print("PASS missing service grant blocks anonymization and rolls back. Verify target grants before migration.")
+    # Exercise a restricted ACL only inside a rolled-back fixture. No migration grant.
+    restricted = (f"begin; revoke all on {table} from service_role; "
+                  f"grant select,insert,update on {table} to service_role; " + service)
+    result = sql(restricted + claim(7, "goldmat") + approve("goldmat") + detach(7)
+                 + f"select seller_id is null,has_table_privilege(current_user,'{table}','DELETE') "
+                   f"from {table} where handle='goldmat'; rollback;", prefix="")
+    assert result == "pending\nactive\nt|f", result
+    assert sql(f"select count(*) from {table} where handle='goldmat';") == "0"
+    assert sql(f"select archived_at is null from public.users where id='{uid(7)}';") == "t"
+    print("PASS fixture-only SELECT/INSERT/UPDATE permits claim, approval and anonymization without DELETE")
 
 
 with ExitStack() as cleanup:

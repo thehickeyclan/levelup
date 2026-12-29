@@ -127,3 +127,11 @@ After approved rollout only, GUILD_MARKET_HANDLES=1 permits requests. Freeze sub
 - Remaining release gates include independent re-review, hosted two-connection races under READ COMMITTED, real PostgREST joins, anonymous and owner cache tests, physical device redirects including universal links, approval for migration and activation. Do not use any earlier SQL snippet. Use the final reviewed migration only.
 
 Re-review of 619e1a1c flagged opposite lock order between archival and moderation. Handle writes now use NOWAIT on the account, listing and size locks. Contention returns a retryable 409 without replaying a stale approval. The parent listing lock also conflicts with a new child size foreign key check when no sizes exist yet. Before rollout use two independent connections to verify both orderings of approval against anonymization, first size insertion, stock exhaustion and cancellation, then competing same-name and same-owner submissions. Confirm deletion succeeds and no name can change ownership. The local single-session database cannot establish these concurrent outcomes.
+
+### Storefront release gates
+
+PR #51 runs the exact migration in an isolated GitHub Actions network with temporary Supabase PostgreSQL and PostgREST containers. Only synthetic identities are involved. Check the printed revision and migration digest. The role test checks image defaults, a missing grant and a restricted table ACL in a rolled-back transaction. Neither the test nor the app grants production privileges. Default grants on the target may differ. Verify the actual migration owner's defaults, service access to the new table and existing lock permissions before rollout. The anonymization hook runs independently of the app flag.
+
+The repository build invokes Next.js only. The PR job is restricted to #51. A manual migration script exists. These facts cannot exclude external Supabase GitHub deployments or project-specific Vercel overrides. Hold merge until external deployment controls are verified. No production SQL or feature activation during this review.
+
+Routing is independent in [#52](https://github.com/thehickeyclan/levelup/pull/52). See its docs/MOBILE_APP.md for the physical iPhone gate. Build 73 lacks the fix. Do not enable broad association paths for older apps.

@@ -387,6 +387,7 @@ export default async function BookPage({
         preselectedYouthWrestlerId={preselectedYouthWrestlerId}
       />
       <BookingFlow
+        returnToBooking={loginBookPath}
         athlete={athlete}
         coachFacilities={coachFacilitiesBook}
         youthWrestlers={youthWrestlersList}

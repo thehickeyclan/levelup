@@ -1,3 +1,4 @@
+import { coachReturn } from '@/lib/booking-intent';
 import { coachAccess, coachPayment } from '@/lib/coach-access';
 import { useState } from 'react';
 import { signupAge, type BirthInput } from '@/lib/signup-age';
@@ -13,7 +14,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { GuildLogo } from '@/components/guild-logo';
 import { apiFetch } from '@/lib/api';
@@ -25,6 +26,8 @@ let needsGuardian = false;
 
 export default function SignupScreen() {
   const router = useRouter();
+  const { coach, intent } = useLocalSearchParams<{ coach?: string; intent?: string }>();
+  const resume = coachReturn(coach, intent);
   const { signIn } = useAuth();
   const [birth, setBirth] = useState<BirthInput | null>(null);
   const [month, setMonth] = useState('');
@@ -121,7 +124,7 @@ export default function SignupScreen() {
       await signIn(email.trim().toLowerCase(), password);
 
       if (!isCoach) {
-        router.replace('/(tabs)/market');
+        router.replace(resume ?? '/(tabs)/market');
       } else {
         Alert.alert(
           'Coach account created',
@@ -252,7 +255,7 @@ export default function SignupScreen() {
           </Pressable>
         )}
         </>)}
-        <Pressable style={styles.signinRow} onPress={() => router.replace('/(tabs)/join')}>
+        <Pressable style={styles.signinRow} onPress={() => router.replace({ pathname: '/(tabs)/join', params: { coach, intent } })}>
           <Text style={styles.signinText}>
             Already in the Guild? <Text style={styles.signinLink}>Sign in</Text>
           </Text>

@@ -40,7 +40,7 @@ function formatWhen(iso: string) {
 
 export default function CartScreen() {
   const router = useRouter();
-  const { isCoachView } = useAuth();
+  const { isCoachView, user, role } = useAuth();
   const {
     items,
     count,
@@ -114,6 +114,12 @@ export default function CartScreen() {
     [wrestlers]
   );
 
+  const [accepted, setAccepted] = useState<string | null>(null);
+  const selection = JSON.stringify([user?.id, role, items.map(i => [i.sessionId, athleteForItem(i.athleteId), i.scheduledDatetime])]);
+  const parentCheckout = role === 'parent' || role === 'admin';
+  const waiverAccepted = parentCheckout && accepted === selection;
+  useEffect(() => setAccepted(null), [selection]);
+
   async function selectWrestler(lineId: string, athleteId: string) {
     setBusyLine(lineId);
     setError(null);
@@ -139,13 +145,14 @@ export default function CartScreen() {
   }
 
   async function checkout() {
-    if (!allAssigned || checkingOut) return;
+    if (!allAssigned || checkingOut || !role || (parentCheckout && !waiverAccepted)) return;
     setCheckingOut(true);
     setError(null);
     try {
       const data = await apiFetch<CheckoutResponse>('/api/cart/checkout', {
         method: 'POST',
         body: JSON.stringify({
+          ...(parentCheckout ? { waiverAccepted } : {}),
           lines: items.map((item) => ({
             sessionId: item.sessionId,
             wrestlerId: athleteForItem(item.athleteId),
@@ -160,6 +167,7 @@ export default function CartScreen() {
         return;
       }
       if (!data.checkoutUrl) throw new Error('Could not start secure checkout');
+      setAccepted(null);
       await WebBrowser.openBrowserAsync(data.checkoutUrl);
       await refresh();
     } catch (e) {
@@ -323,10 +331,22 @@ export default function CartScreen() {
               <Text style={styles.summaryNote}>Discounts are applied during checkout.</Text>
             )}
 
+            <Pressable accessibilityRole="link" style={{ minHeight: 44, justifyContent: 'center' }}
+              onPress={() => void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/waiver')}>
+              <Text style={{ color: colors.accent }}>Read the Participation Waiver</Text>
+            </Pressable>
+            {parentCheckout ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: waiverAccepted }}
+              onPress={() => setAccepted(waiverAccepted ? null : selection)} disabled={!allAssigned || checkingOut}
+              style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 12 }}>
+              <Text style={{ color: colors.accent, fontSize: 24 }}>{waiverAccepted ? '☑' : '☐'}</Text>
+              <Text style={{ color: colors.text, flex: 1 }}>I am the parent or legal guardian and agree to the waiver for these sessions.</Text>
+            </Pressable> : role === 'youth_wrestler' ? (
+              <Text style={styles.summaryNote}>This waiver is for a parent or guardian. Checkout on an athlete account does not record guardian consent.</Text>
+            ) : null}
             <Pressable
-              style={[styles.primaryButton, !allAssigned && styles.buttonDisabled]}
+              style={[styles.primaryButton, (!allAssigned || !role || (parentCheckout && !waiverAccepted)) && styles.buttonDisabled]}
               onPress={() => void checkout()}
-              disabled={!allAssigned || checkingOut}
+              disabled={!allAssigned || checkingOut || !role || (parentCheckout && !waiverAccepted)}
             >
               {checkingOut ? (
                 <ActivityIndicator color={colors.black} />

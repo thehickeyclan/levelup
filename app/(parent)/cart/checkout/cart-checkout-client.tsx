@@ -56,6 +56,8 @@ export function CartCheckoutClient({
   const [promoApplied, setPromoApplied] = useState((existingDiscount ?? 0) > 0);
   const [useCredits, setUseCredits] = useState(true);
   const [waiverChecked, setWaiverChecked] = useState(false);
+  const bookingKey = JSON.stringify(items.map(i => [i.id, i.athlete_id]));
+  useEffect(() => setWaiverChecked(false), [bookingKey]);
 
   const allLinesHaveWrestler = items.length > 0 && items.every((i) => Boolean(i.athlete_id));
 

@@ -57,6 +57,7 @@ export function SessionRegisterClient({
   const router = useRouter();
   const [selectedWrestlerId, setSelectedWrestlerId] = useState(initialWrestlerId);
   const [waiverChecked, setWaiverChecked] = useState(false);
+  useEffect(() => setWaiverChecked(false), [sessionId, selectedWrestlerId]);
   const [promoCode, setPromoCode] = useState('');
   const [codeApplied, setCodeApplied] = useState(false);
   const [localPromoPercent, setLocalPromoPercent] = useState<number | null>(null);

@@ -1,3 +1,4 @@
+import { coachReturn } from '@/lib/booking-intent';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useRouter, useLocalSearchParams } from 'expo-router';
 import { GuildLogo } from '@/components/guild-logo';
 import { useAuth } from '@/lib/auth';
 import { colors, typography } from '@/lib/theme';
@@ -19,6 +20,8 @@ import { colors, typography } from '@/lib/theme';
 export default function LoginScreen() {
   const { session, signIn, loading: authLoading } = useAuth();
   const router = useRouter();
+  const { coach, intent } = useLocalSearchParams<{ coach?: string; intent?: string }>();
+  const resume = coachReturn(coach, intent);
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,7 +29,7 @@ export default function LoginScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   if (!authLoading && session) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href={resume ?? '/(tabs)'} />;
   }
 
   async function onSubmit() {
@@ -34,7 +37,7 @@ export default function LoginScreen() {
     setSubmitting(true);
     try {
       await signIn(email, password);
-      router.replace('/(tabs)');
+      router.replace(resume ?? '/(tabs)');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not sign in');
     } finally {
@@ -98,7 +101,7 @@ export default function LoginScreen() {
             <Text style={styles.buttonText}>Sign in</Text>
           )}
         </Pressable>
-        <Pressable style={styles.signupButton} onPress={() => router.push('/(tabs)/signup')}>
+        <Pressable style={styles.signupButton} onPress={() => router.push({ pathname: '/(tabs)/signup', params: { coach, intent } })}>
           <Text style={styles.signupButtonText}>Create your free account</Text>
         </Pressable>
         <Pressable style={styles.guestRow} onPress={() => router.replace('/(tabs)/find')}>

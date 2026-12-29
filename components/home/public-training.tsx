@@ -4,16 +4,16 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { ProfileImage } from '@/components/profile-image';
 import { formatEST } from '@/lib/format-date';
-import { directoryResults, sessionsPath, type Directory, type SortBy } from '@/apps/mobile/lib/training-directory';
+import { directoryLocations, directoryResults, sessionsPath, type Directory, type SortBy } from '@/apps/mobile/lib/training-directory';
 
 export function PublicTraining({ coaches, scheduleKnown, locationsKnown }: Directory) {
   const [query, search] = useState('');
   const [venue, select] = useState('');
   const [open, toggle] = useState(false);
   const [sort, order] = useState<SortBy>('soonest');
-  const venues = [...new Map(coaches.flatMap(c => c.venues).map(v => [v.id, v.name])).entries()]
-    .sort((a, b) => a[1].localeCompare(b[1]));
-  const results = directoryResults(coaches, query, venue, open, sort);
+  const venues = directoryLocations(coaches);
+  const selection = venues.find(([key]) => key === venue);
+  const results = directoryResults(coaches, query, selection?.[1].ids ?? '', open, sort);
   const control = 'min-h-12 min-w-0 rounded-xl bg-zinc-900 border border-white/20 px-3 text-base text-white';
   return <section className="mx-auto max-w-6xl px-4 py-6 text-white">
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -26,7 +26,7 @@ export function PublicTraining({ coaches, scheduleKnown, locationsKnown }: Direc
         onChange={e => search(e.target.value)} className={control + ' col-span-2 sm:col-span-1'} />
       <select aria-label="Training location" value={venue} onChange={e => select(e.target.value)} className={control}>
         <option value="">All locations</option>
-        {venues.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        {venues.map(([id, { name }]) => <option key={id} value={id}>{name}</option>)}
       </select>
       <select aria-label="Sort coaches" className={control} value={sort} onChange={e => order(e.target.value as SortBy)}>
         <option value="soonest">Soonest first</option><option value="location">Location</option><option value="name">Name</option>
@@ -40,7 +40,10 @@ export function PublicTraining({ coaches, scheduleKnown, locationsKnown }: Direc
     </div>
     {!results.length && <div className="py-8 text-center">
       <p>{open ? 'No open sessions match. Request training with a coach instead.' : 'No coaches found.'}</p>
-      <button className="min-h-12 font-semibold text-accent-light" onClick={() => { toggle(false); select(''); search(''); }}>Show all coaches</button>
+      <button className="min-h-12 font-semibold text-accent-light" onClick={() => {
+        if (open) toggle(false);
+        else { select(''); search(''); }
+      }}>{open ? 'Include coaches by request' : 'Show all coaches'}</button>
     </div>}
     <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {results.map(c => <li key={c.id} className="flex min-w-0 flex-col rounded-2xl border border-white/15 bg-zinc-950 p-3">
@@ -56,7 +59,7 @@ export function PublicTraining({ coaches, scheduleKnown, locationsKnown }: Direc
             href={sessionsPath(c)}>
             View sessions · {formatEST(c.next, 'MMM d, h:mm a')} ET
           </Link>}
-          <Link prefetch={false} href={'/book/' + c.id}
+          <Link prefetch={false} href={'/login?redirect=' + encodeURIComponent('/book/' + c.id + '#request-time')}
             className={'rounded-xl px-2 py-3.5 ' + (c.next ? 'border border-white/20' : 'bg-[#dbb570] text-black')}>Request training</Link>
         </div>
       </li>)}

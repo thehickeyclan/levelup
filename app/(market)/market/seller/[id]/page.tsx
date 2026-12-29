@@ -342,16 +342,17 @@ export default function SellerProfilePage() {
       </div>
 
       <section className="space-y-3">
-        <div className="flex gap-2 overflow-x-auto pb-0.5">
+        <div className="flex flex-wrap gap-2 pb-0.5">
           {tabItems.map((t) => (
             <button
               key={t.id}
               type="button"
+              aria-pressed={tab === t.id}
               onClick={() => setTab(t.id)}
               className={cn(
-                'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors',
+                'min-h-11 rounded-full px-2 sm:px-3 text-xs font-semibold transition-colors',
                 tab === t.id
-                  ? 'bg-accent text-accent-foreground'
+                  ? 'bg-accent text-black'
                   : 'border border-border text-muted-foreground',
               )}
             >

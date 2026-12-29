@@ -180,7 +180,7 @@ export function MarketFilters({
 
   const typePillClass = (active: boolean) =>
     cn(
-      'shrink-0 min-h-11 rounded-full px-4 text-sm font-semibold transition-colors',
+      'shrink-0 min-h-11 rounded-full px-2 sm:px-4 text-sm font-semibold transition-colors',
       active
         ? 'bg-accent text-black'
         : 'border border-border/90 bg-secondary text-foreground/75 hover:text-foreground'
@@ -318,8 +318,8 @@ export function MarketFilters({
   return (
     <>
       <div className="gm-filters relative z-30">
-        <div className="mx-auto pt-3 flex items-center gap-2 sm:block sm:space-y-2">
-          <div className="flex flex-1 min-w-0 gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="mx-auto pt-3 flex flex-wrap items-center gap-2 sm:block sm:space-y-2">
+          <div className="contents sm:flex sm:flex-wrap sm:gap-2">
             {TYPE_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
@@ -333,7 +333,7 @@ export function MarketFilters({
             ))}
           </div>
 
-          {/* Desktop: all four dropdowns */}
+          {/* Desktop filters */}
           <div className="hidden sm:flex gap-2 flex-wrap">{allDropdowns}</div>
 
           <button

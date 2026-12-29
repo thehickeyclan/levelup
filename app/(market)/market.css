@@ -735,6 +735,8 @@
  .gp-media>.relative :is(.gp-prev,.gp-next){background:#0005}
  /* Keep actions below the sticky Guild header after the photo scrolls away. */
  .gp-bar {top:calc(57px + env(safe-area-inset-top,0px))}
+ /* Guests also have a 45px second navigation row below the 56px header. */
+ body:has(header nav[aria-label="Main"]) .gp-bar {top:calc(102px + env(safe-area-inset-top,0px))}
 }
 @media(max-width:767px) and (min-width:640px){
  .gp-bar {top:calc(65px + env(safe-area-inset-top,0px))}
@@ -750,6 +752,7 @@
 }
 @media(max-width:375px) and (max-height:750px) and (orientation:portrait){
  .gp-root:has(.gp-bar) {--gp-details:350px}
+ body:has(header nav[aria-label="Main"]) .gp-root:has(.gp-bar) {--gp-details:385px}
  .gp-info:has(.gp-bar) {gap:8px;padding-top:12px}
  .gp-info:has(.gp-bar) h1 {margin-block:2px 4px}
  .gp-info .gp-bar {padding-block:4px}

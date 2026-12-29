@@ -207,7 +207,7 @@ export function computeActivationSteps(input: ComputeActivationStepsInput): Coac
     {
       id: 'calendar',
       label: 'Open your calendar',
-      description: 'Add weekly availability so families can book 1:1 at Guild rates.',
+      description: 'Add weekly availability so families can book private lessons.',
       done: input.hasCalendar,
       href: '/availability',
     },

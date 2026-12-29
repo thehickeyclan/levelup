@@ -413,7 +413,7 @@ export default function MarketScreen() {
             <View style={styles.row}>
               <Text style={styles.heading}>
                 {savedOnly ? 'Saved pairs' : filters.find((t) => t[0] === filter)?.[1] + ' pairs'} ·{' '}
-                {filtered.length}
+                {filtered.length}{stock.more ? ' shown' : ''}
               </Text>
               {reels[0] && (
                 <Pressable style={styles.icon} accessibilityRole="button" onPress={() => open(reels[0])}>
@@ -480,7 +480,7 @@ export default function MarketScreen() {
           </View>
         )}
         ListEmptyComponent={
-          !loading && !error && !stock.failed && !stock.busy ? (
+          !loading && !error && !stock.failed && !stock.busy && !stock.more ? (
             <Pressable
               style={styles.empty}
               onPress={() => {

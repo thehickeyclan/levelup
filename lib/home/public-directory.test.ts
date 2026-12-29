@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { directoryResults, sessionsPath } from '@/apps/mobile/lib/training-directory';
+import { directoryLocations, directoryResults, sessionsPath } from '@/apps/mobile/lib/training-directory';
 import { openSlots } from './public-directory';
 
 const now = Date.parse('2026-12-28T12:00Z');
@@ -11,6 +11,17 @@ const coach = { id: 'a', first_name: 'Alex', last_name: 'B', school: 'East', pho
 const second = { ...coach, id: 'b', last_name: 'A', next: null, venues: [] };
 
 describe('guest training', () => {
+  it('groups case variants in the picker without borrowing availability or changing session locations', () => {
+    const other = { ...second, next, venues: [{id: '3', name: ' NORTH ', next}] };
+    const coaches = [coach, other];
+    const locations = directoryLocations(coaches);
+    expect(locations.map(([key]) => key)).toEqual(['north', 'south']);
+    const north = locations[0][1].ids;
+    expect(directoryResults(coaches, '', north, false, 'name')).toHaveLength(2);
+    const open = directoryResults(coaches, '', north, true, 'soonest');
+    expect(open.map(c => c.id)).toEqual(['b']);
+    expect(sessionsPath(open[0])).toBe('/training?tab=sessions&coach=b&location=3');
+  });
   it('excludes full, invite-only, unpaid, past and distant sessions', () => {
     const blocked = [{ seats: [{count: 2}] }, { join_policy: 'invite_only' }, { parent_id: 'family' },
       { status: 'cancelled' }, { scheduled_datetime: '2026-12-28T11:00Z' }, { scheduled_datetime: '2027-01-15T12:00Z' }];

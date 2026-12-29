@@ -12,13 +12,27 @@ export type DirectoryCoach = {
 export type Directory = { coaches: DirectoryCoach[]; scheduleKnown: boolean; locationsKnown: boolean };
 export type SortBy = 'soonest' | 'name' | 'location';
 
-export function directoryResults(coaches: DirectoryCoach[], search: string, location: string, open: boolean, sort: SortBy) {
+// Group labels only in the public picker. Sessions still reference their actual facility.
+export function directoryLocations(coaches: DirectoryCoach[]) {
+  const groups = new Map<string, { name: string; ids: Set<string> }>();
+  for (const { venues } of coaches) for (const venue of venues) {
+    const name = venue.name.trim().replace(/\s+/g, ' ');
+    const key = name.toLowerCase();
+    const group = groups.get(key) ?? { name, ids: new Set<string>() };
+    group.ids.add(venue.id);
+    groups.set(key, group);
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+export function directoryResults(coaches: DirectoryCoach[], search: string, location: string | ReadonlySet<string>, open: boolean, sort: SortBy) {
   const query = search.trim().toLowerCase();
+  const atLocation = (id: string) => typeof location === 'string' ? location === id : location.has(id);
   const matches = coaches.flatMap(c => {
-    const venue = c.venues.find(v => v.id === location);
+    const venue = c.venues.find(v => atLocation(v.id));
     if (location && !venue) return [];
     const byName = [c.first_name, c.last_name, c.school].join(' ').toLowerCase().includes(query);
-    const venues = c.venues.filter(v => (!location || v.id === location) && (byName || v.name.toLowerCase().includes(query)));
+    const venues = c.venues.filter(v => (!location || atLocation(v.id)) && (byName || v.name.toLowerCase().includes(query)));
     if (!byName && !venues.length) return [];
     const next = location || !byName ? venues.reduce<string | null>((best, v) =>
       v.next && (!best || v.next < best) ? v.next : best, null) : c.next;

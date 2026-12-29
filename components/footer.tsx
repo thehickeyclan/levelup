@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTenant } from './theme-provider';
 import { useAuth } from '@/lib/auth/use-auth';
-import { Instagram, Facebook } from 'lucide-react';
+import { Instagram } from 'lucide-react';
 import { GUILD_RECRUITING_PUBLIC, GUILD_VENTURES_FOOTER_LINE } from '@/lib/guild-recruiting';
 
 export function Footer() {
@@ -13,7 +13,7 @@ export function Footer() {
 
   const pathname = usePathname();
   if (pathname === '/market/giveaway') return null;
-  const home = pathname === '/';
+  const marketLinks = pathname === '/' || pathname === '/market' || pathname.startsWith('/market/');
 
   /** Logged-in coaches were hitting /earnings (marketing) instead of payouts. */
   const wrestlerCoachesEarningsHref =
@@ -24,8 +24,8 @@ export function Footer() {
   return (
     <footer className="bg-primary text-white py-12 mt-auto border-t border-accent/20">
       <div className="container mx-auto px-4">
-        <div className={home ? 'grid grid-cols-2 gap-5 mb-6 md:grid-cols-4' : 'grid grid-cols-1 md:grid-cols-4 gap-8 mb-8'}>
-          {home ? (
+        <div className={marketLinks ? 'grid grid-cols-2 gap-5 mb-6 md:grid-cols-4' : 'grid grid-cols-1 md:grid-cols-4 gap-8 mb-8'}>
+          {marketLinks ? (
             <nav aria-label="Guild Market">
               <h4 className="mb-4 text-lg font-semibold text-accent">Guild Market</h4>
               <Link className="flex min-h-11 items-center text-sm text-white/80 hover:text-accent" href="/market">Shop all shoes</Link>
@@ -188,13 +188,6 @@ export function Footer() {
                 aria-label="Instagram @WrestlingGuild"
               >
                 <Instagram className="w-5 h-5" />
-              </a>
-              <a
-                href="#"
-                className="p-3 -m-3 text-accent hover:text-accent-hover transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
-                aria-label="Facebook"
-              >
-                <Facebook className="w-5 h-5" />
               </a>
             </div>
           </div>

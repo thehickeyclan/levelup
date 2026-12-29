@@ -150,3 +150,9 @@ Local QA passed 469 tests and the web type check. Isolated guest and member navi
 ## December 29 — Trading visibility
 
 Candidate verified locally with 481 tests, web and Expo type checks, isolated seller toggles and web and native buyer simulations through Make Offer → Trade. See [audit evidence](UX-AUDIT-2026-12-29.md). The seller API keeps disjoint groups for older builds and now supplies the trade flag. Web Trading and both owner filters can include sales. No migration or writes. A separate signed iPhone release is required.
+
+Trading visibility shipped to web in [#46](https://github.com/thehickeyclan/levelup/pull/46), merge 7b54f4ba. Vercel green. Logged-out Trading and For sale both contained the two eligible shoes. Legacy filter, main Trade floor and public flags agreed. No iPhone distribution.
+
+## December 29 — Guest navigation candidate
+
+See the [mobile audit](UX-AUDIT-2026-12-29.md). Keep guest actions below both header rows, show all Market categories, label partial counts, increase storefront touch targets, fix the footer and align the request link with coach profiles. Group case variants in the location picker without changing venue records or session paths. Remove ambiguous rate wording from the checklist. No pricing or billing changes.

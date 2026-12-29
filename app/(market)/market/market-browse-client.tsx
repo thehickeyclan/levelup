@@ -421,7 +421,7 @@ export function MarketBrowseClient({
                       : type === 'buy'
                         ? 'Buy now'
                         : 'All pairs'}{' '}
-            <small role="status">{isCollectors ? displayedCollectors.length : filtered.length}</small>
+            <small role="status">{isCollectors ? displayedCollectors.length : filtered.length}{stock.more ? ' shown' : ''}</small>
           </h2>
           {reels.length > 0 && (
             <button className="gm-watch" onClick={() => setReel(reels[0])}>
@@ -481,7 +481,9 @@ export function MarketBrowseClient({
           <p role="status" className="py-10 text-center">
             Checking available pairs…
           </p>
-        ) : stock.failed && filtered.length === 0 ? null : filtered.length === 0 ? (
+        ) : stock.failed && filtered.length === 0 ? null : stock.more && filtered.length === 0 ? (
+          <p className="py-4 text-center text-sm">No matches in the pairs loaded so far.</p>
+        ) : filtered.length === 0 ? (
           <div className="py-16 text-center">
             <p className="text-sm text-muted-foreground">
               {sourceListings.length === 0

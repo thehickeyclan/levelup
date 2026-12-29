@@ -17,9 +17,9 @@ export function Footer() {
 
   /** Logged-in coaches were hitting /earnings (marketing) instead of payouts. */
   const wrestlerCoachesEarningsHref =
-    !loading && !!user && effectiveRole === 'coach' ? '/coach-earnings' : '/coaches';
+    !loading && !!user && effectiveRole === 'coach' ? '/coach-earnings' : '/coaches#plans';
   const wrestlerCoachesEarningsLabel =
-    !loading && !!user && effectiveRole === 'coach' ? 'Your payouts' : 'Earnings';
+    !loading && !!user && effectiveRole === 'coach' ? 'Your payouts' : 'Fees and upcoming plans';
 
   return (
     <footer className="bg-primary text-white py-12 mt-auto border-t border-accent/20">

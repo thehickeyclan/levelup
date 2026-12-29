@@ -2,21 +2,15 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getTenantByDomain, resolveHostnameFromHeaders } from '@/config/tenants';
 import { CoachesLanding } from '@/components/coaches/coaches-landing';
-import { CoachesStickyCtaWrapper } from '@/components/coaches/coaches-sticky-cta-wrapper';
 
 export const metadata = {
-  title: 'Private Wrestling Lesson Scheduling for Coaches | The Guild',
+  title: 'Wrestling Coaching Software for Private Lessons | The Guild',
   description:
-    'Set your rates, publish your availability and share a booking link with wrestling families. Manage private lessons, partner sessions and small groups.',
+    'Run your wrestling coaching business in one place. Share a booking link, schedule private lessons, manage your roster and track payments.',
   alternates: { canonical: 'https://www.wrestlingguild.com/coaches' },
 };
 export default async function CoachesPage() {
   const tenant = getTenantByDomain(resolveHostnameFromHeaders(await headers()));
   if (!tenant) notFound();
-  return (
-    <>
-      <CoachesLanding tenant={tenant.slug} />
-      <CoachesStickyCtaWrapper />
-    </>
-  );
+  return <CoachesLanding tenant={tenant.slug} />;
 }

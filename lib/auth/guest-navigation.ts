@@ -21,6 +21,9 @@ export function guestLinks(pathname: string, params: Pick<URLSearchParams, 'get'
     const back = localReturn(params.get('redirect')) ?? (pathname === '/market-signup' ? '/market' : null);
     return { loginHref: back ? '/login?redirect=' + encodeURIComponent(back) : '/login', signupHref: signupFor(back) };
   }
+  if (['/coaches', '/requirements', '/coach-agreement'].includes(pathname)) {
+    return { loginHref: '/login', signupHref: '/signup/coach' };
+  }
   const filters = new URLSearchParams();
   const keys = pathname === '/market'
     ? ['size', 'q', 'brand', 'type', 'condition', 'color', 'minPrice', 'maxPrice']

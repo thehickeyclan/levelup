@@ -12,11 +12,10 @@ export function CoachApplySection() {
           Run your coaching business
         </h2>
         <p className="text-sm text-white/65 sm:text-base">
-          Publish availability, fill private and small-group sessions, message families, track
-          athletes, and share one booking link. Create your account now; verification unlocks paid bookings.
+          Share your booking link, schedule private lessons and track your roster and payments in one place.
         </p>
         <Button size="lg" variant="premium" asChild className="min-h-[48px] w-full max-w-xs">
-          <Link href="/signup/coach">Create Coach Account</Link>
+          <Link href="/signup/coach">Create coach account</Link>
         </Button>
       </div>
     </section>

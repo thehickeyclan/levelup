@@ -42,14 +42,14 @@ export function TrainingPreview({ preview }: {
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-t border-white/15 pt-6 md:col-span-2">
         <div>
-          <h2 className="font-serif text-xl font-bold">Coach wrestling?</h2>
-          <p className="mt-1 text-sm text-zinc-300">Set your rates, share your schedule and manage bookings.</p>
+          <h2 className="font-serif text-xl font-bold">Run your coaching business</h2>
+          <p className="mt-1 text-sm text-zinc-300">Share a booking link and manage private lessons, your roster and payments in one place.</p>
         </div>
-        <div className="flex gap-5 text-sm font-semibold">
+        <div className="flex flex-wrap items-center gap-x-4 text-sm font-semibold">
           <Link href="/coaches" className="inline-flex min-h-11 items-center gap-1 text-accent-light hover:text-white">
-            How it works <ArrowRight size={15} aria-hidden />
+            Coach tools and fees <ArrowRight size={15} aria-hidden />
           </Link>
-          <Link href="/signup/coach" className="inline-flex min-h-11 items-center rounded-lg border border-accent/60 px-4 hover:bg-accent/10">Coach signup</Link>
+          <Link href="/signup/coach" className="inline-flex min-h-11 items-center rounded-lg border border-accent/60 px-4 hover:bg-accent/10">Create coach account</Link>
         </div>
       </div>
     </section>

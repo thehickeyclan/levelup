@@ -1,4 +1,4 @@
-import { coachAccess, coachPayment } from '@/apps/mobile/lib/coach-access';
+import { coachPayment } from '@/apps/mobile/lib/coach-access';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { BackLink } from '@/components/back-link';
@@ -17,14 +17,19 @@ export default function FAQsPage() {
         </CardHeader>
         <CardContent className="space-y-4 text-muted-foreground">
           <details open>
-            <summary className="cursor-pointer py-3 font-semibold text-foreground">When can I start coaching?</summary>
-            <p>{coachAccess}</p>
+            <summary className="cursor-pointer py-3 font-semibold text-foreground">When can families book with me?</summary>
+            <p>Set your rates, post sessions and share your booking link after signup. Families can use your link while Guild reviews your public directory listing.</p>
             <Link className="inline-block py-3 text-accent underline" href="/requirements">Coach requirements</Link>
           </details>
           <details>
-            <summary className="cursor-pointer py-3 font-semibold text-foreground">What does Guild charge coaches?</summary>
-            <p>{coachPayment}</p>
+            <summary className="cursor-pointer py-3 font-semibold text-foreground">What does Guild charge coaches today?</summary>
+            <p>{coachPayment} Existing fees and terms apply until the new plans are active.</p>
             <Link className="inline-block py-3 text-accent underline" href="/coach-agreement">Read the coach agreement</Link>
+          </details>
+          <details>
+            <summary className="cursor-pointer py-3 font-semibold text-foreground">Can I start a monthly coach plan now?</summary>
+            <p>No. Solo and Club are coming later. Signup does not start a subscription. Under the new plans, coaches will need Stripe verification to receive direct payments.</p>
+            <Link className="inline-block py-3 text-accent underline" href="/coaches#plans">See upcoming plans</Link>
           </details>
           <details>
             <summary className="cursor-pointer py-3 font-semibold text-foreground">How do I find a time to train?</summary>

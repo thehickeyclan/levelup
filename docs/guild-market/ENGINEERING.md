@@ -80,3 +80,7 @@ The homepage joins reviewed photo IDs to tenant-scoped, active, unreserved listi
 Web and native owners can PATCH only the description. Existing ownership, status and lock checks apply. The photo policy compares effective options including price changes. New deals still need three photos. Buyers receive no condition read, and trade review no longer joins the AI table. Seller tools retain private observations. No schema, grants, payout, price or message changes.
 
 Signup currently auto-confirms email and collects a phone without proof of ownership. Neither is a verified contact signal.
+
+## Coaching revenue release boundary
+
+Direct booking by link already accepts pending coaches. Directory review and suspended or rejected accounts are separate. The standard 85/15 split remains in lib/pricing.ts. The Solo and Club sandbox has no production call site. The production webhook handles the-guild metadata, while the sandbox requires guild-coaching, a connected account and test mode. Preserve this boundary until subscription consent, account onboarding, durable idempotency, event routing and sandbox reconciliation are verified together. Do not activate draft #14 as a billing migration. No automatic backfill of agreements.

@@ -19,13 +19,13 @@ export const COACH_APPLICATION_SUBMITTED_STEPS: CoachMilestoneStep[] = [
   },
   {
     id: 'review',
-    title: 'Guild verification',
-    description: 'We verify identity and submitted credentials, usually within 24–48 hours.',
+    title: 'Set your schedule',
+    description: 'Set a rate, location and times for your first session.',
     icon: Sparkles,
   },
   {
     id: 'approved',
-    title: 'Enable paid bookings',
+    title: 'Share your link',
     description: 'Finish your calendar, post sessions, and share your booking link.',
     icon: Calendar,
   },

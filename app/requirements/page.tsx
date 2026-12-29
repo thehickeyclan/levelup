@@ -1,3 +1,4 @@
+import { coachAccess, coachPayment } from '@/apps/mobile/lib/coach-access';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CheckCircle } from 'lucide-react';
 import Link from 'next/link';
@@ -16,6 +17,8 @@ export default function RequirementsPage() {
           <CardTitle className="font-serif text-2xl">Coach requirements</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <p>{coachAccess}</p>
+          <p>{coachPayment}</p>
           <ul className="space-y-2 text-muted-foreground">
             <li className="flex items-center gap-2">
               <CheckCircle className="w-5 h-5 text-accent flex-shrink-0" />
@@ -32,7 +35,7 @@ export default function RequirementsPage() {
           </ul>
           <p>
             <Link href="/signup/coach" className="text-accent hover:underline">
-              Apply to Join The Guild →
+              Create a coach account →
             </Link>
           </p>
           <p>

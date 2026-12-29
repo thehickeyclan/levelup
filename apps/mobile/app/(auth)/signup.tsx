@@ -1,3 +1,4 @@
+import { coachAccess, coachPayment } from '@/lib/coach-access';
 import { useState } from 'react';
 import { signupAge, type BirthInput } from '@/lib/signup-age';
 import {
@@ -43,6 +44,7 @@ export default function SignupScreen() {
   const [coachType, setCoachType] = useState<'ncaa_athlete' | 'former_college_athlete' | 'club_hs_coach'>('ncaa_athlete');
   const [school, setSchool] = useState('');
   const [bio, setBio] = useState('');
+  const [agreesToTerms, setAgreesToTerms] = useState(false);
   const [hasSafeSport, setHasSafeSport] = useState(false);
   const [hasUsaWrestling, setHasUsaWrestling] = useState(false);
   const [hasBackgroundCheck, setHasBackgroundCheck] = useState(false);
@@ -73,6 +75,7 @@ export default function SignupScreen() {
       if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dateOfBirth.trim())) {
         return setError('Enter your date of birth as MM/DD/YYYY.');
       }
+      if (!agreesToTerms) return setError('Read and accept the coach agreement to continue.');
       if (!school.trim()) return setError('Enter your school or club.');
     }
 
@@ -90,6 +93,7 @@ export default function SignupScreen() {
             coachType,
             school: school.trim(),
             bio: bio.trim(),
+            agreesToTerms,
             hasSafeSport,
             hasUsaWrestling,
             hasBackgroundCheck,
@@ -121,7 +125,7 @@ export default function SignupScreen() {
       } else {
         Alert.alert(
           'Coach account created',
-          'Welcome to the Guild. Finish your profile, rates, locations, payout, and normal weekly hours while we verify your coaching account.',
+          coachAccess,
           [{ text: 'Let’s go', onPress: () => router.replace('/(tabs)') }]
         );
       }
@@ -145,7 +149,7 @@ export default function SignupScreen() {
           </Pressable>
           <Text style={styles.kicker}>JOIN THE GUILD</Text>
           <Text style={styles.heading}>{isCoach ? 'Create your coaching business' : 'Create a free account'}</Text>
-          {isCoach ? <Text style={styles.coachIntro}>Manage availability, bookings, athletes, messages, earnings, and one shareable schedule.</Text> : null}
+          {isCoach ? <Text style={styles.coachIntro}>{coachAccess} {coachPayment}</Text> : null}
         </View>
 
         {blocked ? (
@@ -212,10 +216,14 @@ export default function SignupScreen() {
             <Input label="SCHOOL / COLLEGE / CLUB" value={school} onChangeText={setSchool} placeholder="NC State" />
             <Input label="SHORT INTRO (OPTIONAL)" value={bio} onChangeText={setBio} placeholder="What do you coach best? You can finish this later." multiline />
             <Text style={styles.label}>CREDENTIALS YOU HAVE TODAY (OPTIONAL)</Text>
+            <Text style={styles.credentialNote}>Review the certification requirements in the agreement before you accept.</Text>
             <Attestation label="SafeSport trained" value={hasSafeSport} onPress={() => setHasSafeSport((value) => !value)} />
             <Attestation label="USA Wrestling coaching credential" value={hasUsaWrestling} onPress={() => setHasUsaWrestling((value) => !value)} />
             <Attestation label="Current background check" value={hasBackgroundCheck} onPress={() => setHasBackgroundCheck((value) => !value)} />
-            <Text style={styles.credentialNote}>Self-reported until verified. None are required to create your account.</Text>
+            <Pressable accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync('https://www.wrestlingguild.com/coach-agreement')} style={{ minHeight: 44, justifyContent: 'center' }}>
+              <Text style={styles.termsLink}>Read the coach agreement</Text>
+            </Pressable>
+            <Attestation label="I accept the Independent Contractor Agreement" value={agreesToTerms} onPress={() => setAgreesToTerms(value => !value)} />
           </>
         ) : null}
 

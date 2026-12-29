@@ -1,5 +1,6 @@
 'use client';
 
+import { coachAccess, coachPayment } from '@/apps/mobile/lib/coach-access';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -117,7 +118,7 @@ export default function CoachSignupPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">Run your coaching business</p>
           <h1 className="mt-3 font-serif text-3xl font-black">Create your coach account</h1>
           <p className="mx-auto mt-3 max-w-lg text-sm text-white/65">
-            Publish availability, fill privates and small groups, message families, track athletes, and share one booking link.
+            {coachAccess} {coachPayment}
           </p>
         </div>
 
@@ -192,12 +193,12 @@ export default function CoachSignupPage() {
 
                 {step === 3 ? (
                   <>
-                    <p className="text-sm text-white/65">Select anything you already have. These are self-reported until the Guild verifies them, and none are required to create your account.</p>
+                    <p className="text-sm text-white/65">Select your current credentials. Review the certification requirements in the agreement before you accept.</p>
                     <Credential form={form} name="hasSafeSport" dateName="safeSportExpiry" label="SafeSport trained" />
                     <Credential form={form} name="hasUsaWrestling" dateName="usaWrestlingExpiry" label="USA Wrestling coaching credential" />
                     <Credential form={form} name="hasBackgroundCheck" dateName="backgroundCheckDate" label="Current background check" />
                     <div className="rounded-lg border border-accent/25 bg-accent/10 p-4 text-sm text-white/75">
-                      Your account is created immediately. The Guild verifies identity and credentials before enabling paid family bookings.
+                      Your booking link works after signup. Guild reviews credentials for the public directory.
                     </div>
                     <div className="space-y-2">
                       <p className="text-sm font-medium">Independent Contractor Agreement</p>

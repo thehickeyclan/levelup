@@ -151,6 +151,7 @@ export async function POST(req: NextRequest) {
         hasBackgroundCheck: bodyBool(hasBackgroundCheck),
         backgroundCheckDate: backgroundCheckDate ?? null,
         tshirtSize: tshirtSize ?? null,
+        agreesToTerms: body.agreesToTerms === true,
       })
     );
 

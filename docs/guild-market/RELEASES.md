@@ -90,3 +90,7 @@ Listing candidate replaces the homepage lineup, removes the size selector, hides
 [PR 31](https://github.com/thehickeyclan/levelup/pull/31) deployed at 728041c7. Verified four homepage photos and the two-photo description correction on production with price, shipping and offers preserved.
 
 Favorites candidate adds the actual listing cover, shoe name, size and current price or status to each tappable row on web and iPhone. The existing signed-in response supplies the cover and gallery. If an image fails, try another photo of that pair only. No change to saved items, permissions or schema. All 389 tests passed. Native distribution is separate.
+
+## December 28 · Training verified
+
+[#33](https://github.com/thehickeyclan/levelup/pull/33) at 4f92cfd6 passed [production deployment](https://vercel.com/matthickey-gyaanais-projects/levelup/qzb9a2trHaNvASnaHtcMJeYRC5re). Production guest responses showed 32 active coaches, 24 with a gym and no public openings within 14 days. Preview testing covered home to directory, mobile widths, gym filter, empty results and login/signup return to the selected coach. The iOS export passed. Its session action opens web. No customer contact or transaction.

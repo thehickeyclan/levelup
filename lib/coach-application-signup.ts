@@ -51,6 +51,7 @@ export type CoachApplicationAthleteInsertInput = {
   hasBackgroundCheck: boolean;
   backgroundCheckDate: string | null;
   tshirtSize: string | null;
+  agreesToTerms?: boolean;
 };
 
 /** YYYY-MM-DD or null for Postgres DATE columns (matches public.athletes column names from migrations). */
@@ -110,6 +111,6 @@ export function buildCoachApplicationAthleteInsert(input: CoachApplicationAthlet
     background_check: input.hasBackgroundCheck || false,
     background_check_expiration: toPgDateOrNull(input.backgroundCheckDate ?? null),
     tshirt_size: input.tshirtSize || null,
-    agreement_signed_at: new Date().toISOString(),
+    agreement_signed_at: input.agreesToTerms === true ? new Date().toISOString() : null,
   };
 }

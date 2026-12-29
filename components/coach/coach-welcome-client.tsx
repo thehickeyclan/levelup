@@ -1,5 +1,6 @@
 'use client';
 
+import { coachAccess, coachPayment } from '@/apps/mobile/lib/coach-access';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2 } from 'lucide-react';
@@ -65,8 +66,8 @@ export function CoachWelcomeClient({ coachId, firstName, bookingUrl }: Props) {
   return (
     <CoachMilestoneScreen
       icon={<CheckCircle2 className="h-8 w-8 text-[#B89D60]" aria-hidden />}
-      title={firstName ? `You're in, ${firstName}!` : "You're approved!"}
-      description="Welcome to The Guild. Finish setup when you can — you can always open Schedule to close out sessions or manage your calendar."
+      title={firstName ? `You're in, ${firstName}!` : "Welcome to The Guild!"}
+      description={coachAccess + " " + coachPayment}
       steps={steps}
       activeStepIndex={0}
       onStepNavigate={onStepNavigate}

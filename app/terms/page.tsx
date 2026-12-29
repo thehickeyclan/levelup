@@ -33,7 +33,7 @@ export default function TermsPage() {
             <ul className="list-disc pl-5 space-y-1">
               <li>Parent, coach, and athlete accounts are available. Athlete accounts require the wrestler to be 13 or older; younger wrestlers are added and managed from a parent account.</li>
               <li>You are responsible for your account and for keeping your password private.</li>
-              <li>Coach accounts require an application and Guild approval before coach tools unlock.</li>
+              <li>Coaches can set up a schedule and share a booking link after signup. Public directory listing requires a separate review.</li>
             </ul>
           </Section>
 

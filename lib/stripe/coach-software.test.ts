@@ -124,6 +124,21 @@ describe('Independent coach software in Stripe test mode', () => {
     );
     expect(journal.record).toHaveBeenCalledWith('gym', 'sub_1', 'active');
   });
+  it.each(['checkout.session.expired', 'checkout.session.async_payment_failed', 'payment_intent.payment_failed', 'payment_intent.canceled'] as const)(
+    'never starts billing for %s', async type => {
+      const { stripe, subscribe, journal, event } = fixture();
+      await firstPaidBooking(stripe, { ...event, type } as Stripe.Event, business, booking, journal);
+      expect(journal.claimStart).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    }
+  );
+  it.each(['canceled', 'requires_payment_method', 'processing'])('rejects a %s payment behind checkout', async status => {
+    const { stripe, subscribe, journal, event, session } = fixture();
+    session.payment_intent.status = status;
+    await firstPaidBooking(stripe, event, business, booking, journal);
+    expect(journal.claimStart).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
   it('rejects an incorrect rate before charging', async () => {
     const { stripe, subscribe, journal, event } = fixture();
     await expect(

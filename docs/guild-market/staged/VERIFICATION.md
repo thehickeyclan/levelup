@@ -2,7 +2,25 @@
 
 December 29, 2026 · Read-only verification against [#42](https://github.com/thehickeyclan/levelup/pull/42), merged into main at [6128690a](https://github.com/thehickeyclan/levelup/commit/6128690a560bc5824dec6f7617368dbf64b7aa8c). This record supersedes the earlier missing-access note. No account switch, production record changes, provider writes, billing, outbound contact or distribution.
 
-## Web listing
+## December 29 follow-up · supersedes initial access and setup findings
+
+The following checks used separate authorization for a sandbox run and an internal Apple upload. No live billing, terms release, new signing credentials, distribution settings changes or public App Store release. The initial findings below remain for comparison.
+
+### Sandbox evidence
+
+- Verified **The Guild sandbox** by project test credential class, Guild account identity, sandbox display name, test clock API and a test balance marked livemode false. Verified newly created objects in test mode. No existing customer used. The active USD monthly lookup keys are `guild_coaching_qa_20261229_solo` ($20) and `guild_coaching_qa_20261229_club` ($49). Keep them out of production.
+- Used temporary Stripe CLI forwarding to separate loopback paths for platform and connected events. The local receiver verified signatures, rejected live events and deduplicated fixture events. 26 distinct signed platform events included four invoice payments, one failed invoice, three subscription creations and three deletions. The listener was stopped. No permanent remote endpoint or live configuration was added. Signed Connect delivery remains unverified.
+- Used disposable test-clock customers with official test payment methods. Exercised the repository reconcileStart helper with synthetic booking inputs and an in-memory journal against real Stripe sandbox APIs. Twenty-five simultaneous deliveries produced one subscription per business. Losing the local journal and replaying recovered the same subscription. This is not evidence of a durable cross-process lock or a completed family checkout.
+- **First invoice gap.** With default_incomplete both plans initially produced open unpaid invoices with zero payment attempts despite an attached default method. The harness explicitly attempted payment. The application still needs a consent-bound first-invoice payment and authentication step, reconciled against the same invoice. Never assume a successful session pays the software invoice.
+- Solo paid $20, voided the paused month and resumed at $20 without catch-up. Club declined, stayed incomplete and recovered on the same invoice for $49 with a replacement test method. Both canceled at period end, without an extra invoice or a new subscription on replay. All three test subscriptions ended canceled. No family or coach funds moved.
+- **Direct checkout gap.** The existing startMerchant call returned HTTP 400 because Accounts v1 creation is unavailable in this sandbox. A disposable Accounts v2 test merchant with full dashboard and provider responsibility had 15 outstanding onboarding requirements. Card payments were inactive and charges and payouts were disabled. The existing sessionCheckout guard correctly refused checkout. No account policy was changed. Finish Stripe-hosted test onboarding, reconcile the existing onboarding adapter with v2, then prove a first paid family booking, expiration, failure and signed Connect replay from the real entry point. Do not create a second checkout implementation.
+
+### Distribution and web
+
+- [Build 72](https://expo.dev/accounts/wrestling-guild/projects/guild-wrestling/builds/46485ce7-85be-4cd5-b837-5935c72d376f) of 1.0.4 used commit 6128690a, existing remote signing and frozen credentials. [EAS upload](https://expo.dev/accounts/wrestling-guild/projects/guild-wrestling/submissions/3ee0fef9-1d9d-45d3-8b0c-d23ff61141a4) finished. Verify Apple processing, tester access and installation in [TestFlight](https://appstoreconnect.apple.com/apps/6792125037/testflight/ios). Do not publish. CoreSimulator refused the connection and CoreDevice timed out. Five native component journeys passed with fixtures. Physical QA remains open.
+- [Web #44](https://github.com/thehickeyclan/levelup/pull/44) merged separately at 6b3f33ed with CSS and release notes only. See that release for the 44 px targets and compact phone action bar checks.
+
+## Initial web listing review
 
 - Inspected the anonymous [Combat Speed 3 page](https://www.wrestlingguild.com/market/listing/4957fd0f-77f6-4402-8e6e-c9c94b03f3d2) shell and its actual public scripts and styles. Deployment asset tag HeAygUidCWt8GfieDyhLbauKpMb7. The detail bundle includes size retention, the action bar, Message Seller and question state. No old fee panel or Condition read string in that bundle. All three CSS files matched the local build byte for byte.
 - Rendered the actual guest listing component with synthetic data, existing public pair photos and production CSS in isolation. Did not hydrate a production view because the listing API increments a counter. This excludes the global header and live account state. Test amounts and availability do not attest to the current seller record.
@@ -11,7 +29,7 @@ December 29, 2026 · Read-only verification against [#42](https://github.com/the
 - The guest action row ended near 604 px at 320 × 568 and needed scrolling. It fit at 375 × 812, 390 × 844 and 430 × 932 in the isolated fixture. Mobile photo arrows measure 36 × 44 rather than the requested 44 × 44. The bar sticks at the top after scrolling. It does not remain at the bottom. The short Buy Now label matches the later instruction. Price and shipping appear above it. Do not claim a tax-inclusive total without a verified calculation.
 - Next for the listing owner, expand the two arrow hit areas to 44 px without enlarging the icons. Check short-screen spacing in the full shell with safe areas, long names, multi-size and larger text before changing the sticky position. Recheck VoiceOver and actual signed-in routes separately. No new UI was published in this review.
 
-## Expo and Apple
+## Initial Expo and Apple checks
 
 | Check | Result |
 | --- | --- |
@@ -26,7 +44,7 @@ No user action for Expo today. If Apple access is absent, the existing Apple Acc
 
 [Apple upload roles](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) · [Expo roles](https://docs.expo.dev/accounts/account-types/)
 
-## Stripe
+## Initial Stripe checks
 
 - The CLI default profile for The Guild had expired. Existing Guild project test authentication worked without changing that profile. Read-only checks matched the Guild platform and returned test mode. Connect test resources are readable. No claim of a separate named sandbox, staff identity or write permission.
 - The Guild test account had zero active matching USD monthly prices at 2000 or 4900 cents and zero enabled test webhook destinations in the webhook endpoint list. The live site still has the contractor agreement and 85/15 disclosures on the coach sales and signup pages. No subscription activation.

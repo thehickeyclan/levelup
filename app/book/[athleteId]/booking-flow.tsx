@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { AskCoachTime } from '@/components/ask-coach-time';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -683,15 +684,7 @@ export function BookingFlow({
             <h1 className="text-2xl font-bold">
               Book with {athlete.first_name} {athlete.last_name}
             </h1>
-            <p className="text-sm text-muted-foreground">
-              When this coach has posted join-in sessions, they show in the list above. To book a new private or partner
-              session, use the steps below
-              {' '}
-              <a href="#schedule-new-session" className="text-accent font-medium underline underline-offset-2">
-                (jump to steps)
-              </a>
-              .
-            </p>
+            <AskCoachTime id={athlete.id} />
             <p className="text-muted-foreground flex items-center gap-2 flex-wrap">
               <SchoolLogo school={athlete.school} size="sm" />
               {athlete.school}
@@ -966,7 +959,7 @@ export function BookingFlow({
                     {slotsLoading ? (
                       <p className="text-sm text-muted-foreground">Loading slots…</p>
                     ) : slotsOptions.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">No times available this day.</p>
+                      <div><p className="text-sm text-muted-foreground">No times available this day.</p><AskCoachTime id={athlete.id} /></div>
                     ) : (
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                         {slotsOptions.map((slot) => {

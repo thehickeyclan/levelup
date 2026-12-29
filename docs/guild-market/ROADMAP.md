@@ -16,6 +16,10 @@ December 28, 2026 through January 26, 2027, inclusive. [Product](PRODUCT.md) · 
 | Jan 18–26 · days 22–30 | P1 Product + Matt | Pilot with independent collectors. Use founder-owned examples for sale, trade, showcase and offers only as authorized. | Report independent supply, search success, first reply and two-sided completion separately from founder activity. Do not count staff tests as adoption. |
 | Jan 18–26 | P2 Engineering + Product | Evaluate saved-search alerts, public Wanted requests, seller reputation and storefront expansion. | Decide with measured missed searches, matched pairs and returning collectors. Any audience or outbound change gets a separate review. |
 
+## December 28 operating order
+
+Photos in Favorites shipped on web. Next, verify public coach discovery, then reconcile coach activation and subscriptions with #14. Verify family consent and return paths against #15 before changes to booking. Follow with profile actions, transaction safeguards, inventory discovery, listing accuracy, personal navigation, homepage and funnel measurement. Validate native distribution separately for every release.
+
 ## Release gates
 
 1. Check the exact candidate against its actual base. Run Vitest, both type checks, database tests, web build, iOS export and required PR checks. Independent security and traffic reviews follow the final affected diff.

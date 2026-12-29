@@ -50,7 +50,7 @@ describe('Guild homepage', () => {
     expect(page).not.toContain('data-guild-hero');
   });
 
-  it('shows real coach links after shopping, with a live count and a free signup for guests', async () => {
+  it('shows real coach links after shopping, with a live count and public browsing for guests', async () => {
     const coaches = ['a', 'b', 'c'].map(id => ({ id, first_name: 'Coach', last_name: id, school: null, photo_url: '/coach.jpg' }));
     for (const guest of [true, false]) {
       vi.mocked(fetchLandingContent).mockResolvedValueOnce({
@@ -62,8 +62,8 @@ describe('Guild homepage', () => {
       expect(html.indexOf('Shop shoes')).toBeLessThan(html.indexOf('id="training-heading"'));
       expect(html.match(/href="\/athlete\//g)).toHaveLength(3);
       expect(html).toContain('href="/training?tab=sessions"');
-      expect(html.includes('see all 12 coaches')).toBe(guest);
-      expect(html.includes('/signup?redirect=%2Ftraining%3Ftab%3Dcoaches')).toBe(guest);
+      expect(html).toContain('See all 12 coaches');
+      expect(html).not.toContain('/signup?redirect=%2Ftraining%3Ftab%3Dcoaches');
     }
   });
 

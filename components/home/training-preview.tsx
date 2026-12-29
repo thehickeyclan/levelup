@@ -2,23 +2,19 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { ProfileImage } from '@/components/profile-image';
 import type { CoachPreview } from '@/lib/home/coach-preview';
-import { signupFor } from '@/lib/auth/guest-navigation';
 
-export function TrainingPreview({ preview, directory = false, guest = false }: {
+
+export function TrainingPreview({ preview }: {
   preview: CoachPreview;
-  directory?: boolean;
-  guest?: boolean;
 }) {
   const { coaches, total } = preview;
   const more = total !== null && total > coaches.length;
-  const Heading = directory ? 'h1' : 'h2';
-  const join = guest && (more || directory);
   return (
     <section id="open-sessions" aria-labelledby="training-heading" className="mx-auto grid max-w-6xl scroll-mt-28 gap-5 px-4 py-7 sm:px-9 md:grid-cols-[2fr_3fr] md:items-center md:gap-x-10 md:py-12">
       <div>
-        <Heading id="training-heading" className="font-serif text-3xl font-bold tracking-tight md:text-4xl">
+        <h2 id="training-heading" className="font-serif text-3xl font-bold tracking-tight md:text-4xl">
           Guild <em className="text-[#dbb570]">Training</em>
-        </Heading>
+        </h2>
         <p className="mt-2 text-sm text-zinc-300 sm:text-base">
           Book a private lesson, train with a partner or join a small group.
         </p>
@@ -37,12 +33,9 @@ export function TrainingPreview({ preview, directory = false, guest = false }: {
         </ul>
       )}
       <div className="md:col-start-1">
-        {join && more && <p className="mb-2 text-sm text-zinc-200">Join free to see all {total} coaches and request training.</p>}
-        {directory && total === null && <p role="status" className="mb-3 text-sm">Coaches couldn’t load. <a href="/training" className="underline">Try again</a></p>}
-        {directory && total === 0 && <p className="mb-3 text-sm">No coaches are listed right now.</p>}
         <div className="flex flex-wrap gap-2 text-sm font-bold">
-          <Link href={join ? signupFor('/training?tab=coaches') : '/training?tab=coaches'} className="inline-flex min-h-12 grow items-center justify-center gap-1 rounded-lg bg-[#dbb570] px-2 text-black hover:bg-[#ebc989]">
-            {join ? 'Create Free Account' : 'Find a coach'}
+          <Link href="/training?tab=coaches" className="inline-flex min-h-12 grow items-center justify-center gap-1 rounded-lg bg-[#dbb570] px-2 text-black hover:bg-[#ebc989]">
+            {more ? 'See all ' + total + ' coaches' : 'Find a coach'}
           </Link>
           <Link href="/training?tab=sessions" className="inline-flex min-h-12 grow items-center justify-center rounded-lg border border-accent/60 px-2 hover:bg-accent/10">Open sessions</Link>
         </div>

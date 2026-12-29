@@ -2,6 +2,10 @@
 
 Updated December 28, 2026. [Product](PRODUCT.md) · [Releases](RELEASES.md) · [Decisions](DECISIONS.md)
 
+## Directory contract
+
+Web Training and iPhone Find use the same active coach projection and ordering. The mobile GET for open sessions accepts view=directory. The default feed is unchanged. The next session comes from a public, scheduled session with remaining seats in the next 14 days. Private calendars are separate. The server checks aggregate seat counts and paid status for checkout placeholders. Never send roster, buyer or payment data to the public directory.
+
 ## Boundaries and code map
 
 This is the Guild repository, thehickeyclan/levelup. Market has its own transaction model. Recruiting data, family contact lists and coaching subscriptions are outside its scope. Use GitHub main for the deployed baseline and the linked PR heads for pending paths.

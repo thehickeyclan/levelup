@@ -40,7 +40,7 @@ export async function MarketHome({ tenant, preview, guest }: {
           </div>
         </div>
       </section>
-      <TrainingPreview preview={training ?? { coaches: [], total: null }} guest={guest} />
+      <TrainingPreview preview={training ?? { coaches: [], total: null }} />
       <a href={guildAppUrl} className="flex min-h-14 items-center justify-center gap-2 border-t border-accent/25 bg-accent/10 text-sm font-bold text-accent-light hover:text-white">
         <Smartphone size={18} aria-hidden /> Get The Guild for iPhone <ArrowRight size={16} aria-hidden />
       </a>

@@ -1,3 +1,5 @@
+import { publicDirectory } from '@/lib/home/public-directory';
+import { createClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -8,7 +10,7 @@ import { getTenantFromRequestHeaders } from '@/config/tenants';
  * members (RLS hides sessions from the anon client, so this reads via admin);
  * joining/booking stays behind auth.
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const headersList = await headers();
     const tenant = getTenantFromRequestHeaders(headersList);
@@ -16,6 +18,10 @@ export async function GET() {
 
     const admin = createAdminClient(tenant.slug);
     const now = new Date().toISOString();
+    if (new URL(request.url).searchParams.get('view') === 'directory') {
+      const directory = await publicDirectory(await createClient(tenant.slug), admin);
+      return NextResponse.json(directory, { headers: { 'Cache-Control': 'no-store' } });
+    }
     const { data, error } = await admin
       .from('sessions')
       .select(

@@ -1,27 +1,29 @@
+import { directoryResults, sessionsPath, type Directory, type SortBy } from '@/lib/training-directory';
 import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
+  Linking,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   fetchActiveCoaches,
-  fetchGuestCoaches,
   fetchFamilyBookings,
   fetchOpenSmallGroupSessions,
   sessionTypeLabel,
   type MobileBooking,
-  type MobileCoach,
   type OpenSmallGroupSession,
 } from '@/lib/parent-data';
 import MapView, { Marker } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
+import { API_URL } from '@/lib/config';
 import { apiFetch } from '@/lib/api';
 import { colors, typography } from '@/lib/theme';
 import { useAuth } from '@/lib/auth';
@@ -87,8 +89,11 @@ export default function FindScreen() {
   const params = useLocalSearchParams<{ tab?: string; coachId?: string; coachName?: string }>();
   const [tab, setTab] = useState<Tab>(() => parseTab(params.tab));
   const [sessions, setSessions] = useState<OpenSmallGroupSession[]>([]);
-  const [coachTotal, setCoachTotal] = useState<number | null>(null);
-  const [coaches, setCoaches] = useState<MobileCoach[]>([]);
+  const [directory, setDirectory] = useState<Directory>({ coaches: [], scheduleKnown: true, locationsKnown: true });
+  const { coaches } = directory;
+  const [search, setSearch] = useState('');
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [sortBy, setSortBy] = useState<SortBy>('soonest');
   const [pins, setPins] = useState<CoachMapPin[]>([]);
   const [coachView, setCoachView] = useState<'list' | 'map'>('list');
   const [bookings, setBookings] = useState<MobileBooking[]>([]);
@@ -101,14 +106,19 @@ export default function FindScreen() {
     setError(null);
     try {
       const [groupList, coachList, bookingList, mapData] = await Promise.all([
-        fetchOpenSmallGroupSessions(),
-        user ? fetchActiveCoaches().then(rows => ({ rows, total: null })) : fetchGuestCoaches(),
+        fetchOpenSmallGroupSessions().catch(() => { setError('Could not load open groups. Pull down to retry.'); return []; }),
+        apiFetch<Directory>('/api/mobile/open-sessions?view=directory').then(data => {
+          if (!Array.isArray(data.coaches)) throw new Error('Directory unavailable');
+          return data;
+        }).catch(async () => ({
+          coaches: (await fetchActiveCoaches()).map(c => ({ ...c, venues: [], next: null })),
+          scheduleKnown: false, locationsKnown: false,
+        })),
         user ? fetchFamilyBookings(user.id) : Promise.resolve([]),
         user ? apiFetch<{ pins: CoachMapPin[] }>('/api/map/coach-pins').catch(() => ({ pins: [] })) : Promise.resolve({ pins: [] }),
       ]);
       setSessions(groupList);
-      setCoaches(coachList.rows);
-      setCoachTotal(coachList.total);
+      setDirectory(coachList);
       setBookings(bookingList);
       setPins(mapData.pins ?? []);
     } catch (e) {
@@ -139,11 +149,8 @@ export default function FindScreen() {
     [sessions, scopedCoachId]
   );
   const visibleCoaches = useMemo(
-    () =>
-      coaches.filter(
-        (coach) => Boolean(coach.first_name?.trim()) || Boolean(coach.last_name?.trim())
-      ),
-    [coaches]
+    () => directoryResults(coaches, search, '', onlyOpen, sortBy),
+    [coaches, search, onlyOpen, sortBy]
   );
 
   useFocusEffect(
@@ -409,27 +416,26 @@ export default function FindScreen() {
         </View>
       ) : tab === 'request' ? (
         <FlatList
-          data={user ? visibleCoaches : visibleCoaches.slice(0, 3)}
-          ListFooterComponent={!user && coachTotal != null && coachTotal > 3 ? (
-            <View style={styles.coachListIntro}>
-              <Text style={styles.coachListIntroText}>Join free to see all {coachTotal} coaches and request training.</Text>
-              <Pressable accessibilityRole="button" style={styles.emptyButton} onPress={() => router.push('/(tabs)/signup')}>
-                <Text style={styles.emptyButtonText}>Create Free Account</Text>
-              </Pressable>
-            </View>
-          ) : null}
+          data={visibleCoaches}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
           ListHeaderComponent={
             <View style={styles.coachListIntro}>
-              <Text style={styles.coachListIntroTitle}>
-                {isAthlete ? 'Find coaches to follow and train with' : 'Choose your coach'}
-              </Text>
-              <Text style={styles.coachListIntroText}>
-                {isAthlete
-                  ? 'Tap a profile for available times, small groups, reviews, and coach updates.'
-                  : 'Tap a profile for experience, locations, reviews, and available times.'}
-              </Text>
+              <Text style={styles.coachListIntroTitle}>Find a coach</Text>
+              <Text style={styles.coachListIntroText}>Open sessions in the next 14 days</Text>
+              {!directory.scheduleKnown || !directory.locationsKnown ? <Text style={styles.meta}>Some times or locations are unavailable. Pull down to retry.</Text> : null}
+              <TextInput accessibilityLabel="Search coaches, schools or gyms" value={search} onChangeText={setSearch}
+                style={styles.coachSearch} placeholder="Coach, school or gym" placeholderTextColor={colors.textMuted} />
+              <View style={styles.coachFilters}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: onlyOpen }} onPress={() => setOnlyOpen(!onlyOpen)} style={styles.coachFilter}>
+                  <Text style={styles.profileHint}>{onlyOpen ? '✓ ' : ''}Open only</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" style={styles.coachFilter}
+                  onPress={() => setSortBy(sortBy === 'soonest' ? 'location' : sortBy === 'location' ? 'name' : 'soonest')}>
+                  <Text style={styles.profileHint}>Sort by {sortBy === 'soonest' ? 'time' : sortBy}</Text>
+                </Pressable>
+              </View>
             </View>
           }
           refreshControl={
@@ -459,9 +465,16 @@ export default function FindScreen() {
                       ★ {Number(item.average_rating ?? 0).toFixed(1)} · {item.review_count} reviews
                     </Text>
                   ) : null}
-                  <Text style={styles.profileHint}>View profile & availability →</Text>
+                  {item.venues.length ? <Text style={styles.meta}>{item.venues.map(v => v.name).join(' · ')}</Text> : null}
+                  <Text style={styles.profileHint}>Request training →</Text>
                 </View>
               </Pressable>
+              <View style={{ maxWidth: '42%', gap: 8 }}>
+                {item.next ? <Pressable accessibilityRole="link" style={styles.coachFilter}
+                  onPress={() => void Linking.openURL(API_URL + sessionsPath(item)).catch(() => setError('Could not open sessions.'))}>
+                  <Text style={styles.profileHint}>View sessions →</Text>
+                  <Text style={styles.meta}>{new Date(item.next).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} ET</Text>
+                </Pressable> : null}
               <Pressable
                 style={styles.coachMessageButton}
                 onPress={() => void messageCoach(item.id)}
@@ -473,9 +486,12 @@ export default function FindScreen() {
                   {openingMessageId === item.id ? '…' : 'Message'}
                 </Text>
               </Pressable>
+              </View>
             </View>
           )}
-          ListEmptyComponent={<Text style={styles.empty}>No coaches available right now.</Text>}
+          ListEmptyComponent={<Pressable onPress={() => { setOnlyOpen(false); setSearch(''); }} style={styles.emptyButton}>
+            <Text style={styles.emptyButtonText}>No matches · Show all coaches</Text>
+          </Pressable>}
         />
       ) : (
         <FlatList
@@ -642,6 +658,9 @@ const styles = StyleSheet.create({
   bookingStatus: { ...typography.bodySemi, color: colors.success, fontSize: 12 },
   historyLink: { minHeight: 48, justifyContent: 'center', marginTop: 12 },
   price: { ...typography.bodyBold, color: colors.accent, fontSize: 14 },
+  coachSearch: { color: colors.text, minHeight: 48, paddingHorizontal: 12, fontSize: 16, borderWidth: 1, borderColor: colors.textMuted, borderRadius: 12 },
+  coachFilters: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  coachFilter: { minHeight: 44, justifyContent: 'center' },
   coachListIntro: {
     marginTop: 12,
     marginBottom: 4,

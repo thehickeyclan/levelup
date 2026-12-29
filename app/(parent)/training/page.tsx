@@ -1,5 +1,5 @@
-import { TrainingPreview } from '@/components/home/training-preview';
-import { coachPreview } from '@/lib/home/coach-preview';
+import { PublicTraining } from '@/components/home/public-training';
+import { publicDirectory } from '@/lib/home/public-directory';
 import { GuestSessions } from './guest-sessions';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -32,7 +32,7 @@ import Link from 'next/link';
 export const metadata = {
   title: 'Training | The Guild',
   description:
-    'Book a coach on their calendar or join open sessions. Youth wrestling — all skill levels. See athlete age, weight, and level before you join.',
+    'Book a coach on their calendar or join open sessions. Youth wrestling — all skill levels. Find coaches by training location and open sessions.',
 };
 
 export const dynamic = 'force-dynamic';
@@ -84,7 +84,9 @@ export default async function TrainingPage({
   if (!user) {
     if (tab === 'sessions') return <GuestSessions client={admin} filters={sp} />;
     if (tab === 'mine') redirect('/login?redirect=%2Ftraining%3Ftab%3Dmine');
-    return <TrainingPreview preview={await coachPreview(supabase)} directory guest />;
+    const directory = await publicDirectory(supabase, admin).catch(() => null);
+    if (!directory) return <p role="status" className="p-6">Coaches couldn’t load. <a href="/training" className="underline">Try again</a></p>;
+    return <PublicTraining {...directory} />;
   }
 
   let userData: { role: string } | null = null;

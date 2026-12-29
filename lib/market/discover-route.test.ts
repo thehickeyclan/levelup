@@ -1,6 +1,8 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { GET } from '@/app/api/market/discover/route';
 
+// Next resolves this marker at bundle time. The test runs the server route directly in Node.
+vi.mock('server-only', () => ({}));
 const { lookup, hydrate, miss } = vi.hoisted(() => ({ lookup: vi.fn(), hydrate: vi.fn(), miss: vi.fn() }));
 vi.mock('@/lib/market/browse-listings', () => ({ fetchMarketBrowseListings: hydrate }));
 vi.mock('@/lib/market/auth', () => ({

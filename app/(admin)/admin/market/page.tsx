@@ -7,6 +7,8 @@ import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
 import { formatSellerDisplayName } from '@/lib/market/seller';
+import { handlesEnabled } from '@/lib/market/storefront-handles';
+import { HandleReview } from './handle-review';
 import { MarketAdminClient } from './market-admin-client';
 
 function getAdminEmails(): Set<string> {
@@ -277,6 +279,7 @@ export default async function AdminMarketPage() {
             Orders, trades, offers, and AI usage — not the public browse feed.
           </p>
         </div>
+        {handlesEnabled() && <HandleReview />}
         <MarketPulse db={admin} tenant={tenant.slug} />
         <div className="rounded-lg border border-border bg-card p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:justify-between">
           <p className="text-sm text-muted-foreground">

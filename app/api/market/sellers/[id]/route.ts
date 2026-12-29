@@ -1,3 +1,4 @@
+import { handleDb, handlesEnabled, editorState } from '@/lib/market/storefront-handles';
 import { NextRequest, NextResponse } from 'next/server';
 import { memberBadge } from '@/apps/mobile/lib/collector';
 import { optionalMarketUser, marketServer } from '@/lib/market/auth';
@@ -14,7 +15,8 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const { db: supabase, tenant, user } = ctx;
   const { id: sellerId } = await params;
 
-  const seller = await getSellerProfile(tenant.slug, sellerId);
+  const handles = handleDb(tenant.slug);
+  const seller = await getSellerProfile(tenant.slug, sellerId, handles);
 
   const isOwnProfile = user?.id === sellerId;
 
@@ -101,7 +103,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     [...inventory.forSale, ...inventory.trading, ...inventory.collection].map((p) => p.id),
   );
   const pins = [...new Set((pinRows ?? []).map((p) => p.details.listing).filter((id) => live.has(id)))];
+  const editor = isOwnProfile && handles && handlesEnabled()
+    ? await editorState(handles, tenant.slug, sellerId, live.size > 0).catch(() => undefined)
+    : undefined;
   return NextResponse.json({
+    editor,
     pins,
     slots: isOwnProfile
       ? Object.fromEntries(
@@ -120,5 +126,5 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     following: isOwnProfile ? false : Boolean(followingRes.data),
     viewer: { isOwnProfile },
     collectionValuation,
-  });
+  }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

@@ -1,3 +1,4 @@
+import { handleDb } from '@/lib/market/storefront-handles';
 import { listingAmountError } from '@/lib/market/fees';
 import { correctCombatCopy } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
@@ -158,7 +159,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     const sellerId = listing.seller_id as string;
     let seller;
     try {
-      seller = await getSellerProfile(tenant.slug, sellerId);
+      seller = await getSellerProfile(tenant.slug, sellerId, handleDb(tenant.slug));
     } catch (profileErr) {
       console.error('getSellerProfile:', profileErr);
       seller = {

@@ -63,3 +63,9 @@ Buyers see the seller's chosen condition, photos and description. Photo scores, 
 ### Saved favorites
 
 Show the listing cover beside the model, size and price or availability. The whole row opens that pair. Keep sold and traded favorites recognizable with a clear status. Never substitute a different shoe when a photo is unavailable.
+
+## December 29 — Optional storefront handles
+
+Market derives a stable display alias when it needs a seller identity, including an empty storefront. Signup adds no field. Preserve the current word lists, order, ID mapping and five digits. A generated name is never proof of account identity or uniqueness.
+
+Staged only. An owner with a public, available pair can request a nickname on the storefront. A different admin must approve it before publication. Keep the current name during review. Reject personal details, impersonation, misleading claims, brands, teams and offensive or suggestive language. A seller can cancel a pending request or restore the generated alias.

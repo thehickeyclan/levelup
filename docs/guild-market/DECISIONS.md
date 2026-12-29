@@ -34,3 +34,7 @@ Stale image analysis contradicted seller updates. Restrict analysis to seller as
 ## December 28 · Coach access and revenue
 
 The intended offer is $20 Solo or $49 Club monthly after the first paid booking with zero Guild commission and processor fees paid by the coach. Do not market this as available. The live session split, existing coach contract and software plan differ. Keep public copy accurate while direct charges and first-payment activation remain unverified. Consent to the existing coach agreement must be explicit. Preserve historical records and leave missing acceptance unset.
+
+## December 29 — Seller identity
+
+All canonical routes, ownership, orders, payouts and messages continue to use IDs. Preserve every default alias. Store only explicit custom requests. Keep names unique within a tenant, including common digit and letter substitutions and underscores. Published names stay reserved after retirement, takedown or account removal to prevent another seller from inheriting links. Only approved names or their retired links resolve. Private Vault entries do not qualify a seller.

@@ -1,3 +1,4 @@
+import { handleDb } from '@/lib/market/storefront-handles';
 import { checkoutReturn } from '@/lib/market/checkout-state';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -99,7 +100,7 @@ export default async function ListingCheckoutPage({
     }
   }
 
-  const seller = await getSellerProfile(tenant.slug, listing.seller_id as string);
+  const seller = await getSellerProfile(tenant.slug, listing.seller_id as string, handleDb(tenant.slug));
 
   const inventorySizes = await fetchListingSizes(supabase, listingId);
   const selectedSizeUs = orderId

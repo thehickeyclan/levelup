@@ -168,3 +168,9 @@ Next candidate aligns web Showcase with iPhone public collection pairs and keeps
 ## December 29 — Public search candidate
 
 Before this change, robots and sitemap returned 404 and the sampled listing HTML had no product heading. Verify the public XML, filtered canonical, public links and images, priced pair, offer-only pair, unavailable pair and responsive layouts on preview and again on production. No private activity or payment actions needed.
+
+## December 29 — Search live and storefront handles staged
+
+[#50](https://github.com/thehickeyclan/levelup/pull/50) merged at f08d9c25 and deployed. Optional handles remain off in the new review branch. Local validation passed 498 tests across 78 suites, web and mobile type checks, mocked journeys, an iPhone renderer test, iOS export and isolated PostgreSQL checks. Browser fixture coverage at 320, 375, 390 and 430 CSS pixels preceded the final validation edits. No production SQL, customer edits or distribution of this candidate.
+
+[Build 73](https://expo.dev/accounts/wrestling-guild/projects/guild-wrestling/builds/cca567e8-de78-4f70-98f5-fe014bc72143) is 1.0.4 from 910bd47c. Expo reports [Apple submission finished](https://expo.dev/accounts/wrestling-guild/projects/guild-wrestling/submissions/8215edc1-6f43-4c99-b4e6-52a3fe1e29c0). US App Store lookup returned 1.0.3. Stripe test mode has one active monthly price at each planned amount. The QA merchant lacks charge and payout readiness and the test webhook endpoint list has zero enabled endpoints. No billing changes. Agreement PR #43 stays in draft.

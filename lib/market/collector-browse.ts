@@ -192,7 +192,8 @@ export function filterCollectorsForListings(
 
 export async function fetchMarketCollectorBrowseData(
   supabase: SupabaseClient,
-  tenantSlug: string
+  tenantSlug: string,
+  handles?: SupabaseClient,
 ): Promise<{ collectors: MarketCollectorBrowse[]; listings: MarketBrowseListing[] }> {
   const listings = await fetchMarketBrowseListings(supabase, tenantSlug, { collectorsOnly: true });
   const sellerIds = [...new Set(listings.map((l) => l.seller_id).filter(Boolean))] as string[];
@@ -206,7 +207,7 @@ export async function fetchMarketCollectorBrowseData(
   }
 
   const [sellerMetaBatch, valueBySeller] = await Promise.all([
-    fetchSellerPublicMetaBatch(tenantSlug, sellerIds),
+    fetchSellerPublicMetaBatch(tenantSlug, sellerIds, handles),
     fetchEstimatedValuesBySeller(supabase, listingsBySeller),
   ]);
 
@@ -219,6 +220,10 @@ export async function fetchMarketCollectorBrowseData(
     });
   }
 
+  // Reuse the same active-name lookup for the cards and their collector heading.
+  if (handles) for (const pair of listings) {
+    if (pair.seller_id) pair.seller_name = sellerMeta.get(pair.seller_id)?.display_name ?? pair.seller_name;
+  }
   const collectors = buildCollectorBrowseFromListings(listings, sellerMeta, valueBySeller);
   return { collectors, listings };
 }

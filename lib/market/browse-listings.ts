@@ -70,6 +70,7 @@ type ListingRow = {
 };
 
 export type BrowseListingQueryOptions = {
+  handles?: SupabaseClient;
   stockIds?: string[];
   brand?: string;
   collectorsOnly?: boolean;
@@ -197,7 +198,7 @@ export async function fetchMarketBrowseListings(
   }
 
   if (sellerIds.length) {
-    const sellerMeta = await fetchSellerPublicMetaBatch(tenantSlug, sellerIds);
+    const sellerMeta = await fetchSellerPublicMetaBatch(tenantSlug, sellerIds, options?.handles);
     for (const [id, meta] of sellerMeta) {
       sellerNames.set(id, meta.displayName);
     }

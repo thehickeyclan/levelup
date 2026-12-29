@@ -1,3 +1,5 @@
+import { coachPayment } from '../apps/mobile/lib/coach-access';
+import { coachRevenueSharePercentDisplay, GUILD_PERCENT_DISPLAY } from './pricing';
 import { describe, expect, it } from 'vitest';
 import {
   buildCoachApplicationAthleteInsert,
@@ -23,7 +25,7 @@ describe('coach application signup DB payloads', () => {
   });
 
   it('athletes insert uses exactly the columns declared', () => {
-    const row = buildCoachApplicationAthleteInsert({
+    const input = {
       userId: '00000000-0000-4000-8000-000000000001',
       firstName: 'Nick',
       lastName: 'Test',
@@ -42,7 +44,16 @@ describe('coach application signup DB payloads', () => {
       hasBackgroundCheck: false,
       backgroundCheckDate: null,
       tshirtSize: 'M',
-    });
+    } as const;
+    const row = buildCoachApplicationAthleteInsert(input);
+    expect(row.agreement_signed_at).toBeNull();
+    expect(buildCoachApplicationAthleteInsert({ ...input, agreesToTerms: false }).agreement_signed_at).toBeNull();
+    expect(buildCoachApplicationAthleteInsert({ ...input, agreesToTerms: true }).agreement_signed_at).toBeTruthy();
     expect(sortedKeys(row)).toEqual([...COACH_APPLICATION_ATHLETE_INSERT_KEYS].sort());
   });
+});
+
+it('shows the current coaching split on both platforms', () => {
+  expect(coachPayment).toContain('keep ' + coachRevenueSharePercentDisplay(null) + '%');
+  expect(coachPayment).toContain('Guild takes ' + GUILD_PERCENT_DISPLAY + '%');
 });

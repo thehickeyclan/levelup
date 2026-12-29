@@ -1,3 +1,4 @@
+import { coachAccess, coachPayment } from '@/apps/mobile/lib/coach-access';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -89,18 +90,19 @@ export default async function CoachPendingPage({ searchParams }: Props) {
     );
   }
 
+  if (coachStatus !== 'pending') {
+    return <p className="p-6">Coach tools are unavailable. Contact Guild support for help.</p>;
+  }
   const firstName = athlete?.first_name?.trim();
   const title = justSubmitted
     ? firstName
       ? `Nice work, ${firstName}!`
       : 'Coach account created!'
     : firstName
-      ? `Hang tight, ${firstName}`
-      : 'Verification in progress';
+      ? `Welcome, ${firstName}`
+      : 'Set up your schedule';
 
-  const description = justSubmitted
-    ? 'Your business profile is started. We’ll verify your identity and credentials, usually within 24–48 hours, before enabling paid bookings.'
-    : 'We’re verifying your coach account and will email you when paid bookings are enabled.';
+  const description = coachAccess + ' ' + coachPayment;
 
   return (
     <CoachMilestoneScreen
@@ -116,13 +118,13 @@ export default async function CoachPendingPage({ searchParams }: Props) {
       steps={COACH_APPLICATION_SUBMITTED_STEPS}
       activeStepIndex={justSubmitted ? 1 : 1}
       tips={COACH_WHILE_YOU_WAIT_TIPS}
-      tipsTitle="While you wait"
+      tipsTitle="Get started"
       footer={
         <div className="space-y-4">
           <div className="rounded-lg bg-muted/50 p-4 text-left">
             <p className="text-sm text-muted-foreground">
               We&apos;ll email{' '}
-              <span className="font-medium text-foreground">{user.email}</span> when verification is complete.
+              <span className="font-medium text-foreground">{user.email}</span> when directory review is complete.
             </p>
           </div>
           {justSubmitted ? (
@@ -133,7 +135,7 @@ export default async function CoachPendingPage({ searchParams }: Props) {
           ) : (
             <div className="flex flex-wrap justify-center gap-3">
               <Button asChild size="sm"><Link href="/profile">Finish my profile</Link></Button>
-              <Button asChild variant="outline" size="sm"><Link href="/coaches">How verification works</Link></Button>
+              <Button asChild variant="outline" size="sm"><Link href="/athlete-dashboard">Open schedule</Link></Button>
             </div>
           )}
         </div>

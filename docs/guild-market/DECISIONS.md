@@ -30,3 +30,7 @@ A decision is effective when the owner accepts it. A code change or applied sche
 ## December 28 · Condition belongs to the seller
 
 Stale image analysis contradicted seller updates. Restrict analysis to seller assistance, keep public condition and descriptions factual, and never make a text correction conditional on adding photos to an already active deal. Keep the publication standard for newly enabled deals.
+
+## December 28 · Coach access and revenue
+
+The intended offer is $20 Solo or $49 Club monthly after the first paid booking with zero Guild commission and processor fees paid by the coach. Do not market this as available. The live session split, existing coach contract and software plan differ. Keep public copy accurate while direct charges and first-payment activation remain unverified. Consent to the existing coach agreement must be explicit. Preserve historical records and leave missing acceptance unset.

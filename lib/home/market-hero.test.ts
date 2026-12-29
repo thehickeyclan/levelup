@@ -71,6 +71,8 @@ describe('Guild homepage', () => {
     const page = await renderPage(false, []);
     expect(page.match(/<h1\b/g)).toHaveLength(1);
     expect(page).toContain('Your schedule.');
+    expect(page).toContain('Directory listing is reviewed separately');
+    expect(page).not.toContain('before taking paid bookings');
     expect(page).not.toContain('id="market-heading"');
     expect(page).toContain('href="/market"');
   });

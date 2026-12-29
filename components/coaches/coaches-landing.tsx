@@ -1,3 +1,4 @@
+import { coachAccess, coachPayment } from '@/apps/mobile/lib/coach-access';
 import Image from 'next/image';
 import Link from 'next/link';
 import QRCode from 'qrcode';
@@ -20,7 +21,7 @@ const steps = [
 const questions = [
   [
     'Who can coach?',
-    'Current and former college wrestlers and experienced club and high school coaches can apply. Complete verification before taking paid bookings.',
+    'Current and former college wrestlers and experienced club and high school coaches can sign up. Directory listing is reviewed separately.',
   ],
   [
     'Do I need to bring my own athletes?',
@@ -67,7 +68,7 @@ export async function CoachesLanding({ tenant }: { tenant: string }) {
               <em className="text-accent-light">Your athletes.</em>
             </h1>
             <p className="mt-5 max-w-[28rem] text-base leading-relaxed text-zinc-300 sm:text-lg">
-              Give families one place to book and pay. Manage your calendar, roster and messages in The Guild.
+              {coachAccess} {coachPayment}
             </p>
             <div className="mt-6 flex w-full max-w-md flex-col gap-3 lg:flex-row">
               <a

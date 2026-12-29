@@ -96,3 +96,9 @@ Check the server-side role and the self-managed youth record before reserving a 
 ### Trade receipts
 
 Payment callbacks verify both fee sessions against the tenant, trade, payer, amount and charge. A cash order with a reversed fee keeps its payment intent under dispute. Only the winning fees_pending to shipping transition emits a payment update. The installed guild_sync_swap trigger handles inventory and linked order status. The participant endpoint uses revision checks and opposite-side receipts. A provider outage blocks advancement while issue reporting stays available. The legacy completion status alone cannot authorize settlement. No new delivery addresses are exposed. Support must confirm unresolved shipping details outside chat.
+
+### Subscription recovery in the sandbox
+
+Only a matching, paid, non-refunded direct booking created after explicit agreement can claim a start. The claim records the original terms, customer, merchant and booking. On retry, reconcile all provider subscription statuses for that customer first. Only retry an unchanged claim using the original idempotency key within an hour. After that, reconcile only. A competing write cannot erase a recorded result. A subscription ID alone never grants access.
+
+Live billing remains disabled. The tests use an in-memory versioned store and a simulated provider. Before live activation require a durable atomic journal, signed event routing, explicit terms, entitlement and cancellation reconciliation, payment failure recovery, grandfathering checks, and test-mode provider validation. Pending, canceled and incomplete invoices cannot silently enroll an existing customer.

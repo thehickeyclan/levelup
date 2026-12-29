@@ -110,3 +110,7 @@ Favorites candidate adds the actual listing cover, shoe name, size and current p
 [#36](https://github.com/thehickeyclan/levelup/pull/36) deployed on web at 66fcf065. 420 tests and both type checks passed. Production Market returned 200. No live payment tests. Unsupported youth seller accounts and coaches without a valid adult birth date cannot start a new sale checkout, pay a trade fee or record a payout. Prior hosted links require review.
 
 Receipt candidate isolates fulfillment changes from #24 and #28. Both payment flows start shipping only. Require two independent confirmations or pause the trade for a dispute. Synthetic route tests cover retries, legacy holds, mismatched payments and reversals. Uses the existing collector triggers. No automatic release, new payment rail or new address visibility. Legacy trades without proof require manual support. Native distribution remains separate.
+
+## Coach software sandbox
+
+Timeout recovery tested using synthetic bookings and provider responses. No production registration, checkout, pricing, entitlements or subscription settings changed. Existing customer agreements stay intact.

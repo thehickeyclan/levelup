@@ -31,8 +31,10 @@ declare
   attempts integer;
 begin
   if tg_op='INSERT' or (new.state='active' and old.state='pending') then
-    -- Serialize with archival and lock the actual public pair at the write boundary.
-    perform 1 from public.users where id=new.seller_id and archived_at is null for share;
+    -- Anonymization takes the user lock before the handle lock. A review already
+    -- holds the handle, so never wait here and risk aborting the deletion.
+    -- Lock the parent FOR UPDATE to serialize even the first referencing size insert.
+    perform 1 from public.users where id=new.seller_id and archived_at is null for share nowait;
     if not found then raise exception 'Inactive account' using errcode='GM403'; end if;
     select l.id into pair from public.market_listings l
       where l.tenant_slug=new.tenant_slug and l.seller_id=new.seller_id
@@ -40,9 +42,9 @@ begin
         and l.listing_type in ('sell','trade','collection','vault')
         and (not exists (select 1 from public.market_listing_sizes where listing_id=l.id)
           or exists (select 1 from public.market_listing_sizes where listing_id=l.id and quantity>0))
-      order by l.id limit 1 for share of l;
+      order by l.id limit 1 for update of l nowait;
     if pair is null then raise exception 'No public pair' using errcode='GM403'; end if;
-    perform 1 from public.market_listing_sizes where listing_id=pair for share;
+    perform 1 from public.market_listing_sizes where listing_id=pair for share nowait;
     if found and not exists (select 1 from public.market_listing_sizes where listing_id=pair and quantity>0)
       then raise exception 'No public stock' using errcode='GM403'; end if;
   end if;
@@ -88,7 +90,7 @@ begin
     raise exception 'Invalid handle transition';
   end if;
   if new.state in ('active','declined','blocked') then
-    perform 1 from public.users where id=new.reviewed_by and role='admin' and archived_at is null for share;
+    perform 1 from public.users where id=new.reviewed_by and role='admin' and archived_at is null for share nowait;
     if not found then raise exception 'Reviewer unavailable' using errcode='GM403'; end if;
   end if;
   if new.state='active' then

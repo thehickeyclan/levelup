@@ -29,6 +29,8 @@ export const reply = (body: object, status = 200) =>
     status,
     headers: { 'Cache-Control': 'private, no-store' },
   });
+const busy = (code?: string) => code === '55P03' || code === '40P01' || code === '40001';
+const retry = () => failure('The account or listing is changing. Refresh and try again.', 409);
 export const failure = (error = 'Could not update the handle. Try again.', status = 503) =>
   reply({ error }, status);
 
@@ -110,6 +112,7 @@ export async function changeHandle(
       .insert({ tenant_slug: tenant, seller_id: owner, handle })
       .select('state')
       .single();
+    if (busy(result.error?.code)) return retry();
     if (result.error?.code === 'GM429')
       return failure('Request limit reached. Try again in 24 hours.', 429);
     if (result.error?.code === 'GM403')
@@ -133,6 +136,7 @@ export async function changeHandle(
     .eq('state', cancel ? 'pending' : 'active')
     .select('id')
     .maybeSingle();
+  if (busy(result.error?.code)) return retry();
   if (result.error) return failure();
   return result.data
     ? reply({ ok: true })
@@ -180,6 +184,7 @@ export async function reviewHandle(
     .maybeSingle();
   if (result.error?.code === 'GM403')
     return failure('Review eligibility changed. Refresh and retry.', 409);
+  if (busy(result.error?.code)) return retry();
   if (result.error) return failure();
   return result.data ? reply({ ok: true }) : failure('Request already changed.', 409);
 }

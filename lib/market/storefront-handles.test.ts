@@ -291,6 +291,26 @@ describe('Market storefront identity', () => {
     for (const status of [403, 503, 201])
       expect((await changeHandle(db, 'guild', seller, cmd)).status).toBe(status);
   });
+  it('returns a retryable conflict instead of retrying stale claims or reviews automatically', async () => {
+    for (const code of ['55P03', '40P01', '40001']) {
+      const conflict = { error: { code } };
+      const { db, calls } = database(
+        ok([{}]),
+        conflict,
+        ok({ seller_id: seller, state: 'pending', handle: 'pivotroom' }),
+        ok([{}]),
+        conflict,
+      );
+      expect(
+        (await changeHandle(db, 'guild', seller, { action: 'request', handle: 'pivotroom' })).status,
+      ).toBe(409);
+      expect((await reviewHandle(db, 'guild', admin, { action: 'approve', id: requestId })).status).toBe(
+        409,
+      );
+      expect(calls.filter((c) => c[0] === 'update')).toHaveLength(1);
+      expect(calls.filter((c) => c[0] === 'insert')).toHaveLength(1);
+    }
+  });
   it('redirects approved and retired links only to a fixed ID route with no external inputs', async () => {
     vi.stubEnv('GUILD_MARKET_HANDLES', '1');
     const { db, calls } = database(

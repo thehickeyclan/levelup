@@ -16,7 +16,7 @@ const fs = require('node:fs'),
     create table public.users(id uuid primary key references auth.users(id) on delete cascade, role text default 'parent', archived_at timestamptz, email text);
     insert into public.users(id) select id from auth.users;
     create table public.market_listings(id uuid primary key default gen_random_uuid(),seller_id uuid,tenant_slug text,status text default 'active',listing_type text default 'sell', locked_buyer_id uuid);
-    create table public.market_listing_sizes(listing_id uuid,quantity integer);
+    create table public.market_listing_sizes(listing_id uuid references public.market_listings(id),quantity integer);
     insert into public.market_listings(seller_id,tenant_slug) select id,slug from public.users cross join (values ('guild'),('unrelated')) s(slug);
     create role fixture_backend bypassrls;
     alter default privileges in schema public grant select,insert,update on tables to fixture_backend;

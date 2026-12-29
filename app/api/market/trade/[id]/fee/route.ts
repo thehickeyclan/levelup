@@ -1,3 +1,4 @@
+import { eligibleTradePair } from '@/lib/market/seller';
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -40,6 +41,9 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'Trade is not ready for fee payment' }, { status: 400 });
   }
 
+  if (!(await eligibleTradePair(admin, trade.initiator_id, trade.receiver_id))) {
+    return NextResponse.json({ error: 'This trade is not ready for payment.' }, { status: 409 });
+  }
   const stripeEnabled = process.env.STRIPE_CHECKOUT_ENABLED === 'true';
   if (!stripeEnabled) {
     return NextResponse.json({ error: 'Online payment is not enabled' }, { status: 503 });

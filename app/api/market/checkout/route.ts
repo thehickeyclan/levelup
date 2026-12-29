@@ -1,5 +1,5 @@
 import { marketSellerPayout } from '@/lib/market/fees';
-import { resolvePayoutRecipientId } from '@/lib/market/seller';
+import { resolvePayoutRecipientId, validOrderRecipient } from '@/lib/market/seller';
 import { offerSize } from '@/lib/market/checkout-state';
 import { inventory } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
       order.amount_cents <= 0 ||
       order.shipping_cents !== (listing.shipping_cents ?? 0) ||
       marketSellerPayout(order) === null ||
-      order.payout_recipient_id !== (await resolvePayoutRecipientId(admin, listing.seller_id)) ||
+      !(await validOrderRecipient(admin, listing.seller_id, order.payout_recipient_id)) ||
       (sizeRows.length ? !sizeRows.some((r) => r.size === Number(order!.size_us)) : order.size_us != null)
     )
       return fail('Order details changed. Please contact support.');
@@ -95,12 +95,15 @@ export async function POST(req: NextRequest) {
     if (Date.now() - Date.parse(order.created_at) >= lifetime)
       return fail('This reservation has ended. Refresh Orders.');
     if (offer?.offer_type === 'cash_and_trade') {
+      if (!(await resolvePayoutRecipientId(admin, buyer)))
+        return fail('This trade is not ready for payment.');
       const { data: trade } = await admin
         .from('market_trades')
         .select('id,expires_at')
         .eq('tenant_slug', tenant.slug)
         .eq('id', offer.accepted_trade_id)
         .eq('initiator_id', buyer)
+        .eq('receiver_id', listing.seller_id)
         .eq('receiver_listing_id', listingId)
         .eq('boot_amount_cents', order.amount_cents)
         .eq('initiator_fee_paid', true)

@@ -88,3 +88,7 @@ Direct booking by link already accepts pending coaches. Directory review and sus
 ## Family booking compatibility
 
 Keep #15 separate. Its schema and agreement changes are not part of the booking navigation release. The current waiver is parent-specific and recording is best effort. Older native cart clients can omit acceptance. A youth checkout is not proof of guardian consent. Do not claim verified consent without a persisted link to the signer, athlete, session and waiver version. Do not add the draft club field until the column is verified. Keep sign-in returns local to Guild and native destinations restricted to known screens.
+
+### Seller eligibility
+
+Check the server-side role and the self-managed youth record before reserving a size, returning a hosted payment link or recording an external payout. Recheck both sellers for trade fees. An account link alone establishes no financial authorization. Live Market has no trusted youth payment mandate, so youth seller and trade payment paths remain unavailable until guardian authorization and provider verification can be validated. Preserve purchase history and review any prior settlements manually. Treat a changed recipient, unknown role or failed lookup as ineligible.

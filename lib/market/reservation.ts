@@ -82,6 +82,8 @@ export async function reserveOrder(
       return null;
     const amount = offer?.amount ?? Number(pair.price_cents);
     if (!Number.isSafeInteger(amount) || amount < 100 || !Number.isSafeInteger(pair.shipping_cents ?? 0) || pair.shipping_cents < 0) return null;
+    const recipient = await resolvePayoutRecipientId(db, pair.seller_id);
+    if (!recipient) return null;
     const sizes = await inventory(db, id);
     if (sizes.length) {
       const available = sizes.filter((s) => s.qty > 0);
@@ -96,7 +98,6 @@ export async function reserveOrder(
       reserved = size;
     } else if (requested != null && requested !== Number(pair.size)) return null;
     const { feeCents, payoutCents } = calcMarketFees(amount);
-    const recipient = await resolvePayoutRecipientId(db, pair.seller_id);
     const { data: ai } = await db
       .from('market_ai_analysis')
       .select('condition_grade_suggested,condition_score')

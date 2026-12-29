@@ -109,7 +109,7 @@ import { Sheet } from '@/components/market/market-stories';
 import { dealOptions } from '@/apps/mobile/lib/market-guide';
 import { OfferFormClient } from './offer/offer-form-client';
 import { RelatedPairs } from '@/components/market/related-pairs';
-export default function ListingDetailClient() {
+export default function ListingDetailClient({ children }: { children?: React.ReactNode } = {}) {
   const params = useParams();
   const preferredSize = useSearchParams().get('size');
   const id = params.id as string;
@@ -252,7 +252,7 @@ export default function ListingDetailClient() {
           <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
           Back
         </Link>
-        <p className="mt-4 text-muted-foreground">Loading listing…</p>
+        {children ?? <p className="mt-4 text-muted-foreground">Loading listing…</p>}
       </div>
     );
   }

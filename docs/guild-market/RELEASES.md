@@ -162,3 +162,9 @@ See the [mobile audit](UX-AUDIT-2026-12-29.md). Keep guest actions below both he
 [#48](https://github.com/thehickeyclan/levelup/pull/48) merged at 02b74d51. Vercel production green. Preview at 375px restored the Buy Now query and 810px scroll offset after a photo tap and browser Back. At 390px the separate Story control opened the correct pair. Of 13 Buy Now galleries, only Matbourne and Aggressor 4 needed verified alternate covers. Original order stays intact.
 
 Next candidate aligns web Showcase with iPhone public collection pairs and keeps collector profiles accessible. Coach rate and availability precede QR sharing. Show completed sessions instead of milestone counts and ratings only with reviews. See the audit for photo permissions. Web and native type checks, 485 tests, mocked buyer/seller journeys and iOS export passed. Signed build and device review are separate.
+
+[#49](https://github.com/thehickeyclan/levelup/pull/49) merged at 910bd47c. Production Vercel succeeded. Public HTML showed 73 Showcase pairs, the collector link, nine placeholder marks and 11 completed sessions on the sampled coach profile. Rates and availability appeared before QR. [iOS build 73](https://expo.dev/accounts/wrestling-guild/projects/guild-wrestling/builds/cca567e8-de78-4f70-98f5-fe014bc72143) started with existing credentials. Distribution and device checks remain separate.
+
+## December 29 — Public search candidate
+
+Before this change, robots and sitemap returned 404 and the sampled listing HTML had no product heading. Verify the public XML, filtered canonical, public links and images, priced pair, offer-only pair, unavailable pair and responsive layouts on preview and again on production. No private activity or payment actions needed.

@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import { marketHelp } from '@/apps/mobile/lib/market-guide';
-export const metadata = { title: 'Guild Market Help | Buying, selling and trading' };
+export const metadata = {
+  alternates: { canonical: 'https://www.wrestlingguild.com/market/help' },
+  description: 'Get help with Guild Market offers, shipping, payments, trades and reporting an issue.',
+  title: 'Guild Market Help | Buying, selling and trading' };
 export default async function Help({ searchParams }: { searchParams: Promise<{ topic?: string }> }) {
   const { topic } = await searchParams;
   return (

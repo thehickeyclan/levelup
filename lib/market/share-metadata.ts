@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 
 const url = 'https://www.wrestlingguild.com/market';
-const title = 'Guild Market | Wrestling Shoes';
-const description = 'Buy, sell and trade wrestling shoes. Browse by brand, model or size.';
+const title = 'Wrestling Shoes & Wrestling Sneakers | Guild Market';
+const description = 'Shop wrestling shoes by brand, model and size. Compare photos and condition, make an offer or trade wrestling sneakers on Guild Market.';
 const image = {
   url: url + '/guild-market-share-v1.jpg',
   alt: 'Guild Market — red Cronin Combat Speed, custom adidas Combat Speed 4 and blue ASICS EX-EO wrestling shoes',

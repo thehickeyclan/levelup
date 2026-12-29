@@ -13,6 +13,7 @@ import {
   Flag,
   Heart,
   Images,
+  Play,
   ShieldCheck,
   Share2,
   Tag,
@@ -227,7 +228,7 @@ export function StoryRail({ reels, open }: { reels: MarketReel[]; open: (r: Mark
           aria-label={'Watch ' + reel.label + ' shoe stories'}
         >
           <span className="gm-ring">
-            <img alt="" src={photos(reel.pairs[0])[0]} />
+            {reel.cover ? <img alt="" src={reel.cover} /> : <Play size={22} color="#111" aria-hidden />}
           </span>
           {reel.label}
         </button>

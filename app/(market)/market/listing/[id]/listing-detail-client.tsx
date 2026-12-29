@@ -1,5 +1,6 @@
 'use client';
 
+import { useMarketBack } from '@/lib/market/browse-return';
 import { requestedSize, selectInStock, sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { saleSteps, sellerSteps, sellerFees, tradeFees } from '@/apps/mobile/lib/market-terms';
 import { ReportPair } from '@/components/market/market-stories';
@@ -112,6 +113,7 @@ export default function ListingDetailClient() {
   const params = useParams();
   const preferredSize = useSearchParams().get('size');
   const id = params.id as string;
+  const marketBack = useMarketBack(id);
 
   const [offering, offer] = useState(false);
   const [offerSent, setOfferSent] = useState(false);
@@ -244,7 +246,7 @@ export default function ListingDetailClient() {
     return (
       <div className="px-4 py-8 max-w-4xl mx-auto bg-background min-h-screen">
         <Link
-          href="/market"
+          href={marketBack}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
@@ -431,7 +433,7 @@ export default function ListingDetailClient() {
     <div className="gm-store gp-root">
       <div className="gp-wrap">
         <div className="gp-top">
-          <Link href="/market">
+          <Link href={marketBack}>
             <ArrowLeft size={19} />{' '}
             <span>
               <span className="hidden min-[380px]:inline">Guild </span>Market

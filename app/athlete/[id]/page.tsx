@@ -25,6 +25,7 @@ import {
   COACH_SESSION_FALLBACK_USD,
   getCoachDisplayedParentRates,
 } from '@/lib/coach-session-pricing';
+import { AskCoachTime } from '@/components/ask-coach-time';
 import { InlineCoachPhone } from '@/components/contact-info-row';
 import { hasMinPhoneDigits } from '@/lib/phone';
 import { getEffectiveFilledCount } from '@/lib/sessions';
@@ -170,6 +171,7 @@ export default async function AthleteProfilePage({
     userData?.role === 'admin' || (!!user && user.id === id && userData?.role === 'coach');
   /** Parents and admins viewing a coach — book / message / request (not your own profile). */
   const canInteractAsParentOrAdmin = (isParent || isAdmin) && !isOwnProfile;
+  const canStartBooking = !user || canInteractAsParentOrAdmin || userData?.role === 'youth_wrestler';
   const bookHref = (intent?: 'private' | 'partner') => {
     const q = new URLSearchParams();
     if (youthWrestlerId) q.set('youthWrestlerId', youthWrestlerId);
@@ -235,7 +237,7 @@ export default async function AthleteProfilePage({
     `)
       .eq('athlete_id', id)
       .eq('status', 'scheduled')
-      .in('join_policy', ['public', 'invite_only'])
+      .in('join_policy', user ? ['public', 'invite_only'] : ['public'])
       .gte('scheduled_datetime', nowISO)
       .order('scheduled_datetime', { ascending: true })
       .limit(40);
@@ -286,7 +288,7 @@ export default async function AthleteProfilePage({
       })
       .slice(0, 12);
 
-    const nextOpenSession = upcomingSessionsOpen[0] as { scheduled_datetime?: string } | undefined;
+    const nextOpenSession = upcomingSessionsOpen.find(s => s.join_policy === 'public') as { scheduled_datetime?: string } | undefined;
     nextOpenLine =
       nextOpenSession?.scheduled_datetime != null
         ? `Next: ${formatEST(new Date(nextOpenSession.scheduled_datetime), 'EEE, MMM d')} · ${formatEST(new Date(nextOpenSession.scheduled_datetime), 'h:mm a')}`
@@ -379,8 +381,16 @@ export default async function AthleteProfilePage({
                   </span>
                 )}
               </div>
-              {nextOpenLine && (
-                <p className="text-sm font-medium text-accent/90">{nextOpenLine}</p>
+              {canStartBooking && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-sm text-zinc-300">{nextOpenLine || 'Ask for a time that works for you.'}</p>
+                  <div className="flex flex-wrap gap-2 text-sm font-semibold">
+                    <Link prefetch={false} href={bookHref()} className="inline-flex min-h-12 grow items-center justify-center rounded-xl bg-[#dbb570] px-4 text-black">Book training</Link>
+                    {user ? <AskCoachTime id={athlete.id} /> :
+                      <Link href={'/login?redirect=' + encodeURIComponent('/book/' + athlete.id + '#request-time')} prefetch={false} className="inline-flex min-h-12 grow items-center justify-center rounded-xl border border-accent/60 px-4">Request training</Link>}
+                  </div>
+                  <a href="#coach-rates" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-light">See rates ↓</a>
+                </div>
               )}
 
               <div className="flex items-center gap-3 rounded-lg border border-border/70 bg-muted/20 p-2.5 w-fit">
@@ -447,6 +457,34 @@ export default async function AthleteProfilePage({
               )}
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card id="coach-rates" className="mb-6 scroll-mt-28">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <DollarSign className="h-5 w-5" />
+            Session types & rates
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Estimates for planning. Check the price for your selected session before paying.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <ul className="space-y-4">
+            {COACH_PROFILE_PUBLIC_RATE_ROWS.map((row) => (
+              <li
+                key={row.sessionType}
+                className="flex flex-wrap items-center justify-between gap-2 py-2 border-b last:border-0"
+              >
+                <div>
+                  <p className="font-medium">{row.label}</p>
+                  <p className="text-xs text-muted-foreground">{row.sublabel}</p>
+                </div>
+                <p className="text-lg font-semibold shrink-0">${displayedParentRates[row.sessionType]}</p>
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
 
@@ -620,35 +658,6 @@ export default async function AthleteProfilePage({
           </CardContent>
         </Card>
       )}
-
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <DollarSign className="h-5 w-5" />
-            Session types & rates
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Starting rates for this coach (from their rate card). Small group and partner are per participant; private
-            is one session. You&apos;ll pick date and time when you book.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <ul className="space-y-4">
-            {COACH_PROFILE_PUBLIC_RATE_ROWS.map((row) => (
-              <li
-                key={row.sessionType}
-                className="flex flex-wrap items-center justify-between gap-2 py-2 border-b last:border-0"
-              >
-                <div>
-                  <p className="font-medium">{row.label}</p>
-                  <p className="text-xs text-muted-foreground">{row.sublabel}</p>
-                </div>
-                <p className="text-lg font-semibold shrink-0">${displayedParentRates[row.sessionType]}</p>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
 
       {/* What parents say — ratings and comments (anonymous; no names shown) */}
       {reviews.length > 0 && (

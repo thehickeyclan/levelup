@@ -118,6 +118,7 @@ export interface Product {
 }
 
 interface BookingFlowProps {
+  returnToBooking: string;
   athlete: Athlete;
   /** Wrestling rooms linked to this coach (primary, secondary, `coach_facilities`). */
   coachFacilities: Facility[];
@@ -140,6 +141,7 @@ interface BookingFlowProps {
 type AvailabilityByDay = { day_of_week: number; start_time: string; end_time: string }[];
 
 export function BookingFlow({
+  returnToBooking,
   athlete,
   coachFacilities,
   youthWrestlers,
@@ -271,6 +273,9 @@ export function BookingFlow({
 
   const [bundleLoading, setBundleLoading] = useState<number | null>(null);
   const [waiverChecked, setWaiverChecked] = useState(false);
+  useEffect(() => setWaiverChecked(false), [
+    athlete.id, selectedWrestlers, sessionChoice, partnerOption, selectedDate, selectedSlotBooking, chosenOpenVenueId,
+  ]);
   const buyBundle = async (qty: number) => {
     if (!selectedProduct) return;
     setBundleLoading(qty);
@@ -684,7 +689,7 @@ export function BookingFlow({
             <h1 className="text-2xl font-bold">
               Book with {athlete.first_name} {athlete.last_name}
             </h1>
-            <AskCoachTime id={athlete.id} />
+            <div className="scroll-mt-28" id="request-time"><AskCoachTime id={athlete.id} /></div>
             <p className="text-muted-foreground flex items-center gap-2 flex-wrap">
               <SchoolLogo school={athlete.school} size="sm" />
               {athlete.school}
@@ -728,7 +733,7 @@ export function BookingFlow({
                     href={
                       bookingAsAthlete
                         ? `/account`
-                        : `/wrestlers/add?redirect=${encodeURIComponent('/book/' + athlete.id)}`
+                        : `/wrestlers/add?redirect=${encodeURIComponent(returnToBooking)}`
                     }
                   >
                     {bookingAsAthlete ? 'Open account' : 'Add wrestler'}

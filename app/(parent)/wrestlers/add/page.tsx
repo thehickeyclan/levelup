@@ -9,7 +9,6 @@ import * as z from 'zod';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Form,
   FormControl,
@@ -36,7 +35,6 @@ const youthWrestlerSchema = z.object({
   firstName: z.string().min(1, 'First name is required'),
   lastName: z.string().min(1, 'Last name is required'),
   dateOfBirth: z.string().optional(),
-  school: z.string().optional(),
   graduationYear: z
     .union([z.string(), z.number()])
     .refine((v) => v !== '' && v != null, 'Graduation year is required')
@@ -44,9 +42,6 @@ const youthWrestlerSchema = z.object({
     .refine((v) => Number.isFinite(v), 'Graduation year is required'),
   weightClass: z.string().optional(),
   skillLevel: z.enum(['beginner', 'intermediate', 'advanced', 'elite']).optional(),
-  wrestlingExperience: z.string().optional(),
-  goals: z.string().optional(),
-  medicalNotes: z.string().optional(),
   phone: z
     .string()
     .min(1, 'Cell phone is required')
@@ -59,7 +54,7 @@ const youthWrestlerSchema = z.object({
 
 type YouthWrestlerFormValues = z.infer<typeof youthWrestlerSchema>;
 
-const TOTAL_STEPS = 4;
+const TOTAL_STEPS = 3;
 
 export default function AddYouthWrestlerPage() {
   const router = useRouter();
@@ -77,13 +72,9 @@ export default function AddYouthWrestlerPage() {
       firstName: '',
       lastName: '',
       dateOfBirth: '',
-      school: '',
       graduationYear: undefined as number | undefined,
       weightClass: '',
       skillLevel: undefined,
-      wrestlingExperience: '',
-      goals: '',
-      medicalNotes: '',
       phone: '',
       zipCode: '',
     },
@@ -143,26 +134,12 @@ export default function AddYouthWrestlerPage() {
           return;
         }
       }
-      if (step === 2) {
-        const ok = await form.trigger([
-          'phone',
-          'zipCode',
-          'dateOfBirth',
-          'graduationYear',
-          'weightClass',
-          'skillLevel',
-        ]);
-        if (!ok) {
-          setError('Cell phone, home ZIP, and graduation year are required.');
-          return;
-        }
-      }
       setStep((s) => s + 1);
       return;
     }
 
     const ok = await form.trigger();
-    if (!ok) return;
+    if (!ok) { setError('Check the highlighted fields before continuing.'); return; }
 
     setLoading(true);
     setDuplicateOf(null);
@@ -268,7 +245,7 @@ export default function AddYouthWrestlerPage() {
         showSkip={step === 1}
         skipLabel="Skip"
         wizardTitle="Add wrestler"
-        wizardDescription="Quick profile for your athlete"
+        wizardDescription="Add training details once for future bookings."
       >
         {error && (
           <div className="mb-4 p-3 bg-destructive/10 border border-destructive rounded-md">
@@ -521,52 +498,6 @@ export default function AddYouthWrestlerPage() {
             </Card>
           )}
 
-          {/* Step 3: Goals + Medical */}
-          {step === 3 && (
-            <Card className="border-0 shadow-none">
-              <CardContent className="p-0 space-y-4">
-                <p className="text-muted-foreground mb-4">
-                  Anything else coaches should know?
-                </p>
-                <FormField
-                  control={form.control}
-                  name="goals"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Goals</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="e.g., takedowns, conditioning"
-                          rows={2}
-                          className="resize-none"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="medicalNotes"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Medical notes</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          placeholder="Injuries, allergies – shared with coaches"
-                          rows={2}
-                          className="resize-none"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </CardContent>
-            </Card>
-          )}
         </Form>
       </OnboardingWizard>
     </div>

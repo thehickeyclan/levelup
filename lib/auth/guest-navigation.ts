@@ -24,12 +24,12 @@ export function guestLinks(pathname: string, params: Pick<URLSearchParams, 'get'
   const filters = new URLSearchParams();
   const keys = pathname === '/market'
     ? ['size', 'q', 'brand', 'type', 'condition', 'color', 'minPrice', 'maxPrice']
-    : pathname === '/training' ? ['tab', 'type'] : [];
+    : pathname === '/training' ? ['tab', 'type', 'coach', 'location', 'date', 'time'] : [];
   for (const key of keys) {
     const value = params.get(key);
     if (value) filters.set(key, value);
   }
-  const returnHere = isMarketReturn(pathname) || pathname === '/training' || pathname.startsWith('/athlete/');
+  const returnHere = isMarketReturn(pathname) || pathname === '/training' || pathname.startsWith('/athlete/') || pathname.startsWith('/coach/');
   const destination = returnHere ? localReturn(pathname + (filters.size ? '?' + filters : '')) : null;
   return {
     loginHref: destination ? '/login?redirect=' + encodeURIComponent(destination) : '/login',

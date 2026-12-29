@@ -98,7 +98,7 @@ export default function CoachDetailScreen() {
   const isSelf = currentCoachId === coachId;
 
   async function messageCoach() {
-    if (!user) return promptSignIn(router, 'message a coach');
+    if (!user) return promptSignIn(router, 'message a coach', { coach: coachId });
     if (openingMessage) return;
     setOpeningMessage(true);
     setMessageError(null);
@@ -126,7 +126,7 @@ export default function CoachDetailScreen() {
   }
 
   async function toggleFollow() {
-    if (!user) return promptSignIn(router, 'follow a coach');
+    if (!user) return promptSignIn(router, 'follow a coach', { coach: coachId });
     if (savingFollow || isSelf) return;
     setSavingFollow(true);
     setError(null);
@@ -193,7 +193,7 @@ export default function CoachDetailScreen() {
             ? router.push(`/coach-public-availability/${coach.id}`)
             : user
               ? router.push(`/book/${coach.id}`)
-              : promptSignIn(router, 'book a private session')
+              : promptSignIn(router, 'book a private session', { coach: coach.id, intent: 'book' })
         }
       >
         <Text style={styles.buttonText}>
@@ -208,7 +208,7 @@ export default function CoachDetailScreen() {
               ? router.push(
                   `/request-session?coach=${coach.id}&name=${encodeURIComponent(coachName)}`
                 )
-              : promptSignIn(router, 'request a session')
+              : promptSignIn(router, 'request a session', { coach: coach.id, intent: 'request' })
           }
           accessibilityRole="button"
           accessibilityLabel={`Request a session with ${coachName}`}

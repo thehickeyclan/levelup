@@ -84,3 +84,7 @@ Signup currently auto-confirms email and collects a phone without proof of owner
 ## Coaching revenue release boundary
 
 Direct booking by link already accepts pending coaches. Directory review and suspended or rejected accounts are separate. The standard 85/15 split remains in lib/pricing.ts. The Solo and Club sandbox has no production call site. The production webhook handles the-guild metadata, while the sandbox requires guild-coaching, a connected account and test mode. Preserve this boundary until subscription consent, account onboarding, durable idempotency, event routing and sandbox reconciliation are verified together. Do not activate draft #14 as a billing migration. No automatic backfill of agreements.
+
+## Family booking compatibility
+
+Keep #15 separate. Its schema and agreement changes are not part of the booking navigation release. The current waiver is parent-specific and recording is best effort. Older native cart clients can omit acceptance. A youth checkout is not proof of guardian consent. Do not claim verified consent without a persisted link to the signer, athlete, session and waiver version. Do not add the draft club field until the column is verified. Keep sign-in returns local to Guild and native destinations restricted to known screens.

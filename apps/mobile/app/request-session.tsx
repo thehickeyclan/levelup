@@ -15,10 +15,10 @@ import { colors, typography } from '@/lib/theme';
 
 type SessionType = 'private' | 'partner' | 'small_group';
 
-const FORMATS: Record<SessionType, { label: string; price: number; detail: string }> = {
-  private: { label: 'Private', price: 60, detail: 'One-on-one' },
-  partner: { label: 'Partner', price: 50, detail: 'Two athletes' },
-  small_group: { label: 'Small group', price: 30, detail: 'Several athletes' },
+const FORMATS: Record<SessionType, { label: string; detail: string }> = {
+  private: { label: 'Private', detail: 'One-on-one' },
+  partner: { label: 'Partner', detail: 'Two athletes' },
+  small_group: { label: 'Small group', detail: 'Several athletes' },
 };
 
 const TIME_OPTIONS = Array.from({ length: 33 }, (_, index) => {
@@ -128,7 +128,7 @@ export default function RequestSessionScreen() {
                 {FORMATS[type].label}
               </Text>
               <Text style={[styles.typeDetail, selected && styles.typeDetailSelected]}>
-                ${FORMATS[type].price}
+                {FORMATS[type].detail}
               </Text>
             </Pressable>
           );
@@ -182,8 +182,7 @@ export default function RequestSessionScreen() {
       />
 
       <Text style={styles.priceNote}>
-        The market rate for a {format.label.toLowerCase()} is typically ${format.price} — you only pay when the
-        coach sends a booking link and you book.
+        Requesting a time is free. Review the coach’s price before booking.
       </Text>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}

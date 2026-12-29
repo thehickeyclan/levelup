@@ -94,3 +94,7 @@ Favorites candidate adds the actual listing cover, shoe name, size and current p
 ## December 28 · Training verified
 
 [#33](https://github.com/thehickeyclan/levelup/pull/33) at 4f92cfd6 passed [production deployment](https://vercel.com/matthickey-gyaanais-projects/levelup/qzb9a2trHaNvASnaHtcMJeYRC5re). Production guest responses showed 32 active coaches, 24 with a gym and no public openings within 14 days. Preview testing covered home to directory, mobile widths, gym filter, empty results and login/signup return to the selected coach. The iOS export passed. Its session action opens web. No customer contact or transaction.
+
+## December 28 · Coach signup verified
+
+[#34](https://github.com/thehickeyclan/levelup/pull/34) merged at aaab0c46. [Production](https://vercel.com/matthickey-gyaanais-projects/levelup/9m8yEiq658skHG2U7bx43PuorQLw) returned 200 on the coach landing page, registration, terms and FAQ with the corrected direct access and fee wording. Preview tested via Home → Coaches → Create coach account across five widths. Simulated Stripe events and local tests passed. No live account or payment was created. First-paid-booking subscriptions are not live.

@@ -1,3 +1,5 @@
+import { NextRequest } from 'next/server';
+import { middleware } from '@/middleware';
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -44,6 +46,21 @@ describe('Market shopping context', () => {
     expect(listingReturn(id, '9.5')).toEqual({ pathname: '/listing/[id]', params: { id, size: '9.5' } });
     expect(listingReturn(id, '8&order=fake')?.params).toEqual({ id });
     for (const bad of ['//evil', id + '/checkout', [id], '../orders']) expect(listingReturn(bad, '9')).toBeNull();
+  });
+  it.each([
+    ['offer?size=9.5&token=discard', 'offer?size=9.5'],
+    ['offer?trade=1&size=9.5', 'offer?trade=1&size=9.5'],
+    ['offer?size=8%26order%3Dfake', 'offer'],
+    ['checkout?size=9.5', 'checkout?size=9.5'],
+    ['checkout?size=9.5&order=existing', 'checkout?order=existing'],
+  ])('preserves guest intent at the middleware entry point for %s', async (input, expected) => {
+    const host = 'www.wrestlingguild.com';
+    const prefix = '/market/listing/' + id + '/';
+    const response = await middleware(new NextRequest('https://' + host + prefix + input, { headers: { host } }));
+    const login = new URL(response.headers.get('location')!);
+    expect(login.pathname).toBe('/login');
+    expect(login.searchParams.get('redirect')).toBe(prefix + expected);
+    expect(guestLinks(login.pathname, login.searchParams).signupHref).toBe(signupFor(prefix + expected));
   });
   it('rechecks inventory, including a sold-out match with one other size left', () => {
     expect(selectInStock(rows, '9.5')).toBe(9.5);

@@ -1,3 +1,4 @@
+import { offerReturn } from '@/lib/market/checkout-state';
 import { requestedSize } from '@/apps/mobile/lib/market-intent';
 import { fetchListingSizes } from '@/lib/market/listing-sizes';
 import { redirect } from 'next/navigation';
@@ -64,10 +65,6 @@ export default async function ListingOfferPage({
   const sp = await searchParams;
   const requestedTrade = sp.trade === '1';
   const preferredSize = requestedSize(sp.size);
-  const query = new URLSearchParams();
-  if (requestedTrade) query.set('trade', '1');
-  if (preferredSize) query.set('size', String(preferredSize));
-
   const headersList = await headers();
   const host = headersList.get('host') || '';
   const tenant = getTenantByDomain(host);
@@ -77,10 +74,7 @@ export default async function ListingOfferPage({
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user)
-    redirect(
-      `/login?redirect=${encodeURIComponent(`/market/listing/${listingId}/offer${query.size ? '?' + query : ''}`)}`
-    );
+  if (!user) redirect('/login?redirect=' + encodeURIComponent(offerReturn(listingId, sp.trade, sp.size)));
 
   const { data: listing } = await supabase
     .from('market_listings')

@@ -1,3 +1,4 @@
+import { requestedSize } from '@/apps/mobile/lib/market-intent';
 import type Stripe from 'stripe';
 import type { ShippingAddress } from './shipping';
 
@@ -48,6 +49,14 @@ export function checkoutReturn(id: string, order?: string | null, size?: string 
   if (order && /^[a-zA-Z0-9-]{1,64}$/.test(order)) params.set('order', order);
   else if (size && /^\d{1,2}(\.5)?$/.test(size)) params.set('size', size);
   return '/market/listing/' + id + '/checkout' + (params.size ? '?' + params : '');
+}
+
+export function offerReturn(id: string, trade: unknown, size: unknown) {
+  const query = new URLSearchParams();
+  const preferred = requestedSize(size);
+  if (trade === '1') query.set('trade', '1');
+  if (preferred) query.set('size', String(preferred));
+  return '/market/listing/' + id + '/offer' + (query.size ? '?' + query : '');
 }
 
 export const offerSize = (text?: string | null) =>

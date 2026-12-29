@@ -4,6 +4,10 @@ Launched December 27, 2026. Updated December 28, 2026. Guild Market is the digit
 
 [Roadmap](ROADMAP.md) · [Engineering](ENGINEERING.md) · [Releases](RELEASES.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
 
+## Training discovery
+
+Market stays first on Home. The Training preview links to all active coaches without an account. Search by coach, school or gym. The next public session and direct training request are separate actions. Sign-in belongs at booking or contact.
+
 ## What a customer should be able to do
 
 | Pillar | Customer outcome | Acceptance criteria |

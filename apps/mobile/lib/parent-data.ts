@@ -130,18 +130,6 @@ async function getFamilyYouthWrestlerIds(userId: string): Promise<string[]> {
   return [...new Set(ids)];
 }
 
-export async function fetchGuestCoaches() {
-  const { data, count, error } = await supabase
-    .from('athletes')
-    .select('id, first_name, last_name, school, photo_url, average_rating, review_count', { count: 'exact' })
-    .eq('active', true)
-    .order('review_count', { ascending: false, nullsFirst: false })
-    .order('id')
-    .limit(3);
-  if (error) throw new Error(error.message);
-  return { rows: (data ?? []) as MobileCoach[], total: count };
-}
-
 /** Active coaches — same source as web browse (works without deploying /api/mobile). */
 export async function fetchActiveCoaches(): Promise<MobileCoach[]> {
   const { data, error } = await supabase

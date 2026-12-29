@@ -2,6 +2,12 @@
 
 As of December 28, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
 
+## December 28 · Favorites and Training
+
+[#32](https://github.com/thehickeyclan/levelup/pull/32) merged at 4c4cf9a2. [Production](https://vercel.com/matthickey-gyaanais-projects/levelup/DPaVdcdsFcttxBiCQ3iY9ptXeZs2) passed. Verified a signed-in saved shoe, loaded photo, sizing and offer status at 320, 375, 390 and 430 px. US App Store lookup returned 1.0.3 released November 13. New iPhone code is undistributed.
+
+Training candidate adds public browsing and a user-initiated availability inquiry. Check the deployed directory and its session query before calling it live.
+
 ## December 28 · Listing and offer presentation
 
 Release candidate from d5ef8394. Photography, price, unified offer sheet, private seller link, protection FAQ and fee previews. New offers expire after 24 hours. Prior deadlines stand. Followers no longer get a pending-offer alert. No changes to checkout, reservations or payout rules in this release. The negotiation migration, seller controls and trade receipts are a separate release. An iOS export does not update installed apps.

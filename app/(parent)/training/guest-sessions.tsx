@@ -1,3 +1,4 @@
+import { publishedSession } from '@/lib/home/public-directory';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Link from 'next/link';
 import { fromZonedTime, toZonedTime } from 'date-fns-tz';
@@ -14,16 +15,17 @@ export async function GuestSessions({ client, filters }: { client: SupabaseClien
   const start = day ? fromZonedTime(day + 'T00:00:00', APP_TIMEZONE).toISOString() : sessionListQueryLowerBoundIso();
   const end = day ? fromZonedTime(day + 'T23:59:59.999', APP_TIMEZONE).toISOString() : new Date(Date.now() + 14 * 86400000).toISOString();
   let query = client.from('sessions').select(`
-    id, scheduled_datetime, status, session_type, session_mode, join_policy, focus_area,
+    id, parent_id, scheduled_datetime, status, session_type, session_mode, join_policy, focus_area,
     max_participants, total_price, price_per_participant, duration_minutes, athlete_id, facility_id,
     athletes:athlete_id!inner(id, first_name, last_name, school, photo_url, average_rating, review_count),
-    facilities:facility_id(id, name, address), session_participants(count)
-  `).eq('status', 'scheduled').eq('join_policy', 'public').eq('athletes.active', true)
+    facilities:facility_id(id, name, address), seats:session_participants(count), paid:session_participants(count)
+  `).eq('paid.paid', true).eq('status', 'scheduled').eq('join_policy', 'public').eq('athletes.active', true)
     .gte('scheduled_datetime', start).lte('scheduled_datetime', end)
     .order('scheduled_datetime').order('id').limit(200);
   if (filters.location && filters.location !== 'all') query = query.eq('facility_id', filters.location);
+  if (filters.coach && filters.coach !== 'all') query = query.eq('athlete_id', filters.coach);
   const { data, error } = await query;
-  const rows = (data ?? []).filter(row => isSessionInProgressOrUpcoming(row));
+  const rows = (data ?? []).filter(row => publishedSession(row) && isSessionInProgressOrUpcoming(row));
   const sessions = rows
     .filter(row => {
       if (filters.coach && filters.coach !== 'all' && row.athlete_id !== filters.coach) return false;
@@ -33,8 +35,8 @@ export async function GuestSessions({ client, filters }: { client: SupabaseClien
       if (filters.time === 'evening') return hour >= 17 && hour < 21;
       return true;
     })
-    .map(({ session_participants, athletes, facilities, ...row }) => ({
-      ...row, current_participants: session_participants?.[0]?.count ?? 0,
+    .map(({ seats, paid, parent_id, athletes, facilities, ...row }) => ({
+      ...row, current_participants: seats?.[0]?.count ?? 0,
       athletes: Array.isArray(athletes) ? athletes[0] : athletes,
       facilities: Array.isArray(facilities) ? facilities[0] : facilities,
     }));

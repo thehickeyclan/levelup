@@ -117,4 +117,8 @@ Favorites candidate adds the actual listing cover, shoe name, size and current p
 
 ## December 28 · Market search and navigation
 
-Search candidate supports common EX-EO and Combat Speed variants, dual US sizes and stocked secondary sizes. Before release, a guest search for Combat Speed III 11M returned zero while Combat Speed 3 11M returned one. Verify both plus 12.5W after deployment. Signed-in Market navigation adds My training. Web release and installed iPhone distribution are separate checks.
+[#39](https://github.com/thehickeyclan/levelup/pull/39) deployed at [fc49fee1](https://vercel.com/matthickey-gyaanais-projects/levelup/7ut3qdYkTm1U351sk72bQnfm561S). Search supports common EX-EO and Combat Speed variants, dual US sizes and stocked secondary sizes. Before release, a guest search for Combat Speed III 11M returned zero while Combat Speed 3 11M returned one. All three queries including 12.5W returned one matching pair in production. Preview tested through search and listing detail. No horizontal overflow at 320, 375, 390, 430 and 1024 px. 455 tests, both type checks, Next build and iOS export passed. Signed-in Market navigation adds My training. US App Store still shows 1.0.3 from November 13. No iPhone distribution.
+
+## December 28 · Admin Market activity
+
+Seven-day funnel candidate uses existing tenant-scoped records. See [definitions](METRICS.md). Synthetic server render checked all ten tenant filters, accepted offers, paid and confirmed order counts and both receipt filters. 458 tests, both type checks, independent review and Next build passed. Signed-in hosted dashboard and actual customer counts remain unverified.

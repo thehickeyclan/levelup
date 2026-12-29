@@ -39,3 +39,9 @@ Read-only Guild aggregates. Active supply is a point-in-time count. Activity cov
 | Inventory generation | New independent listings attributable to shared Wanted or storefront links | Optional, privacy-reviewed referral measurement |
 
 Proposed launch benchmarks from product feedback are 100 founding collectors, 1,000 Vault pairs, 300 available listings, 500 Wanted items and 25 established storefronts. These are discussion targets. Confirm definitions and exclude founder supply before adopting targets.
+
+## Seven-day Market activity
+
+The existing admin dashboard now groups the last seven days of offer and order creation by current status. Accepted offers do not establish payment. The paid group includes paid, shipped, delivered and completed orders. Confirmed orders are a subset. Disputed, refunded and canceled orders appear separately. Cash swaps may also have an order. Do not add these columns to estimate unique transactions.
+
+Repeat editors have activity markers on at least two distinct UTC days in the rolling window. This excludes read-only visits. It is not a retention cohort. Founder activity can be present. A second receipt is required to count a completed trade, and trades use the most recent update timestamp. Missing or truncated samples show a dash for the affected breakdown. This uses existing records only and adds no tracking or third-party events.

@@ -11,13 +11,9 @@ import { fetchMarketBrowseListings } from '@/lib/market/browse-listings';
 import { fetchMarketCollectorBrowseData } from '@/lib/market/collector-browse';
 import { fetchMarketBrandCatalog } from '@/lib/market/market-brand-catalog';
 import { MarketBrowseClient } from './market-browse-client';
+import { marketMetadata } from '@/lib/market/share-metadata';
 
-export const metadata = {
-  title: 'Buy, Sell and Trade Wrestling Shoes | Guild Market',
-  description: 'Browse wrestling shoe stories, compare sizes and condition, buy a pair, post yours for sale or find a trade. Explore Guild Market without signing in.',
-  alternates: { canonical: 'https://www.wrestlingguild.com/market' },
-};
-
+export const metadata = marketMetadata;
 
 function parsePriceParam(value: string | undefined): number | undefined {
   if (!value) return undefined;

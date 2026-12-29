@@ -122,3 +122,9 @@ Favorites candidate adds the actual listing cover, shoe name, size and current p
 ## December 28 · Admin Market activity
 
 Seven-day funnel candidate uses existing tenant-scoped records. See [definitions](METRICS.md). Synthetic server render checked all ten tenant filters, accepted offers, paid and confirmed order counts and both receipt filters. 458 tests, both type checks, independent review and Next build passed. Signed-in hosted dashboard and actual customer counts remain unverified.
+
+## Market link previews
+
+[#40](https://github.com/thehickeyclan/levelup/pull/40) merged at c2c2d653. The hosted preview redirected a signed-out admin request to Login.
+
+The Market landing page previously returned the generic Guild logo to Facebook and X. Its replacement uses the existing approved Cronin, custom adidas and ASICS campaign photos, with no live prices or availability claims. The canonical URL stays [wrestlingguild.com/market](https://www.wrestlingguild.com/market). Check the raw HTML and [1200 × 630 JPEG](https://www.wrestlingguild.com/market/guild-market-share-v1.jpg) anonymously after deployment. Social networks may retain a cached preview. Leave individual listing cards and the default site image alone.

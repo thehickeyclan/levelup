@@ -7,6 +7,10 @@ export function GuestNavigation({ pathname, params }: {
   params: Pick<URLSearchParams, 'get'>;
 }) {
   const { signupHref, loginHref } = guestLinks(pathname, params);
+  const coachSignup = signupHref === '/signup/coach';
+  const actionStyle = coachSignup
+    ? 'border border-accent/60 text-accent-light hover:bg-accent/10'
+    : 'bg-[#dbb570] text-black hover:bg-[#ebc989]';
   const sections = [
     { href: '/market', name: 'Market', current: pathname === '/' || pathname.startsWith('/market') },
     { href: '/training', name: 'Training', current: pathname === '/training' || pathname.startsWith('/athlete/') },
@@ -25,9 +29,11 @@ export function GuestNavigation({ pathname, params }: {
         ))}
       </div>
       <Link href={loginHref} className="grid min-h-11 place-items-center px-1 text-sm hover:text-accent-light lg:text-base">Login</Link>
-      <Link href={signupHref} className="grid min-h-11 place-items-center whitespace-nowrap rounded-lg bg-[#dbb570] px-3 text-xs font-bold text-black hover:bg-[#ebc989] min-[375px]:px-4 min-[375px]:text-sm lg:text-base">
-        Create Free Account
-      </Link>
+      {pathname !== '/signup/coach' && (
+        <Link href={signupHref} className={`grid min-h-11 place-items-center whitespace-nowrap rounded-lg px-3 text-xs font-bold min-[375px]:px-4 min-[375px]:text-sm lg:text-base ${actionStyle}`}>
+          {coachSignup ? 'Create coach account' : 'Create Free Account'}
+        </Link>
+      )}
     </nav>
   );
 }

@@ -1,162 +1,110 @@
-import { coachAccess, coachPayment } from '@/apps/mobile/lib/coach-access';
 import Image from 'next/image';
 import Link from 'next/link';
-import QRCode from 'qrcode';
-import { ArrowRight, CalendarDays, Link2, Smartphone, Users } from 'lucide-react';
-import { guildAppUrl } from '@/components/home/guild-app';
+import { ArrowRight, CalendarDays, CreditCard, Link2, Users } from 'lucide-react';
+import { coachPayment } from '@/apps/mobile/lib/coach-access';
 import { ParentReviewsCarousel } from '@/components/home/parent-reviews-carousel';
-import { MarketSection } from '@/components/home/market-section';
 import { fetchLandingContent } from '@/lib/home/fetch-home-reviews';
-import { EarningsPreview } from './earnings-preview';
+import { CoachPlans } from './coach-plans';
 
-const steps = [
+const tools = [
   [
     CalendarDays,
-    'Set your hours',
-    'Choose your locations, rates and times for private, partner or small-group sessions.',
+    'Set your schedule',
+    'Choose your times, locations and rates for private lessons, partner sessions and small groups.',
   ],
-  [Link2, 'Share one link', 'Text your booking page to families or show your QR code at practice.'],
-  [Users, 'Check your roster', 'See who booked, message families and track your earnings after practice.'],
+  [
+    Link2,
+    'Share one booking link',
+    'Text your page to a parent. Families can see your rates, book an open session or request a time.',
+  ],
+  [Users, 'See your roster', 'Check who’s coming and message families about a change before practice.'],
+  [
+    CreditCard,
+    'Track payments',
+    'Parents pay online through Guild. Check your earnings and follow payouts from your dashboard.',
+  ],
 ] as const;
+
 const questions = [
   [
     'Who can coach?',
-    'Current and former college wrestlers and experienced club and high school coaches can sign up. Directory listing is reviewed separately.',
+    'Current and former college wrestlers, club coaches and high school coaches can sign up. The current agreement requires SafeSport certification and a valid background check.',
   ],
   [
-    'Do I need to bring my own athletes?',
-    'Start with the families you already coach. Share your link so each family can pick a time. Other families can also find open sessions.',
+    'When can I share my booking link?',
+    'Right after signup. Set your rates and post your first session. Families can book through your link while Guild reviews your public directory listing.',
   ],
   [
-    'Can I coach during my own season?',
-    'Yes. Set a weekly schedule and block off travel, competition days and breaks.',
+    'Can I work around my season?',
+    'Yes. Set weekly hours and block off tournaments, travel days and breaks.',
   ],
   [
-    'What do families see?',
-    'Your public page shows your coaching profile, available sessions and prices. Families can check the details before booking.',
+    'Does signing up start a subscription?',
+    'No. The current coach agreement applies. Solo and Club are coming later. Creating an account today does not enroll you in either plan.',
   ],
 ] as const;
 
 export async function CoachesLanding({ tenant }: { tenant: string }) {
-  const [{ reviews, stats }, qr] = await Promise.all([
-    fetchLandingContent(tenant, false),
-    QRCode.toDataURL(guildAppUrl, { width: 300, margin: 4, errorCorrectionLevel: 'M' }),
-  ]);
+  const { reviews, stats } = await fetchLandingContent(tenant, false);
   return (
-    <div className="bg-black pb-16 text-white md:pb-0">
-      <section data-guild-hero className="relative isolate overflow-hidden border-b border-accent/25">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_75%_35%,#31240f,transparent_53%)]"
-        />
-        <div className="mx-auto grid max-w-6xl items-center gap-5 px-5 py-7 sm:px-9 md:grid-cols-[1.23fr_1fr] md:py-16 lg:py-20">
-          <div className="flex flex-col items-center text-center md:items-start md:text-left">
-            <Image
-              priority
-              src="/logos/guild-logo-hero.png"
-              width={360}
-              height={300}
-              alt=""
-              className="mb-4 h-[108px] w-auto object-contain md:hidden"
-            />
-            <p className="mb-4 text-[11px] font-bold uppercase tracking-[.24em] text-accent-light">
-              The Wrestling Guild
-            </p>
-            <h1 className="font-serif text-[clamp(2.2rem,9vw,3.6rem)] font-black leading-[1.07] tracking-tight md:text-[clamp(2.7rem,5.2vw,4.6rem)]">
-              Your schedule.
-              <br />
-              <em className="text-accent-light">Your athletes.</em>
-            </h1>
-            <p className="mt-5 max-w-[28rem] text-base leading-relaxed text-zinc-300 sm:text-lg">
-              {coachAccess} {coachPayment}
-            </p>
-            <div className="mt-6 flex w-full max-w-md flex-col gap-3 lg:flex-row">
-              <a
-                href={guildAppUrl}
-                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[#dbb570] px-4 font-bold text-black hover:bg-[#ebc989]"
-              >
-                <Smartphone size={19} aria-hidden />
-                Get the iPhone app
-              </a>
-              <Link
-                href="/signup/coach"
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-accent/60 px-3 text-sm font-bold hover:bg-accent/10"
-              >
-                Create coach account
-              </Link>
-            </div>
-            <Link
-              href="/training?tab=coaches"
-              className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm text-zinc-300 hover:text-white"
-            >
-              Looking for training? <span className="font-semibold text-accent-light">Find a coach</span>
-              <ArrowRight size={15} aria-hidden />
-            </Link>
-            <Link
-              href="/market"
-              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent-light md:hidden"
-            >
-              Shop Guild Market <ArrowRight size={15} aria-hidden />
-            </Link>
-          </div>
-          <div className="hidden flex-col items-center md:flex">
-            <Image
-              src="/logos/guild-logo-hero.png"
-              alt=""
-              sizes="(min-width: 1024px) 380px, 35vw"
-              width={530}
-              height={420}
-              className="h-auto w-[84%] max-w-[380px] object-contain"
-            />
-            <a
-              className="mt-6 flex items-center gap-4 rounded-xl border border-accent/30 bg-black/75 p-3 pr-5"
-              href={guildAppUrl}
-            >
-              <Image
-                unoptimized
-                src={qr}
-                width={88}
-                height={88}
-                alt="QR code for The Wrestling Guild on the App Store"
-                className="rounded-md"
-              />
-              <span className="text-sm text-zinc-300">
-                Scan with your iPhone
-                <br />
-                <strong className="text-base text-white">Get The Guild ↗</strong>
-              </span>
+    <div className="bg-black text-white">
+      <section className="mx-auto grid max-w-6xl items-center gap-7 px-5 py-8 sm:px-9 md:grid-cols-[1.12fr_1fr] md:gap-10 md:py-16 lg:py-20">
+        <div>
+          <p className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-[.2em] text-[#dbb570]">
+            <span className="h-px w-7 bg-current" aria-hidden /> Guild for coaches
+          </p>
+          <h1 className="mt-4 text-[clamp(2.3rem,11vw,4rem)] font-bold leading-[1.03] tracking-[-.055em] md:text-[clamp(2.6rem,5.45vw,4.4rem)]">
+            Your coaching business. <span className="block text-[#e5c183]">On your terms.</span>
+          </h1>
+          <p className="mt-5 max-w-md text-base leading-relaxed text-zinc-300 lg:text-lg">
+            Run private wrestling lessons in one place. Share your booking link, manage your schedule and
+            athlete roster, and track payments.
+          </p>
+          <Link
+            href="/signup/coach"
+            className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-[#dbb570] px-6 py-4 font-bold text-black hover:bg-[#ebc989] sm:w-auto"
+          >
+            Create coach account <ArrowRight aria-hidden size={19} />
+          </Link>
+          <p className="mt-3 max-w-sm text-sm leading-relaxed text-zinc-400">
+            <strong className="font-semibold text-white">Today</strong> · {coachPayment}{' '}
+            <a href="#plans" className="font-medium text-accent-light underline underline-offset-4">
+              See upcoming plans
             </a>
-          </div>
+          </p>
         </div>
+        <Image
+          priority
+          src="/coaches/practice/guild-shirts-huddle.png"
+          alt="Three Guild wrestling coaches on the mat"
+          width={1024}
+          height={856}
+          sizes="(min-width: 1152px) 491px, (min-width: 768px) 45vw, 100vw"
+          className="aspect-[16/10] w-full rounded-2xl object-cover object-[center_40%] md:aspect-[5/6] lg:aspect-square"
+        />
       </section>
-      <section className="mx-auto max-w-6xl px-5 py-10 sm:px-9 md:py-16">
-        <h2 className="font-serif text-3xl font-bold">How it works</h2>
-        <ol className="mt-7 grid gap-7 md:grid-cols-3">
-          {steps.map(([Icon, title, copy], i) => (
-            <li key={title} className="border-t border-accent/35 pt-4">
-              <div className="flex items-center justify-between text-accent-light">
-                <Icon aria-hidden size={23} />
-                <span className="text-xs tracking-widest">0{i + 1}</span>
+      <section aria-label="Coaching tools" className="mx-auto max-w-6xl px-5 pb-10 sm:px-9 md:pb-16">
+        <ul className="grid gap-6 border-t border-white/15 pt-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+          {tools.map(([Icon, title, copy]) => (
+            <li key={title} className="flex items-start gap-4 lg:block">
+              <Icon
+                className="mt-0.5 shrink-0 text-[#dbb570] lg:mb-4"
+                size={24}
+                strokeWidth={1.6}
+                aria-hidden
+              />
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+                <p className="mt-1 text-sm leading-relaxed text-zinc-300">{copy}</p>
               </div>
-              <h3 className="mt-3 text-lg font-bold">{title}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-zinc-300">{copy}</p>
             </li>
           ))}
-        </ol>
-        <EarningsPreview />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <Link
-            href="/requirements"
-            className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent-light"
-          >
-            Coach requirements <ArrowRight size={16} aria-hidden />
-          </Link>
-        </div>
+        </ul>
       </section>
+      <CoachPlans />
       <ParentReviewsCarousel reviews={reviews} stats={stats} />
-      <MarketSection />
       <section className="mx-auto max-w-3xl px-5 py-10 md:py-16">
-        <h2 className="mb-5 font-serif text-3xl font-bold">Coach questions</h2>
+        <h2 className="mb-4 text-3xl font-bold tracking-tight">Coach questions</h2>
         {questions.map(([question, answer]) => (
           <details key={question} className="group border-b border-white/15">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 py-5 font-semibold">
@@ -168,20 +116,12 @@ export async function CoachesLanding({ tenant }: { tenant: string }) {
             <p className="pb-5 leading-relaxed text-zinc-300">{answer}</p>
           </details>
         ))}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6">
-          <a
-            href={guildAppUrl}
-            className="inline-flex min-h-12 items-center rounded-lg bg-[#dbb570] px-6 font-bold text-black"
-          >
-            Download for iPhone
-          </a>
-          <Link
-            className="inline-flex min-h-12 items-center gap-2 font-semibold text-accent-light"
-            href="/signup/coach"
-          >
-            Create coach account <ArrowRight size={16} aria-hidden />
-          </Link>
-        </div>
+        <Link
+          href="/requirements"
+          className="mt-4 inline-flex min-h-11 items-center gap-2 font-semibold text-accent-light"
+        >
+          Coach requirements <ArrowRight size={16} aria-hidden />
+        </Link>
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { coachAccess, coachPayment } from '@/apps/mobile/lib/coach-access';
+import { coachPayment } from '@/apps/mobile/lib/coach-access';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -116,9 +116,11 @@ export default function CoachSignupPage() {
       <div className="mx-auto max-w-2xl">
         <div className="mb-7 text-center">
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">Run your coaching business</p>
-          <h1 className="mt-3 font-serif text-3xl font-black">Create your coach account</h1>
+          <h1 className="mt-3 font-serif text-3xl font-black">Create coach account</h1>
           <p className="mx-auto mt-3 max-w-lg text-sm text-white/65">
-            {coachAccess} {coachPayment}
+            <strong className="text-white">Current terms</strong> · {coachPayment}
+            {' '}Signing up does not start a subscription.{' '}
+            <Link href="/coaches#plans" target="_blank" className="text-accent-light underline">Upcoming plans (not active)</Link>
           </p>
         </div>
 
@@ -126,8 +128,8 @@ export default function CoachSignupPage() {
           {STEPS.map((item, index) => {
             const number = index + 1;
             return (
-              <div key={item.title} className={`rounded-lg border p-3 ${step >= number ? 'border-accent/60 bg-accent/10' : 'border-white/10 bg-white/5'}`}>
-                <div className="flex items-center gap-2">
+              <div key={item.title} className={`rounded-lg border px-1 py-2 sm:p-3 ${step >= number ? 'border-accent/60 bg-accent/10' : 'border-white/10 bg-white/5'}`}>
+                <div className="flex flex-col items-center gap-1 sm:flex-row sm:gap-2">
                   <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${step > number ? 'bg-accent text-black' : 'border border-accent/50 text-accent'}`}>
                     {step > number ? <Check className="h-3.5 w-3.5" /> : number}
                   </span>
@@ -198,7 +200,7 @@ export default function CoachSignupPage() {
                     <Credential form={form} name="hasUsaWrestling" dateName="usaWrestlingExpiry" label="USA Wrestling coaching credential" />
                     <Credential form={form} name="hasBackgroundCheck" dateName="backgroundCheckDate" label="Current background check" />
                     <div className="rounded-lg border border-accent/25 bg-accent/10 p-4 text-sm text-white/75">
-                      Your booking link works after signup. Guild reviews credentials for the public directory.
+                      Share your booking link after signup. The current coach agreement applies to your bookings.
                     </div>
                     <div className="space-y-2">
                       <p className="text-sm font-medium">Independent Contractor Agreement</p>

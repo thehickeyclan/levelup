@@ -16,7 +16,7 @@ export default function CoachAgreementPage() {
           <p className="text-sm text-muted-foreground">
             <BackLink
               fallbackHref="/signup/coach"
-              label="Back to coach application"
+              label="Back to coach signup"
               className="text-primary underline-offset-4 hover:underline"
             />
           </p>

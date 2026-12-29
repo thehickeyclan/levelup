@@ -7,9 +7,6 @@ import { fetchLandingContent } from './fetch-home-reviews';
 
 vi.mock('./fetch-home-reviews', () => ({ fetchLandingContent: vi.fn() }));
 vi.mock('@/components/home/parent-reviews-carousel', () => ({ ParentReviewsCarousel: () => null }));
-vi.mock('@/components/coaches/earnings-preview', () => ({ EarningsPreview: () => null }));
-vi.mock('qrcode', () => ({ default: { toDataURL: async () => 'data:image/png;base64,AAAA' } }));
-
 const pair = { id: 'pair-1', image: '/shoe.jpg', name: 'Nike Tawa', size: '9M', label: '$95' };
 
 async function renderPage(home: boolean, shoes: typeof pair[]) {
@@ -70,10 +67,25 @@ describe('Guild homepage', () => {
   it('keeps the dedicated coaches page focused on training', async () => {
     const page = await renderPage(false, []);
     expect(page.match(/<h1\b/g)).toHaveLength(1);
-    expect(page).toContain('Your schedule.');
-    expect(page).toContain('Directory listing is reviewed separately');
-    expect(page).not.toContain('before taking paid bookings');
-    expect(page).not.toContain('id="market-heading"');
-    expect(page).toContain('href="/market"');
+    expect(page).toContain('Your coaching business.');
+    expect(page).toContain('On your terms.');
+    expect(page).toContain('guild-shirts-huddle.png');
+    expect(page).toContain('Families can book through your link while Guild reviews');
+    expect(page).not.toMatch(/What would a session pay|Get the iPhone app|href="\/market"|type="number"/);
+    const [today, future] = page.split('id="plans"');
+    expect(today).toContain('you keep 85% and Guild takes 15%');
+    expect(today).toContain('href="/signup/coach"');
+    expect(today).toContain('Create coach account');
+    expect(today).not.toMatch(/zero commission|free until|\$20|\$49/i);
+    const plans = future.split('</section>')[0].replace(/<[^>]*>/g, '');
+    expect(plans).toContain('Coming soon · Not active');
+    expect(plans).toContain('Existing fees and terms still apply to all bookings');
+    expect(plans).toContain('Solo$20/month');
+    expect(plans).toContain('Club$49/month');
+    expect(plans).toContain('free until your first paid booking. Pause anytime.');
+    expect(plans).toContain('parents will pay coaches directly through Stripe');
+    expect(plans).toContain('zero commission on coaching sessions');
+    expect(plans).toContain('Standard Stripe processing fees apply');
+    expect(future.split('</section>')[0]).not.toMatch(/<button|<form|href="(?!\/coach-agreement)/);
   });
 });

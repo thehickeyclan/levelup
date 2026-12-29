@@ -2,6 +2,10 @@
 
 As of December 29, 2026. [Product](PRODUCT.md) · [Engineering](ENGINEERING.md) · [Roadmap](ROADMAP.md) · [Metrics](METRICS.md) · [Decisions](DECISIONS.md)
 
+## December 29 · Public coach pages
+
+The coach page leads with scheduling, booking links, rosters and payments. Coach navigation points to coach signup. The current agreement and 85% coach share remain in effect. The Solo and Club preview has no enrollment or checkout. Direct booking links work during directory review. Verify the public signup path and current terms separately from subscription testing in draft #43.
+
 ## December 29 · Market shopping and seller controls
 
 The web editor exposes the existing sale listing trade flag separately from cash offers. Search results and stories pass sizing through registration, listing and offer entry. A missing size requires a new selection. Native sign-in returns to the original pair without replaying an action. The Market inbox shortcut filters conversations for coaches too. No schema, access, payment or pricing changes.

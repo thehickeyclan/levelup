@@ -16,6 +16,13 @@ describe('guest navigation', () => {
     expect(html).toContain('Create Free Account');
   });
 
+  it.each(['/coaches', '/requirements', '/coach-agreement'])('routes %s visitors to coach signup', pathname => {
+    const html = renderToStaticMarkup(React.createElement(GuestNavigation, { pathname, params: new URLSearchParams() }));
+    expect(html).toContain('href="/signup/coach"');
+    expect(html).toContain('Create coach account');
+    expect(html).not.toContain('Create Free Account');
+  });
+
   it('asks about age before collecting contact information or a training role', () => {
     const html = renderToStaticMarkup(React.createElement(SignupAgeScreen, { onContinue: vi.fn() }));
     expect(html).toContain('When were you born?');

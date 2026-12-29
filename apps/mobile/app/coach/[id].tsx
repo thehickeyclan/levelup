@@ -1,7 +1,7 @@
+import { CoachPhoto } from '@/components/coach-photo';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   Share,
   ScrollView,
@@ -158,18 +158,14 @@ export default function CoachDetailScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
-      {coach.photo_url ? (
-        <Image source={{ uri: coach.photo_url }} style={styles.photo} resizeMode="contain" />
-      ) : (
-        <View style={[styles.photo, styles.photoPlaceholder]} />
-      )}
+      <CoachPhoto src={coach.photo_url} style={styles.photo} />
       <Text style={styles.name}>
         {coach.first_name} {coach.last_name}
       </Text>
       <Text style={styles.meta}>{coach.school}</Text>
-      {coach.review_count ? (
+      {coach.review_count && coach.average_rating != null ? (
         <Text style={styles.meta}>
-          ★ {Number(coach.average_rating ?? 0).toFixed(1)} · {coach.review_count} reviews
+          ★ {Number(coach.average_rating ?? 0).toFixed(1)} · {coach.review_count} {coach.review_count === 1 ? 'review' : 'reviews'}
         </Text>
       ) : null}
       {coach.bio ? <Text style={styles.bio}>{coach.bio}</Text> : null}

@@ -23,7 +23,7 @@ const TYPE_OPTIONS = [
   { id: 'trade', label: 'Trade' },
   { id: 'offer', label: 'Offers' },
   { id: 'rare', label: 'Rare' },
-  { id: 'collectors', label: 'Showcase' },
+  { id: 'collection', label: 'Showcase' },
 ] as const;
 
 const BRAND_OPTIONS = (browseBrands?: string[]) => {
@@ -311,7 +311,7 @@ export function MarketFilters({
       {colorDropdown}
       {sizeDropdown}
       {conditionDropdown}
-      {type !== 'collectors' ? priceDropdown : null}
+      {type !== 'collection' ? priceDropdown : null}
     </>
   );
 
@@ -390,7 +390,7 @@ export function MarketFilters({
                 <X className="h-2.5 w-2.5" />
               </button>
             ) : null}
-            {type !== 'collectors' && (minPrice || maxPrice) ? (
+            {type !== 'collection' && (minPrice || maxPrice) ? (
               <button
                 type="button"
                 onClick={() => setPriceRange()}
@@ -422,7 +422,7 @@ export function MarketFilters({
               { label: 'Brand', value: brand, options: brandOptions, select: (v: string) => setParam('brand', v) },
               { label: 'Color', value: color, options: colorOptions, select: (v: string) => setParam('color', v) },
               { label: 'Condition', value: condition, options: conditionOptions, select: (v: string) => setParam('condition', v) },
-              ...(type === 'collectors' ? [] : [{ label: 'Price', value: priceValue, options: priceOptions, select: handlePriceSelect }]),
+              ...(type === 'collection' ? [] : [{ label: 'Price', value: priceValue, options: priceOptions, select: handlePriceSelect }]),
             ].map(({ label, value, options, select }) => (
               <label key={label} className="flex items-center justify-between text-sm">
                 {label}

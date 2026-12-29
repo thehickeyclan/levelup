@@ -15,6 +15,7 @@ import type {
 import { formatPositiveFeedback, formatSalesCount, sellerTrustLabel } from '@/lib/market/seller-reputation';
 import type { SellerProfile } from '@/lib/market/seller';
 import { sellerCollectionHeading } from '@/lib/market/seller';
+import { storefrontTabs, hybridLabel } from '@/apps/mobile/lib/storefront';
 import type { SellerInventoryItem } from '@/lib/market/seller-inventory';
 import { formatMarketShoeSizeDual } from '@/lib/market/listing-sizes';
 import type { CollectionValuation } from '@/lib/market/collection-valuation';
@@ -48,7 +49,8 @@ function InventoryGrid({
   return (
     <div className={cn('grid gap-2', compact ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2')}>
       {items.map((item) => {
-        const badge = showStatusBadge ? sellerListingStatusBadge(item.listing_type, 'active') : null;
+        const hybrid = hybridLabel(item);
+        const badge = showStatusBadge || hybrid ? sellerListingStatusBadge(item.listing_type, 'active') : null;
         return (
           <Link
             key={item.id}
@@ -75,7 +77,7 @@ function InventoryGrid({
                     badge.className,
                   )}
                 >
-                  {badge.label}
+                  {hybrid ?? badge.label}
                 </span>
               ) : null}
             </div>
@@ -209,7 +211,7 @@ export default function SellerProfilePage() {
   }
 
   const { seller, stats, soldHistory, reviews, followerCount, viewer, collectionValuation } = data;
-  const inventory = data.inventory ?? { forSale: [], trading: [], collection: [] };
+  const inventory = storefrontTabs(data.inventory ?? { forSale: [], trading: [], collection: [] });
   const soldHistorySafe = soldHistory ?? [];
   const reviewsSafe = reviews ?? [];
   const safeStats: MarketSellerStats = stats ?? {
@@ -222,7 +224,7 @@ export default function SellerProfilePage() {
   const positive = formatPositiveFeedback(safeStats.positivePercent, safeStats.reviewCount);
   const collectionTitle = sellerCollectionHeading(seller.displayName);
   const viewingCollection = tab === 'collection';
-  const allPairs = [...inventory.forSale, ...inventory.trading, ...inventory.collection];
+  const allPairs = inventory.all;
 
   const tabItems: { id: TabId; label: string; count: number }[] = viewer.isOwnProfile
     ? [

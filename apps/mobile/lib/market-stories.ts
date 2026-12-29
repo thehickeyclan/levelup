@@ -20,8 +20,8 @@ export type StoryShoe = {
 };
 export type Reel<T extends StoryShoe = StoryShoe> = { key: string; label: string; pairs: T[] };
 export const canBuy = (p: StoryShoe) => p.listing_type === 'sell' && (p.price_cents ?? 0) > 0;
-export const canTrade = (p: StoryShoe) =>
-  p.listing_type === 'trade' || (p.listing_type === 'sell' && !!p.open_to_trade);
+export const canTrade = (p: Pick<StoryShoe, 'listing_type' | 'open_to_trade'>) =>
+  p.listing_type === 'trade' || (p.listing_type === 'sell' && p.open_to_trade === true);
 export const isCollection = (p: StoryShoe) => p.listing_type === 'collection' || p.listing_type === 'vault';
 export const takesOffers = (p: StoryShoe) =>
   p.listing_type === 'vault' ||

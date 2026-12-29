@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { hybridLabel, storefrontTabs } from '@/lib/storefront';
 import { WEB_ORIGIN } from '@/lib/config';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -25,6 +26,8 @@ type InventoryItem = {
   model: string | null;
   size: number;
   listing_type: string;
+  price_cents: number | null;
+  open_to_trade?: boolean;
   primary_image_url: string | null;
 };
 
@@ -41,6 +44,8 @@ type SellerResponse = {
 };
 
 function sectionOf(item: InventoryItem): string {
+  const hybrid = hybridLabel(item);
+  if (hybrid) return hybrid;
   if (item.listing_type === 'sell') return 'For sale';
   if (item.listing_type === 'trade') return 'For trade';
   return 'Collection';
@@ -110,7 +115,7 @@ export default function SellerScreen() {
     );
   }
 
-  const items = [...data.inventory.forSale, ...data.inventory.trading, ...data.inventory.collection];
+  const items = storefrontTabs(data.inventory).all;
   const { seller, stats } = data;
   const rank = (id: string) => ((data.pins || []).indexOf(id) === -1 ? 4 : data.pins!.indexOf(id));
   items.sort((a, b) => rank(a.id) - rank(b.id));

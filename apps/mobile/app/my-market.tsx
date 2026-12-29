@@ -21,7 +21,7 @@ import { apiFetch } from '@/lib/api';
 import { useMarketAttention } from '@/lib/use-market-attention';
 import { marketColors as colors, typography } from '@/lib/theme';
 import { shoeName, sizeLabel, pairLabel, type StoryShoe } from '@/lib/market-stories';
-import { vaultMode, vaultLabel, vaultPatch, verifyVaultSave, type VaultMode } from '@/lib/vault';
+import { inVaultTab, vaultMode, vaultLabel, vaultPatch, verifyVaultSave, type VaultMode } from '@/lib/vault';
 import { VaultChoices } from '@/components/vault-choices';
 
 type Pair = StoryShoe & {
@@ -175,7 +175,7 @@ export default function MyMarketScreen() {
     if (key === 'watching') return data.watching;
     if (key === 'all') return data.groups.pairs;
     if (key === 'drafts' || key === 'archived' || key === 'soldTraded') return data.groups[key];
-    return data.groups.pairs.filter((pair) => pair.status === 'active' && vaultMode(pair) === key);
+    return data.groups.pairs.filter((pair) => inVaultTab(pair, key));
   }
   const close = () => show(undefined);
   return (

@@ -146,3 +146,7 @@ The Market landing page previously returned the generic Guild logo to Facebook a
 Web listing CSS only. Both gallery controls use the existing 44 px square touch target. The action row sticks below the Guild header. On portrait screens up to 375 px wide the rail reserves space for the controls and safe areas, with tighter spacing on short screens. Photos still use contain. Long names, disclosures and large text can extend the page.
 
 Local QA passed 469 tests and the web type check. Isolated guest and member navigation fixtures for the Combat Speed 3 listing passed at 320 × 568, 375 × 667, 375 × 812, a 375 px safe-area case, 390, 430, 768, 1000 and 1440 px. At 320 × 568 the guest buttons ended at 535 px instead of 632 px. These are browser measurements, not physical device results. No server, checkout or native code change.
+
+## December 29 — Trading visibility
+
+Candidate verified locally with 481 tests, web and Expo type checks, isolated seller toggles and web and native buyer simulations through Make Offer → Trade. See [audit evidence](UX-AUDIT-2026-12-29.md). The seller API keeps disjoint groups for older builds and now supplies the trade flag. Web Trading and both owner filters can include sales. No migration or writes. A separate signed iPhone release is required.

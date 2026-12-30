@@ -1,0 +1,22 @@
+import {describe,expect,it,vi,beforeEach,afterEach} from 'vitest';
+import {renderToStaticMarkup} from 'react-dom/server';
+const state=vi.hoisted(()=>({tenant:'guild',user:null as null|{id:string},authError:null as null|string,role:'admin',roleError:null as null|string,from:vi.fn(),auth:vi.fn(),client:vi.fn()}));
+vi.mock('next/headers',()=>({headers:async()=>new Headers()}));
+vi.mock('next/navigation',()=>({redirect:(x:string)=>{throw Error('REDIRECT '+x)},notFound:()=>{throw Error('NOT_FOUND')}}));
+vi.mock('@/config/tenants',()=>({getTenantFromRequestHeaders:()=>({slug:state.tenant})}));
+vi.mock('@/lib/supabase/server',()=>({createClient:async()=>{state.client();return {auth:{getUser:async()=>{state.auth();return {data:{user:state.user},error:state.authError}}},from:(table:string)=>{state.from(table);return {select:()=>({eq:()=>({single:async()=>({data:{role:state.role},error:state.roleError})})})}}}}}));
+import Page from '../../app/(admin)/admin/market/overview/page';
+const owner='11111111-1111-1111-1111-111111111111';
+const route=()=>Page({searchParams:Promise.resolve({period:'week'})});
+describe('actual server page owner protection, isolated mocked auth provider',()=>{
+ beforeEach(()=>{state.tenant='guild';state.user={id:owner};state.authError=null;state.role='admin';state.roleError=null;state.from.mockClear();state.client.mockClear();state.auth.mockClear();vi.stubEnv('GUILD_MARKET_OWNER_ID',owner)});
+ afterEach(()=>vi.unstubAllEnvs());
+ it('guest redirects before role or aggregate reads',async()=>{state.user=null;await expect(route()).rejects.toThrow('REDIRECT /login');expect(state.from).not.toHaveBeenCalled()});
+ it('auth errors fail closed',async()=>{state.authError='unavailable';await expect(route()).rejects.toThrow('REDIRECT /login');expect(state.from).not.toHaveBeenCalled()});
+ it('other tenant never creates client',async()=>{state.tenant='other';await expect(route()).rejects.toThrow('NOT_FOUND');expect(state.client).not.toHaveBeenCalled()});
+ it('different admin cannot access',async()=>{state.user={id:'22222222-2222-2222-2222-222222222222'};await expect(route()).rejects.toThrow('NOT_FOUND');expect(state.from).toHaveBeenCalledTimes(1)});
+ it('owner without admin role denied',async()=>{state.role='parent';await expect(route()).rejects.toThrow('NOT_FOUND')});
+ it('role error denied',async()=>{state.roleError='unavailable';await expect(route()).rejects.toThrow('NOT_FOUND')});
+ it('missing owner configuration denied',async()=>{vi.stubEnv('GUILD_MARKET_OWNER_ID','');await expect(route()).rejects.toThrow('NOT_FOUND')});
+ it('exact admin owner redirects to gated Market route',async()=>{await expect(route()).rejects.toThrow('REDIRECT /admin/market?view=overview&period=week');expect(state.from).toHaveBeenCalledExactlyOnceWith('users')});
+});

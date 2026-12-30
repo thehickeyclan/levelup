@@ -1,6 +1,14 @@
+import React from "react";
+
 import { MarketPulse } from '@/components/market/pulse';
 import { marketSellerPayout } from '@/lib/market/fees';
-import { redirect } from 'next/navigation';
+import { redirect, notFound } from 'next/navigation';
+import { ownerAllowed, periodOf, windows } from '@/lib/market/owner-dashboard';
+import { loadOwnerReport } from '@/lib/market/owner-dashboard-data';
+import { OwnerDashboard } from './overview/dashboard';
+import './overview/dashboard.css';
+export const dynamic='force-dynamic';
+export const revalidate=0;
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -59,25 +67,39 @@ function payoutContact(user: UserContactRow | undefined, payout: AthletePayoutRo
   return parts.length ? parts.join(' · ') : 'No payout contact on file';
 }
 
-export default async function AdminMarketPage() {
+export default async function AdminMarketPage({searchParams}:{searchParams:Promise<{view?:string;period?:string}>}) {
+  const params=await searchParams;
+  const overview=params.view==="overview";
   const headersList = await headers();
   const host = headersList.get('host') || '';
   const tenant = getTenantByDomain(host);
   if (!tenant) redirect('/404');
+  if (overview && tenant.slug!=='guild') notFound();
 
   const supabase = await createClient(tenant.slug);
   const {
-    data: { user },
+    data: { user }, error: authError,
   } = await supabase.auth.getUser();
-  if (!user) redirect('/login');
+  if (authError || !user) redirect('/login');
 
-  const { data: userData } = await supabase.from('users').select('role').eq('id', user.id).single();
+  const { data: userData, error: roleError } = await supabase.from('users').select('role').eq('id', user.id).single();
+  const owner= !roleError && ownerAllowed(tenant.slug,user.id,userData?.role,process.env.GUILD_MARKET_OWNER_ID);
+  if (overview && !owner) notFound();
   if (userData?.role !== 'admin') {
     const adminEmails = getAdminEmails();
     if (!adminEmails.has((user.email ?? '').toLowerCase())) redirect('/');
   }
 
   const admin = createAdminClient(tenant.slug);
+  if (overview) {
+    const period=periodOf(params.period),w=windows(new Date(),period);
+    try {
+      const report=await loadOwnerReport(admin,w,period,user.id);
+      return <OwnerDashboard report={report} w={w} period={period}/>;
+    } catch {
+      return <OwnerDashboard report={null} w={w} period={period} error/>;
+    }
+  }
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
   const [{ data: orderRows }, { data: tradeRows }, { data: offerRows }, { data: aiLogs }] = await Promise.all(
@@ -273,6 +295,7 @@ export default async function AdminMarketPage() {
       <div className="mb-8 space-y-4">
         <div>
           <h1 className="text-3xl font-bold font-serif text-foreground">Guild Market ops</h1>
+          {owner&&<Link href="/admin/market?view=overview" className="inline-block mt-2 text-accent font-semibold">Market overview →</Link>}
           <p className="text-muted-foreground mt-1">
             Orders, trades, offers, and AI usage — not the public browse feed.
           </p>

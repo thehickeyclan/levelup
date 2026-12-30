@@ -1,4 +1,4 @@
-import { encodeSellerNotes, readSellerNotes, preservedLegacyDescription } from '@/apps/mobile/lib/listing-presentation';
+import { encodeSellerNotes, readSellerNotes, preservedLegacyDescription, manufacturerModelFacts } from '@/apps/mobile/lib/listing-presentation';
 import { listingAmountError } from '@/lib/market/fees';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient, createAdminClientIfAvailable } from '@/lib/supabase/admin';
@@ -304,7 +304,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         ...publicListing,
         ...notes,
         description: notes.seller_notes ?? (isOwner ? notes.legacy_description ?? notes.seller_notes_review ?? null : null),
-        model_facts: shoeAbout?.verified_facts ?? [],
+        model_facts: shoeAbout?.verified_facts?.length ? shoeAbout.verified_facts : manufacturerModelFacts(brand, model),
         reserved: Boolean(listing.locked_buyer_id),
         reservedForViewer: !!user && user.id === listing.locked_buyer_id,
         locked_buyer_id: undefined,

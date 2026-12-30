@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applicableCover, recommendCover, encodeSellerNotes, readSellerNotes, preservedLegacyDescription, verifiedModelFacts, type CoverAssessment } from '@/apps/mobile/lib/listing-presentation';
+import { applicableCover, recommendCover, encodeSellerNotes, readSellerNotes, preservedLegacyDescription, manufacturerModelFacts, verifiedModelFacts, type CoverAssessment } from '@/apps/mobile/lib/listing-presentation';
 import { primaryListingImageUrl, reorderListingImagesForPrimary, storyImages } from './listing-images';
 const ids = ['sole','heel','tag','side','top','detail'];
 const a = (photo:number, view:CoverAssessment['view'], overrides: Partial<CoverAssessment> = {}):CoverAssessment => ({
@@ -63,4 +63,10 @@ describe('seller notes and model facts',()=>{
     expect(verifiedModelFacts({...row,verified:false},'ASICS','Aggressor 4')).toEqual([]);
     expect(verifiedModelFacts(null,'ASICS','Aggressor 4')).toEqual([]);
   });
+});
+
+it('uses exact manufacturer model facts only, never another edition or pair condition',()=>{
+  expect(manufacturerModelFacts('ASICS','Aggressor 4')).toEqual(['Lace-up wrestling shoe','Manufacturer heel drop: 3.5 mm']);
+  expect(manufacturerModelFacts('ASICS','Aggressor 4 Tokyo')).toEqual([]);
+  expect(manufacturerModelFacts('ASICS','Aggressor 3')).toEqual([]);
 });

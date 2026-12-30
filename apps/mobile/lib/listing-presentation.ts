@@ -64,3 +64,12 @@ export function verifiedModelFacts(row: Record<string, unknown> | null, brand: s
 export function preservedLegacyDescription(raw: unknown, submitted: unknown): boolean {
   return typeof raw === 'string' && typeof submitted === 'string' && raw.trim() === submitted.trim();
 }
+
+/** Exact-model manufacturer reference, not an assessment of the listed pair.
+ * ASICS US Aggressor 4 product page, verified December 30, 2026:
+ * https://www.asics.com/us/en-us/aggressor-4/p/ANA_1081A001-102.html
+ * Weight and colorway-specific materials deliberately omitted. */
+export function manufacturerModelFacts(brand: string, model: string): string[] {
+  if (brand.trim().toLowerCase() !== 'asics' || model.trim().toLowerCase() !== 'aggressor 4') return [];
+  return ['Lace-up wrestling shoe','Manufacturer heel drop: 3.5 mm'];
+}

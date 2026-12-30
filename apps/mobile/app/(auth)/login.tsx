@@ -20,7 +20,7 @@ import { useAuth } from '@/lib/auth';
 import { colors, typography } from '@/lib/theme';
 
 export default function LoginScreen() {
-  const { session, signIn, loading: authLoading, isCoachView, previewCoachView, previewParentView, previewAthleteView } = useAuth();
+  const { session, signIn, loading: authLoading, isCoachView } = useAuth();
   const router = useRouter();
   const { coach, intent, listing, size } = useLocalSearchParams<{
     coach?: string; intent?: string; listing?: string; size?: string;
@@ -37,11 +37,12 @@ export default function LoginScreen() {
   }
 
   async function onSubmit() {
+    if (submitting) return;
     setError(null);
     setSubmitting(true);
     try {
       const role = await signIn(email, password);
-      router.replace(loginDestination(resume, coachMode(role, previewCoachView, previewParentView, previewAthleteView)));
+      router.replace(loginDestination(resume, coachMode(role, false, false, false)));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not sign in');
     } finally {

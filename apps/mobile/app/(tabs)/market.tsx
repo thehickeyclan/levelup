@@ -191,7 +191,9 @@ export default function MarketScreen() {
       grails: isRare,
       collection: isCollection,
     }[filter];
-    const matchesFeed = (stock.rows || listings)
+    // The general listings fallback may include reserved pairs. Fresh drops
+    // must use the availability-filtered stock endpoint, never that fallback.
+    const matchesFeed = (stock.rows || (filter === 'all' && !savedOnly ? [] : listings))
       .filter((p) => {
         if (!matchesBrand(p.brand, brand)) return false;
         if (!matches(p) || (savedOnly && !heartedIds.has(p.id))) return false;

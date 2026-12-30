@@ -67,7 +67,7 @@ export default function TabsLayout() {
   const pathname = usePathname();
 
   // Guests can browse Training and Market, log in or join free.
-  const isGuest = !loading && !session;
+  const isGuest = loading || !session;
 
   const marketTab = (
       <Tabs.Screen

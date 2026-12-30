@@ -58,7 +58,8 @@ function TabLabel({
 }
 
 export default function TabsLayout() {
-  const { session, loading, isCoachView } = useAuth();
+  const { session, loading, isCoachView: coachView } = useAuth();
+  const isCoachView = !!session && coachView;
   const { count: cartCount } = useMobileCart();
   const { count: inboxUnreadCount } = useInboxUnreadRealtime();
   const { attention: marketAttention } = useMarketAttention({ poll: true });
@@ -70,9 +71,11 @@ export default function TabsLayout() {
 
   const marketTab = (
       <Tabs.Screen
+        key="market"
         name="market"
         options={{
           title: 'Market',
+          headerShown: false,
           tabBarAccessibilityLabel: marketAttention.total > 0
             ? `Market tab, ${marketAttention.total} needing attention`
             : 'Market tab',
@@ -112,16 +115,16 @@ export default function TabsLayout() {
           },
         }}
       >
+      {!isCoachView && marketTab}
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Home',
+          title: isCoachView ? 'Home' : 'My training',
           href: isGuest ? null : undefined,
-          tabBarAccessibilityLabel: 'Home tab',
-          tabBarIcon: ({ focused }) => <TabLabel label="Home" icon="home" focused={focused} />,
+          tabBarAccessibilityLabel: isCoachView ? 'Coach business Home tab' : 'My training, family Home tab',
+          tabBarIcon: ({ focused }) => <TabLabel label={isCoachView ? 'Home' : 'My training'} icon="home" focused={focused} />,
         }}
       />
-      {isGuest && marketTab}
       <Tabs.Screen
         name="find"
         options={{
@@ -155,7 +158,7 @@ export default function TabsLayout() {
           ),
         }}
       />
-      {!isGuest && marketTab}
+      {isCoachView && marketTab}
       <Tabs.Screen
         name="for-coaches"
         listeners={{

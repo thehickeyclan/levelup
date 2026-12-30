@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { View } from 'react-native';
+import { AccessibilityInfo } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
 import { Stack, usePathname, useRootNavigationState, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
@@ -14,8 +15,12 @@ import { PlayfairDisplay_400Regular, PlayfairDisplay_700Bold } from '@expo-googl
 import { AuthProvider } from '@/lib/auth';
 import { colors, marketColors } from '@/lib/theme';
 import { getNotificationDeepLink } from '@/lib/push';
-import { GuildLogo } from '@/components/guild-logo';
+import { LaunchMark } from '@/components/launch-mark';
 import { MobileCartProvider } from '@/lib/mobile-cart';
+
+// Keep the native launch screen only until the real navigator is ready.
+void SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ fade: false, duration: 180 });
 
 export default function RootLayout() {
   const router = useRouter();
@@ -34,7 +39,7 @@ export default function RootLayout() {
     pathname === '/market-activity' ||
     pathname.startsWith('/market-trade/') ||
     pathname.startsWith('/order/');
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
@@ -49,6 +54,20 @@ export default function RootLayout() {
   const navigationState = useRootNavigationState();
   const navReady = Boolean(navigationState?.key);
   const handledInitialPush = useRef(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const update = (reduce: boolean) => {
+      if (mounted) SplashScreen.setOptions({ fade: !reduce, duration: 180 });
+    };
+    void AccessibilityInfo.isReduceMotionEnabled().then(update).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', update);
+    return () => { mounted = false; sub.remove(); };
+  }, []);
+
+  useEffect(() => {
+    if ((fontsLoaded || fontError) && navReady) void SplashScreen.hideAsync().catch(() => {});
+  }, [fontsLoaded, fontError, navReady]);
 
   useEffect(() => {
     if (!navReady || handledInitialPush.current) return;
@@ -70,20 +89,7 @@ export default function RootLayout() {
     return () => sub.remove();
   }, [router]);
 
-  if (!fontsLoaded) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: colors.black,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <GuildLogo size={220} variant="mark" />
-      </View>
-    );
-  }
+  if (!fontsLoaded && !fontError) return <LaunchMark />;
 
   return (
     <AuthProvider>

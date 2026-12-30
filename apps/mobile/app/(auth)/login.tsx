@@ -1,5 +1,6 @@
 import { listingReturn } from '@/lib/market-intent';
 import { coachReturn } from '@/lib/booking-intent';
+import { coachMode, loginDestination } from '@/lib/entry-route';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,7 +20,7 @@ import { useAuth } from '@/lib/auth';
 import { colors, typography } from '@/lib/theme';
 
 export default function LoginScreen() {
-  const { session, signIn, loading: authLoading } = useAuth();
+  const { session, signIn, loading: authLoading, isCoachView, previewCoachView, previewParentView, previewAthleteView } = useAuth();
   const router = useRouter();
   const { coach, intent, listing, size } = useLocalSearchParams<{
     coach?: string; intent?: string; listing?: string; size?: string;
@@ -31,16 +32,16 @@ export default function LoginScreen() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (!authLoading && session) {
-    return <Redirect href={resume ?? '/(tabs)'} />;
+  if (!authLoading && session && !submitting) {
+    return <Redirect href={loginDestination(resume, isCoachView)} />;
   }
 
   async function onSubmit() {
     setError(null);
     setSubmitting(true);
     try {
-      await signIn(email, password);
-      router.replace(resume ?? '/(tabs)');
+      const role = await signIn(email, password);
+      router.replace(loginDestination(resume, coachMode(role, previewCoachView, previewParentView, previewAthleteView)));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not sign in');
     } finally {

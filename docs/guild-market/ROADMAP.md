@@ -49,3 +49,7 @@ Photos in Favorites shipped on web. Next, verify public coach discovery, then re
 - Check model aliases, dual US sizing, secondary stock and the My training shortcut on web and iPhone. Follow the selected size into listing and checkout. Track the installed build separately from iOS export.
 
 Market first. Keep training availability unchanged. Matt controls which pairs enter the market and at what prices. Track photo permissions in the December 29 audit. Validate the public sitemap and structured data, then measure the two search queries once Guild property access exists. Hold public iOS release for device QA. The subscription draft stays separate.
+
+### Native Market-first entry
+
+Source candidate: role-aware root/login, compact Market home, real fresh drops, obvious My Vault and Training, branded launch mark. Local regression, native/web typechecks and unsigned Expo export completed. Remaining gate: physical iPhone cold/warm launch, deep links, VoiceOver and reduced motion, narrow screen inspection, then authorized TestFlight candidate and device QA before public distribution. No build or distribution requested for this change.

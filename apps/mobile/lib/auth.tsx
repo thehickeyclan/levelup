@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 import type { Session, User } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { coachMode } from './entry-route';
 import { registerForPushNotifications, unregisterPushToken } from './push';
 import { clearSelectedCoach, getSelectedCoach, saveSelectedCoach } from './coach-preview';
 
@@ -91,12 +92,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {
-    const isCoachRole = role === 'coach' || role === 'admin';
     return {
       session,
       user: session?.user ?? null,
       role,
-      isCoachView: (isCoachRole && !previewParentView && !previewAthleteView) || previewCoachView,
+      isCoachView: coachMode(role, previewCoachView, previewParentView, previewAthleteView),
       previewCoachView,
       setPreviewCoachView: (on: boolean) => {
         setPreviewCoachViewState(on);

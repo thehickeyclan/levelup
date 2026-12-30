@@ -55,8 +55,8 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 220,
+          "image": "./assets/guild-mark.png",
+          "imageWidth": 168,
           "resizeMode": "contain",
           "backgroundColor": "#000000"
         }

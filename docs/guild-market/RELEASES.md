@@ -168,3 +168,9 @@ Next candidate aligns web Showcase with iPhone public collection pairs and keeps
 ## December 29 — Public search candidate
 
 Before this change, robots and sitemap returned 404 and the sampled listing HTML had no product heading. Verify the public XML, filtered canonical, public links and images, priced pair, offer-only pair, unavailable pair and responsive layouts on preview and again on production. No private activity or payment actions needed.
+
+## December 29 · Native Market-first opening — draft source candidate
+
+- Separate `feat/guild-native-market-home`, based on main at `bd758660`; no changes to #51, SQL, Apple association, billing or production data.
+- Local: 79 Vitest files / 503 tests (11 new), native and web TypeScript clean, unsigned iOS Expo export successful. Isolated React renderer exercised actual Index and Market components for guest/family/coach, recent synthetic fixture order, Vault and Training/Home actions, search and filters; zero network calls. This is component evidence, not installed-device behavior.
+- CoreSimulatorService connection invalid in this environment; no simulator screenshot or physical-device claim. Distribution, warm navigation on device, reduced motion, VoiceOver and push/deep-link regressions still require device QA. Do not submit or activate from this candidate.

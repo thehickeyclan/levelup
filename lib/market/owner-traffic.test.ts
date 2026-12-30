@@ -14,7 +14,7 @@ describe('owner Vercel traffic, isolated provider fixtures',()=>{
  it('queries fixed project with country, production and route filters; never sums overlapping uniques',async()=>{
    fake.mockImplementation(async(url:string,opts:RequestInit)=>{
      const u=new URL(url);expect(u.host).toBe('api.vercel.com');expect(u.searchParams.get('projectId')).toMatch(/^prj_/);expect(u.searchParams.get('teamId')).toMatch(/^team_/);
-     expect(opts.cache).toBe('no-store');expect(opts.method).toBe('GET');expect(u.searchParams.get('filter')).toContain("country eq 'US' and environment eq 'production'");
+     expect(opts.cache).toBe('no-store');expect(opts.method).toBe('GET');expect(u.searchParams.get('filter')).toContain("country eq 'US'");
      expect(u.searchParams.get('until')).toMatch(/:59:59\.999Z$/);
      if(u.pathname.endsWith('/aggregate')){expect(u.searchParams.get('by')).toBe('requestPath');expect(u.searchParams.get('filter')).toContain("route eq '/market/listing/[id]'");return res([{requestPath:path,visitors:5,pageviews:9},{requestPath:'/market/listing/unrelated',visitors:5,pageviews:7}]);}
      const filter=u.searchParams.get('filter')!;
@@ -29,6 +29,15 @@ describe('owner Vercel traffic, isolated provider fixtures',()=>{
  it('marks unknown rows when Others, does not substitute zero, handles provider errors',async()=>{
    fake.mockImplementation(async(url:string)=>url.includes('/aggregate')?res([{requestPath:path,visitors:3,pageviews:4},{requestPath:'Others',visitors:20,pageviews:40}]):new Response('',{status:503}));
    const r=await loadOwnerTraffic(w,inventory);expect(r.partial).toBe(true);expect(r.current.site).toBeNull();expect(r.current.issues).toContain('Site: Vercel HTTP 503');expect(r.rows?.[1].current).toBeNull();
+ });
+ it('uses production default, retries a rejected aggregate limit and rejects contradictory totals',async()=>{
+   fake.mockImplementation(async(url:string)=>{
+     const u=new URL(url),filter=u.searchParams.get('filter')!;
+     expect(filter).not.toContain('environment');
+     if(u.pathname.endsWith('/aggregate'))return u.searchParams.get('limit')==='100'?new Response('',{status:400}):res([{requestPath:path,visitors:2,pageviews:3}]);
+     return res({visitors:0,pageviews:0});
+   });
+   const r=await loadOwnerTraffic(w,inventory);expect(r.current.detail).toBeNull();expect(r.rows).toBeNull();expect(r.current.issues).toContain('Listing totals and path breakdown disagree');
  });
  it('rejects null, strings, malformed or missing counts; missing credential never fetches',async()=>{
    fake.mockImplementation(async()=>res({visitors:null,pageviews:0}));expect((await loadOwnerTraffic(w,inventory)).current.site).toBeNull();

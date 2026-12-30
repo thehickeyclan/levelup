@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { StorefrontHandle } from '@/components/market/storefront-handle';
+import { storefrontPath, type HandleEditorState } from '@/apps/mobile/lib/storefront-handle';
 import { useParams, useSearchParams } from 'next/navigation';
 import { Star } from 'lucide-react';
 import { BackLink } from '@/components/back-link';
@@ -106,6 +108,7 @@ export default function SellerProfilePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [data, setData] = useState<{
     seller: SellerProfile;
+    editor?: HandleEditorState;
     pins?: string[];
     slots?: Record<string, number>;
     founding?: boolean;
@@ -247,7 +250,7 @@ export default function SellerProfilePage() {
         className="rounded-xl border px-4 py-3"
         onClick={async () => {
           try {
-            const url = location.origin + '/market/seller/' + sellerId;
+            const url = location.origin + storefrontPath(sellerId, seller.handle);
             if (navigator.share) await navigator.share({ url });
             else {
               await navigator.clipboard.writeText(url);
@@ -302,7 +305,8 @@ export default function SellerProfilePage() {
       )}
 
       <div className="space-y-3">
-        <h1 className="text-2xl font-bold">{viewingCollection ? collectionTitle : seller.displayName}</h1>
+        <h1 className="break-words text-2xl font-bold">{viewingCollection ? collectionTitle : seller.displayName}</h1>
+        {viewer.isOwnProfile && data.editor && <StorefrontHandle editor={data.editor} reload={load} />}
         {viewingCollection ? (
           <p className="text-sm text-muted-foreground">
             {seller.displayName}

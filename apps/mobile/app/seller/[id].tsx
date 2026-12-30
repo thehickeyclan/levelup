@@ -1,3 +1,5 @@
+import { StorefrontHandle } from '@/components/storefront-handle';
+import { storefrontPath, type HandleEditorState } from '@/lib/storefront-handle';
 import { useCallback, useState } from 'react';
 import {
   Share,
@@ -35,7 +37,8 @@ type SellerResponse = {
   pins?: string[];
   slots?: Record<string, number>;
   founding?: boolean;
-  seller: { id: string; displayName: string; school?: string | null; photoUrl?: string | null };
+  editor?: HandleEditorState;
+  seller: { id: string; handle?: string; displayName: string; school?: string | null; photoUrl?: string | null };
   stats: { reviewCount: number; averageRating: number | null; soldCount?: number };
   inventory: { forSale: InventoryItem[]; trading: InventoryItem[]; collection: InventoryItem[] };
   followerCount: number;
@@ -133,6 +136,7 @@ export default function SellerScreen() {
 
   return (
     <FlatList
+      keyboardShouldPersistTaps="handled"
       style={styles.screen}
       data={items}
       keyExtractor={(item) => item.id}
@@ -163,10 +167,11 @@ export default function SellerScreen() {
             </View>
           </View>
 
+          {data.viewer.isOwnProfile && data.editor && <StorefrontHandle editor={data.editor} reload={load} />}
           {data.founding && <Text style={styles.name}>Founding Collector</Text>}
           <Pressable
             style={styles.followButton}
-            onPress={() => void Share.share({ message: WEB_ORIGIN + '/market/seller/' + id })}
+            onPress={() => void Share.share({ message: WEB_ORIGIN + storefrontPath(id, seller.handle) })}
           >
             <Text style={styles.followText}>Share storefront</Text>
           </Pressable>

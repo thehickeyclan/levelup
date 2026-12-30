@@ -1,7 +1,9 @@
+import { adjectives, mascots } from '@/apps/mobile/lib/storefront-handle';
 import { signupAge } from '@/apps/mobile/lib/signup-age';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type SellerProfile = {
+  handle?: string;
   id: string;
   displayName: string;
   role: string;
@@ -58,9 +60,6 @@ export function sellerCollectionHeading(displayName: string): string {
 }
 
 // Display aliases only. Profile links and transactions always use the seller ID.
-const adjectives = ['Iron', 'Swift', 'Bold', 'Frost', 'Royal', 'Stone', 'Gold', 'Quick', 'Steel', 'Red', 'Blue', 'Silver', 'Onyx', 'Copper', 'Storm', 'Slate'];
-const mascots = ['Falcon', 'Hawk', 'Fox', 'Tiger', 'Eagle', 'Bear', 'Lion', 'Lynx', 'Wolf', 'Ram', 'Bison', 'Panther', 'Puma', 'Dragon', 'Raven', 'Cobra'];
-
 export function sellerFallbackDisplayName(sellerId: string): string {
   if (!sellerId.trim()) return 'Guild member';
   let hash = 2166136261;
@@ -81,15 +80,30 @@ export function resolveSellerDisplayName(
 
 // A Market identity never inherits a family name, school, athlete portrait or role.
 export async function fetchSellerPublicMetaBatch(
-  _tenant: string,
+  tenant: string,
   ids: string[],
+  handles?: SupabaseClient,
 ): Promise<Map<string, SellerPublicMeta>> {
-  return new Map(
+  const names = new Map<string,SellerPublicMeta>(
     ids.map((id) => [id, { displayName: sellerFallbackDisplayName(id), school: null, photoUrl: null }]),
   );
+  if (!handles) return names;
+  const uuids = [...names.keys()].filter((id) => /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id));
+  for (let i=0; i<uuids.length; i+=60) {
+    try {
+      const {data,error} = await handles.from('market_storefront_handles').select('seller_id,handle,owner:users!inner(id)').is('owner.archived_at',null)
+        .eq('tenant_slug',tenant).eq('state','active').in('seller_id',uuids.slice(i,i+60)).limit(60);
+      if (!error) for (const row of data ?? []) {
+        const meta = names.get(row.seller_id);
+        if (meta) meta.displayName = '@' + row.handle;
+      }
+    } catch { /* A display-name outage must never block a sale. */ }
+  }
+  return names;
 }
-export async function getSellerProfile(_tenant: string, id: string): Promise<SellerProfile> {
-  return { id, displayName: sellerFallbackDisplayName(id), role: 'member', school: null, photoUrl: null };
+export async function getSellerProfile(tenant: string, id: string, handles?: SupabaseClient): Promise<SellerProfile> {
+  const meta = (await fetchSellerPublicMetaBatch(tenant,[id],handles)).get(id)!;
+  return { id, ...meta, role: 'member', ...(meta.displayName !== sellerFallbackDisplayName(id) ? { handle: meta.displayName.slice(1) } : {}) };
 }
 // A family link, role label on the client or saved payout address is not
 // guardian consent or provider approval. Live Market has no verified youth

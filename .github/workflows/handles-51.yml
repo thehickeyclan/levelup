@@ -1,0 +1,37 @@
+name: Storefront release gates
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  disposable:
+    if: >-
+      github.repository == 'thehickeyclan/levelup' &&
+      github.event.pull_request.number == 51 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'feat/guild-storefront-handles'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: |
+          git rev-parse HEAD
+          sha256sum supabase/migrations/20261229160000_market_storefront_handles.sql
+          python3 -I -u scripts/market-handles-ci.py
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - name: Install locked test dependencies
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          # Web imports shared mobile code; Vite resolves its real Expo tsconfig.
+          npm --prefix apps/mobile ci --ignore-scripts --no-audit --no-fund
+      - name: Signed-in storefront cache isolation (synthetic request contexts only)
+        run: |
+          node --version
+          env -i PATH="$PATH" HOME="$RUNNER_TEMP" CI=true NODE_ENV=test ./node_modules/.bin/vitest run lib/market/storefront-cache-isolation.test.ts

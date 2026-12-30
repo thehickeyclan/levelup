@@ -1,3 +1,4 @@
+import { handleDb } from '@/lib/market/storefront-handles';
 import { NextResponse } from 'next/server';
 import { optionalMarketUser, marketServer } from '@/lib/market/auth';
 import { modelAliases, stockTerms, validSize } from '@/apps/mobile/lib/collector';
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
     stage = 'listings';
     const ids = data.slice(0, take).map((x) => x.id);
     const listings = ids.length
-      ? await fetchMarketBrowseListings(ctx.db, tenant, { allTypes: true, stockIds: ids, limit: take })
+      ? await fetchMarketBrowseListings(ctx.db, tenant, { handles: handleDb(tenant), allTypes: true, stockIds: ids, limit: take })
       : [];
     listings.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
     for (const item of listings) {

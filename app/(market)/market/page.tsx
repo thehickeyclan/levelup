@@ -1,3 +1,4 @@
+import { handleDb } from '@/lib/market/storefront-handles';
 import { brandChoices } from '@/apps/mobile/lib/market-brand-filter';
 import { BROWSE_BRANDS } from '@/lib/market/brands';
 import { pendingOfferCount } from '@/lib/market/seller-offers-data';
@@ -56,8 +57,10 @@ export default async function MarketPage({
     // the shared browse data through the admin client for logged-out visitors.
     const db = user ? supabase : createAdminClient(tenant.slug);
 
+    const handles = handleDb(tenant.slug);
     const [fetchedListings, browseCountResult] = await Promise.all([
       fetchMarketBrowseListings(db, tenant.slug, {
+        handles,
         allTypes: true,
         limit: 150,
         ...browseFilters,
@@ -73,10 +76,10 @@ export default async function MarketPage({
 
     // Keep brand discovery independent of the collector panel and selected filters.
     const [collectorData, catalog, brandFeed] = await Promise.all([
-      fetchMarketCollectorBrowseData(db, tenant.slug).catch(() => null),
+      fetchMarketCollectorBrowseData(db, tenant.slug, handles).catch(() => null),
       fetchMarketBrandCatalog(db, tenant.slug),
       brand && brand !== 'all' && brand.length <= 40 && fetchedListings.length === 150
-        ? fetchMarketBrowseListings(db, tenant.slug, { allTypes: true, brand, limit: 150 })
+        ? fetchMarketBrowseListings(db, tenant.slug, { handles, allTypes: true, brand, limit: 150 })
         : null,
     ]);
     collectors = collectorData?.collectors ?? [];

@@ -182,3 +182,7 @@ Read-only source review of bcf6dc32 identified soft-delete linkage, a family act
 ### Storefront verification only
 
 [Hosted run on 57775d35](https://github.com/thehickeyclan/levelup/actions/runs/52605554366) passed concurrent claim and rename races, permissions, PostgREST, deletion and anonymization. Missing service privileges blocked anonymization in the negative control. Check the latest PR run for the additional restricted-grant test. [iPhone routing #52](https://github.com/thehickeyclan/levelup/pull/52) is independent of the migration. Signed device verification and hosted deployment settings remain gates. No production activation.
+
+### Storefront cache verification candidate — December 29
+
+Production catalog-only grants and related lock permissions were verified on the actual Guild project; no handle table exists yet. The anonymous preview returned the expected private/no-store and cache MISS twice. Added a synthetic two-owner/guest same-URL cache regression and negative control to the existing PR #51 isolated hosted harness. See ENGINEERING for the explicit preview limitation, primary/backup moderator coverage and staged rollout/rollback. This commit changes tests, CI and documentation only. Hosted result must be read on the exact head; do not represent this as signed-in Vercel preview QA. #51 remains unmerged, migration and activation held for separate approval.

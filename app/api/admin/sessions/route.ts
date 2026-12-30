@@ -94,16 +94,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Coaches can only create sessions for themselves' }, { status: 403 });
     }
 
+    if (!['private', 'partner', 'small_group'].includes(sessionType) ||
+        !['public', 'invite_only', 'private'].includes(joinPolicy)) {
+      return NextResponse.json({ error: 'Choose a valid session type and visibility.' }, { status: 400 });
+    }
+    const effectiveJoinPolicy = sessionType === 'private' ? 'invite_only' : joinPolicy;
     const admin = createAdminClient(tenant.slug);
 
     const scheduledDatetime = easternWallDateTimeToUtcIso(scheduledDate, scheduledTime);
     const rawMax = Number(maxParticipants);
     const max =
       sessionType === 'private'
-        ? Math.min(20, Math.max(1, Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 1))
+        ? 1
         : sessionType === 'partner'
           ? 2
-          : Math.min(20, Math.max(2, Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 6));
+          : Math.min(20, Math.max(2, Number.isFinite(rawMax) && rawMax > 0 ? Math.floor(rawMax) : 6));
     const duration = Math.min(120, Math.max(30, Number(durationMinutes) || 60));
 
     // Coach must exist in athletes (same id as auth user for coaches) — also get payout rate
@@ -199,7 +204,7 @@ export async function POST(req: NextRequest) {
       // A private is never publicly joinable, whatever the client sends. Without
       // this a private created with the old 'public' default showed up as an
       // open $30/spot group that a parent could join and pay for.
-      join_policy: sessionType === 'private' ? 'invite_only' : joinPolicy,
+      join_policy: effectiveJoinPolicy,
       partner_invite_code: code,
       max_participants: max,
       current_participants: 0,
@@ -260,7 +265,7 @@ export async function POST(req: NextRequest) {
     const shareUrl = `${baseUrl}/join/${session.partner_invite_code}`;
 
     // Follower alerts: public + published (private / invite-only → skip)
-    if (notifyAsPublished && isSessionAlertable(joinPolicy, 'scheduled')) {
+    if (notifyAsPublished && isSessionAlertable(effectiveJoinPolicy, 'scheduled')) {
       await notifySessionScheduledFollowers(tenant.slug, athlete.id, {
         sessionId: session.id,
         scheduledDatetime: session.scheduled_datetime,

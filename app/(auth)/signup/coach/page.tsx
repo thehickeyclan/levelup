@@ -1,5 +1,6 @@
 'use client';
 
+import { adultCoachBirthDate } from '@/apps/mobile/lib/coach-birth-date';
 import { coachPayment } from '@/apps/mobile/lib/coach-access';
 import { useState } from 'react';
 import Link from 'next/link';
@@ -33,7 +34,7 @@ const coachSignupSchema = z.object({
   lastName: z.string().min(1, 'Last name is required'),
   email: z.string().email('Enter a valid email'),
   phone: z.string().refine((v) => v.replace(/\D/g, '').length >= 10, 'Enter a valid cell number'),
-  dateOfBirth: z.string().min(1, 'Date of birth is required'),
+  dateOfBirth: z.string().refine((value) => adultCoachBirthDate(value) !== null, 'Coaches must be at least 18. Enter a valid date of birth.'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
   confirmPassword: z.string(),
   coachType: z.enum(['ncaa_athlete', 'former_college_athlete', 'club_hs_coach']),

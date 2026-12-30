@@ -3,6 +3,7 @@ import { coachReturn } from '@/lib/booking-intent';
 import { coachMode, loginDestination } from '@/lib/entry-route';
 import { coachAccess, coachPayment } from '@/lib/coach-access';
 import { useState } from 'react';
+import { adultCoachBirthDate } from '@/lib/coach-birth-date';
 import { signupAge, type BirthInput } from '@/lib/signup-age';
 import {
   ActivityIndicator,
@@ -81,8 +82,8 @@ export default function SignupScreen() {
     if (!phone.trim()) return setError('Enter your cell phone.');
     if (password.length < 8) return setError('Password must be at least 8 characters.');
     if (isCoach) {
-      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(dateOfBirth.trim())) {
-        return setError('Enter your date of birth as MM/DD/YYYY.');
+      if (!adultCoachBirthDate(dateOfBirth.trim())) {
+        return setError('Coaches must be at least 18. Enter a valid date of birth as MM/DD/YYYY.');
       }
       if (!agreesToTerms) return setError('Read and accept the coach agreement to continue.');
       if (!school.trim()) return setError('Enter your school or club.');

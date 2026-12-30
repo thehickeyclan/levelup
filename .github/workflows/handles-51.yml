@@ -27,7 +27,10 @@ jobs:
         with:
           node-version: '22'
       - name: Install locked test dependencies
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          # Web imports shared mobile code; Vite resolves its real Expo tsconfig.
+          npm --prefix apps/mobile ci --ignore-scripts --no-audit --no-fund
       - name: Signed-in storefront cache isolation (synthetic request contexts only)
         run: |
           node --version

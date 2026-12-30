@@ -16,26 +16,26 @@ describe('owner Vercel traffic, isolated provider fixtures',()=>{
      const u=new URL(url);expect(u.host).toBe('api.vercel.com');expect(u.searchParams.get('projectId')).toMatch(/^prj_/);expect(u.searchParams.get('teamId')).toMatch(/^team_/);
      expect(opts.cache).toBe('no-store');expect(opts.method).toBe('GET');expect(u.searchParams.get('filter')).toContain("country eq 'US'");
      expect(u.searchParams.get('until')).toMatch(/:59:59\.999Z$/);
-     if(u.pathname.endsWith('/aggregate')){expect(u.searchParams.get('by')).toBe('requestPath');expect(u.searchParams.get('filter')).toContain("route eq '/market/listing/[id]'");return res([{requestPath:path,visitors:5,pageviews:9},{requestPath:'/market/listing/unrelated',visitors:5,pageviews:7}]);}
+     if(u.searchParams.get('by')==='requestPath'){expect(u.searchParams.get('filter')).toContain("route eq '/market/listing/[id]'");return res([{requestPath:path,visitors:5,pageviews:9},{requestPath:'/market/listing/unrelated',visitors:5,pageviews:7}]);}
      const filter=u.searchParams.get('filter')!;
-     if(filter.includes("route eq"))return res({visitors:6,pageviews:16});
-     if(filter.includes('startswith'))return res({visitors:10,pageviews:20});
-     return res({visitors:12,pageviews:30});
+     if(filter.includes("route eq"))return res([{country:'US',visitors:6,pageviews:16}]);
+     if(filter.includes('startswith'))return res([{country:'US',visitors:10,pageviews:20}]);
+     return res([{country:'US',visitors:12,pageviews:30}]);
    });
    const r=await loadOwnerTraffic(w,inventory);expect(fake).toHaveBeenCalledTimes(8);expect(r.current.site).toEqual({visitors:12,pageviews:30});
    expect(r.current.detail?.visitors).toBe(6);expect(r.rows).toHaveLength(2);expect(r.rows?.[0].current?.visitors).toBe(5);expect(r.rows?.[1].current).toEqual({visitors:0,pageviews:0});
    expect(JSON.stringify(r)).not.toContain('unrelated');
  });
  it('marks unknown rows when Others, does not substitute zero, handles provider errors',async()=>{
-   fake.mockImplementation(async(url:string)=>url.includes('/aggregate')?res([{requestPath:path,visitors:3,pageviews:4},{requestPath:'Others',visitors:20,pageviews:40}]):new Response('',{status:503}));
+   fake.mockImplementation(async(url:string)=>new URL(url).searchParams.get('by')==='requestPath'?res([{requestPath:path,visitors:3,pageviews:4},{requestPath:'Others',visitors:20,pageviews:40}]):new Response('',{status:503}));
    const r=await loadOwnerTraffic(w,inventory);expect(r.partial).toBe(true);expect(r.current.site).toBeNull();expect(r.current.issues).toContain('Site: Vercel HTTP 503');expect(r.rows?.[1].current).toBeNull();
  });
  it('uses production default, retries a rejected aggregate limit and rejects contradictory totals',async()=>{
    fake.mockImplementation(async(url:string)=>{
      const u=new URL(url),filter=u.searchParams.get('filter')!;
      expect(filter).not.toContain('environment');
-     if(u.pathname.endsWith('/aggregate'))return u.searchParams.get('limit')==='100'?new Response('',{status:400}):res([{requestPath:path,visitors:2,pageviews:3}]);
-     return res({visitors:0,pageviews:0});
+     if(u.searchParams.get('by')==='requestPath')return u.searchParams.get('limit')==='100'?new Response('',{status:400}):res([{requestPath:path,visitors:2,pageviews:3}]);
+     return res([{country:'US',visitors:0,pageviews:0}]);
    });
    const r=await loadOwnerTraffic(w,inventory);expect(r.current.detail).toBeNull();expect(r.rows).toBeNull();expect(r.current.issues).toContain('Listing totals and path breakdown disagree');
  });
@@ -44,7 +44,7 @@ describe('owner Vercel traffic, isolated provider fixtures',()=>{
    fake.mockClear();vi.stubEnv('VERCEL_ACCESS_TOKEN','');expect((await loadOwnerTraffic(w,inventory)).rows).toBeNull();expect(fake).not.toHaveBeenCalled();
  });
  it('valid zero, no completed hour, and Eastern DST calendar bounds',async()=>{
-   fake.mockImplementation(async(url:string)=>url.includes('/aggregate')?res([]):res({visitors:0,pageviews:0}));
+   fake.mockImplementation(async(url:string)=>res([]));
    const z=await loadOwnerTraffic(w,inventory);expect(z.current.site?.visitors).toBe(0);
    fake.mockClear();await loadOwnerTraffic(windows(new Date('2026-12-30T05:10:00Z'),'day'),inventory);expect(fake).not.toHaveBeenCalled();
    const spring=trafficWindows(windows(new Date('2026-03-08T16:19:00Z'),'day'));

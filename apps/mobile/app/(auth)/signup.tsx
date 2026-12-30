@@ -1,5 +1,6 @@
 import { listingReturn } from '@/lib/market-intent';
 import { coachReturn } from '@/lib/booking-intent';
+import { coachMode, loginDestination } from '@/lib/entry-route';
 import { coachAccess, coachPayment } from '@/lib/coach-access';
 import { useState } from 'react';
 import { signupAge, type BirthInput } from '@/lib/signup-age';
@@ -15,7 +16,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Redirect, useRouter, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { GuildLogo } from '@/components/guild-logo';
 import { apiFetch } from '@/lib/api';
@@ -31,7 +32,7 @@ export default function SignupScreen() {
     coach?: string; intent?: string; listing?: string; size?: string;
   }>();
   const resume = coachReturn(coach, intent) ?? listingReturn(listing, size);
-  const { signIn } = useAuth();
+  const { signIn, session, loading, isCoachView } = useAuth();
   const [birth, setBirth] = useState<BirthInput | null>(null);
   const [month, setMonth] = useState('');
   const [year, setYear] = useState('');
@@ -56,6 +57,8 @@ export default function SignupScreen() {
   const [hasBackgroundCheck, setHasBackgroundCheck] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  if (!loading && session && !submitting) return <Redirect href={loginDestination(resume, isCoachView)} />;
 
   function continueSignup() {
     const info = { month, year, ...(needsDay ? { day } : {}) };
@@ -86,6 +89,7 @@ export default function SignupScreen() {
     }
 
     setSubmitting(true);
+    let created = false;
     try {
       if (isCoach) {
         await apiFetch('/api/auth/coach-application', {
@@ -124,19 +128,21 @@ export default function SignupScreen() {
         });
       }
 
-      await signIn(email.trim().toLowerCase(), password);
+      created = true;
+      const role = await signIn(email.trim().toLowerCase(), password);
+      const destination = loginDestination(resume, coachMode(role, false, false, false));
 
-      if (!isCoach) {
-        router.replace(resume ?? '/(tabs)/market');
-      } else {
-        Alert.alert(
-          'Coach account created',
-          coachAccess,
-          [{ text: 'Let’s go', onPress: () => router.replace(resume ?? '/(tabs)') }]
-        );
-      }
+      router.replace(destination);
+      if (isCoach) Alert.alert('Coach account created', coachAccess);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create the account — try again.');
+      if (created) {
+        // The account already exists; retry sign-in (or complete verification if required)
+        // instead of submitting the account creation again. Keep the original intent.
+        Alert.alert('Account created', 'Sign in to continue. If email verification is required, complete it first.');
+        router.replace({ pathname: '/(tabs)/join', params: { coach, intent, listing, size } });
+      } else {
+        setError(e instanceof Error ? e.message : 'Could not create the account — try again.');
+      }
     } finally {
       setSubmitting(false);
     }

@@ -1,27 +1,10 @@
-import { View } from 'react-native';
 import { Redirect } from 'expo-router';
-import { GuildLogo } from '@/components/guild-logo';
+import { LaunchMark } from '@/components/launch-mark';
 import { useAuth } from '@/lib/auth';
-import { colors } from '@/lib/theme';
+import { homeFor } from '@/lib/entry-route';
 
 export default function Index() {
-  const { session, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: colors.black,
-        }}
-      >
-        <GuildLogo size={180} variant="mark" />
-      </View>
-    );
-  }
-
-  if (!session) return <Redirect href="/(tabs)/market" />;
-  return <Redirect href="/(tabs)" />;
+  const { session, loading, isCoachView } = useAuth();
+  const home = homeFor(!loading, !!session, isCoachView);
+  return home ? <Redirect href={home} /> : <LaunchMark />;
 }

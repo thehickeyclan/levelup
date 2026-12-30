@@ -1,7 +1,9 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { coachMode } from './entry-route';
+import { createEntrySession, restoredPreview, type PreviewMode, type EntrySession } from './entry-session';
 import { registerForPushNotifications, unregisterPushToken } from './push';
 import { clearSelectedCoach, getSelectedCoach, saveSelectedCoach } from './coach-preview';
 
@@ -30,9 +32,8 @@ type AuthContextValue = {
   signOut: () => Promise<void>;
 };
 
-const PREVIEW_KEY = 'guild.previewCoachView';
-const PREVIEW_PARENT_KEY = 'guild.previewParentView';
-const PREVIEW_ATHLETE_KEY = 'guild.previewAthleteView';
+// Legacy preview flags were not tied to an account. Do not restore them for another user.
+const PREVIEW_KEY = 'guild.accountPreview';
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 async function fetchRole(userId: string): Promise<AppRole | null> {
@@ -41,101 +42,82 @@ async function fetchRole(userId: string): Promise<AppRole | null> {
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [role, setRole] = useState<AppRole | null>(null);
-  const [previewCoachView, setPreviewCoachViewState] = useState(false);
-  const [previewParentView, setPreviewParentViewState] = useState(false);
-  const [previewAthleteView, setPreviewAthleteViewState] = useState(false);
+  const [{ session, role, loading }, setIdentity] = useState<EntrySession<Session>>({ session: null, role: null, loading: true });
+  const [preview, setPreview] = useState<PreviewMode | null>(null);
   const [selectedCoachId, setSelectedCoachId] = useState<string | null>(null);
   const [selectedCoachName, setSelectedCoachName] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const resolver = useRef<ReturnType<typeof createEntrySession<Session>> | null>(null);
+  if (!resolver.current) resolver.current = createEntrySession(fetchRole, setIdentity);
+  const entry = resolver.current;
+  const previewCoachView = preview === 'coach';
+  const previewParentView = preview === 'parent';
+  const previewAthleteView = preview === 'athlete';
+
+  function clearPreview() {
+    setPreview(null);
+    setSelectedCoachId(null);
+    setSelectedCoachName(null);
+  }
+  function changePreview(mode: PreviewMode, on: boolean) {
+    const owner = entry.current().session?.user.id;
+    if (!owner) return;
+    setPreview(previous => on ? mode : previous === mode ? null : previous);
+    const write = on ? AsyncStorage.setItem(PREVIEW_KEY, JSON.stringify({ owner, mode }))
+      : AsyncStorage.removeItem(PREVIEW_KEY);
+    void write.catch(() => {});
+  }
 
   useEffect(() => {
     let mounted = true;
-    void (async () => {
-      const [{ data }, previewRaw, previewParentRaw, previewAthleteRaw, selectedCoach] = await Promise.all([
-        supabase.auth.getSession(),
-        AsyncStorage.getItem(PREVIEW_KEY),
-        AsyncStorage.getItem(PREVIEW_PARENT_KEY),
-        AsyncStorage.getItem(PREVIEW_ATHLETE_KEY),
-        getSelectedCoach(),
-      ]);
-      if (!mounted) return;
-      setPreviewCoachViewState(previewRaw === '1');
-      setPreviewParentViewState(previewParentRaw === '1');
-      setPreviewAthleteViewState(previewAthleteRaw === '1');
-      setSelectedCoachId(selectedCoach.id);
-      setSelectedCoachName(selectedCoach.name);
-      setSession(data.session);
-      if (data.session?.user) {
-        setRole(await fetchRole(data.session.user.id));
-        void registerForPushNotifications();
-      }
-      setLoading(false);
-    })();
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next);
-      if (next?.user) {
-        void fetchRole(next.user.id).then(setRole);
-        void registerForPushNotifications();
-      } else {
-        setRole(null);
-      }
+    let eventVersion = 0;
+    // A later auth event wins over a slower cold-start storage/session read.
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      if (!mounted || event === 'INITIAL_SESSION') return;
+      eventVersion++;
+      const previous = entry.current().session?.user.id;
+      if (previous !== next?.user.id) clearPreview();
+      void entry.accept(next, event === 'USER_UPDATED');
+      if (next?.user && previous !== next.user.id) void registerForPushNotifications().catch(() => {});
     });
+    const initialVersion = eventVersion;
+    void (async () => {
+      const [sessionResult, raw, selectedCoach] = await Promise.all([
+        supabase.auth.getSession().catch(() => null),
+        AsyncStorage.getItem(PREVIEW_KEY).catch(() => null),
+        getSelectedCoach().catch(() => ({ id: null, name: null })),
+      ]);
+      if (!mounted || initialVersion !== eventVersion) return;
+      const next = sessionResult && !sessionResult.error ? sessionResult.data.session : null;
+      const mode = restoredPreview(raw, next?.user.id);
+      setPreview(mode);
+      const restoring = entry.accept(next);
+      if (next?.user) void registerForPushNotifications().catch(() => {});
+      const restoredRole = await restoring;
+      if (mounted && restoredRole === 'admin' && next?.user.id === entry.current().session?.user.id) {
+        setSelectedCoachId(selectedCoach.id);
+        setSelectedCoachName(selectedCoach.name);
+      }
+    })();
 
     return () => {
       mounted = false;
+      entry.invalidate();
       sub.subscription.unsubscribe();
     };
-  }, []);
+  }, [entry]);
 
   const value = useMemo<AuthContextValue>(() => {
-    const isCoachRole = role === 'coach' || role === 'admin';
     return {
       session,
       user: session?.user ?? null,
       role,
-      isCoachView: (isCoachRole && !previewParentView && !previewAthleteView) || previewCoachView,
+      isCoachView: !!session && !loading && coachMode(role, previewCoachView, previewParentView, previewAthleteView),
       previewCoachView,
-      setPreviewCoachView: (on: boolean) => {
-        setPreviewCoachViewState(on);
-        void AsyncStorage.setItem(PREVIEW_KEY, on ? '1' : '0');
-        if (on) {
-          setPreviewParentViewState(false);
-          setPreviewAthleteViewState(false);
-          void AsyncStorage.multiSet([
-            [PREVIEW_PARENT_KEY, '0'],
-            [PREVIEW_ATHLETE_KEY, '0'],
-          ]);
-        }
-      },
+      setPreviewCoachView: (on: boolean) => changePreview('coach', on),
       previewParentView,
-      setPreviewParentView: (on: boolean) => {
-        setPreviewParentViewState(on);
-        void AsyncStorage.setItem(PREVIEW_PARENT_KEY, on ? '1' : '0');
-        if (on) {
-          setPreviewCoachViewState(false);
-          setPreviewAthleteViewState(false);
-          void AsyncStorage.multiSet([
-            [PREVIEW_KEY, '0'],
-            [PREVIEW_ATHLETE_KEY, '0'],
-          ]);
-        }
-      },
+      setPreviewParentView: (on: boolean) => changePreview('parent', on),
       previewAthleteView,
-      setPreviewAthleteView: (on: boolean) => {
-        setPreviewAthleteViewState(on);
-        void AsyncStorage.setItem(PREVIEW_ATHLETE_KEY, on ? '1' : '0');
-        if (on) {
-          setPreviewCoachViewState(false);
-          setPreviewParentViewState(false);
-          void AsyncStorage.multiSet([
-            [PREVIEW_KEY, '0'],
-            [PREVIEW_PARENT_KEY, '0'],
-          ]);
-        }
-      },
+      setPreviewAthleteView: (on: boolean) => changePreview('athlete', on),
       selectedCoachId,
       selectedCoachName,
       async selectCoach(id, name) {
@@ -155,9 +137,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           password,
         });
         if (error) throw error;
-        const nextRole = data.user ? await fetchRole(data.user.id) : null;
-        if (data.user) setRole(nextRole);
-        await registerForPushNotifications();
+        if (!data.session) throw new Error('Sign in to continue.');
+        clearPreview();
+        void AsyncStorage.removeItem(PREVIEW_KEY).catch(() => {});
+        void clearSelectedCoach().catch(() => {});
+        const nextRole = await entry.accept(data.session, true);
+        if (entry.current().session?.user.id !== data.session.user.id) throw new Error('Session changed. Sign in again.');
+        // Notification permission or a token failure must not strand a successful login.
         return nextRole;
       },
       async signOut() {
@@ -165,7 +151,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await clearSelectedCoach();
         const { error } = await supabase.auth.signOut();
         if (error) throw error;
-        setRole(null);
+        clearPreview();
+        void AsyncStorage.removeItem(PREVIEW_KEY).catch(() => {});
+        await entry.accept(null);
       },
     };
   }, [

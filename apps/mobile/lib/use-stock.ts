@@ -57,5 +57,6 @@ export function useStock<T extends { id: string }>(
     busy,
     failed,
     next: () => void queryMore(current?.offset || 0, ++generation.current),
+    refresh: () => { if (params) void queryMore(0, ++generation.current); },
   };
 }

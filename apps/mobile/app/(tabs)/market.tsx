@@ -17,6 +17,8 @@ import {
 import { useStock } from '@/lib/use-stock';
 import { useEffect } from 'react';
 import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { latestPairs, marketStockType } from '@/lib/market-home';
 import { Ionicons } from '@expo/vector-icons';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -59,7 +61,7 @@ type MarketFilter = (typeof filters)[number][0];
 
 export default function MarketScreen() {
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, isCoachView } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
   const [heartedIds, setHeartedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -130,7 +132,7 @@ export default function MarketScreen() {
   const stock = useStock<Listing>(
     savedOnly
       ? ''
-      : new URLSearchParams({ brand, size, q: query, type: filter === 'sell' ? 'buy' : filter }).toString(),
+      : new URLSearchParams({ brand, size, q: query, type: marketStockType(filter) }).toString(),
     (path) => apiFetch(path),
   );
   const busy = useRef(new Set<string>());
@@ -189,14 +191,15 @@ export default function MarketScreen() {
       grails: isRare,
       collection: isCollection,
     }[filter];
-    const rank = (p: Listing) => (canBuy(p) ? 0 : takesOffers(p) ? 1 : canTrade(p) ? 2 : 3);
-    return (stock.rows || listings)
+    // The general listings fallback may include reserved pairs. Fresh drops
+    // must use the availability-filtered stock endpoint, never that fallback.
+    const matchesFeed = (stock.rows || (filter === 'all' && !savedOnly ? [] : listings))
       .filter((p) => {
         if (!matchesBrand(p.brand, brand)) return false;
         if (!matches(p) || (savedOnly && !heartedIds.has(p.id))) return false;
         return !!stock.rows || matchesStock(p, query, size);
-      })
-      .sort((a, b) => (filter === 'all' ? rank(a) - rank(b) : 0));
+      });
+    return filter === 'all' ? latestPairs(matchesFeed) : matchesFeed;
   }, [stock.rows, listings, filter, brand, size, savedOnly, heartedIds, query]);
   const reels = useMemo(() => storyReels(filtered), [filtered]);
   function show(p: Listing) {
@@ -209,7 +212,7 @@ export default function MarketScreen() {
     open({ key: 'feed', label: 'Shoe stories', pairs });
   }
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <FlatList
         ListFooterComponent={
           stock.failed || stock.more ? (
@@ -229,115 +232,18 @@ export default function MarketScreen() {
         contentContainerStyle={styles.container}
         columnWrapperStyle={styles.columns}
         refreshControl={
-          <RefreshControl refreshing={loading} onRefresh={() => void load()} tintColor={colors.accent} />
+          <RefreshControl refreshing={loading} onRefresh={() => { setLoading(true); void load(); stock.refresh(); }} tintColor={colors.accent} />
         }
         ListHeaderComponent={
           <View>
             <View style={styles.row}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.kicker}>WRESTLING SHOES</Text>
-                <Text style={styles.title}>Guild Market</Text>
+                <Text style={styles.title} accessibilityRole="header">Guild Market</Text>
               </View>
-              <Pressable
-                style={styles.icon}
-                accessibilityRole="button"
-                accessibilityLabel="Safer shopping"
-                onPress={() => Alert.alert('Before you deal', safetyTip + '\n\n' + dealGuide)}
-              >
-                <Ionicons name="shield-checkmark-outline" size={21} color={colors.text} />
+              <Pressable style={styles.sell} accessibilityRole="button" accessibilityLabel="Add a pair" onPress={() => setPost(true)}>
+                <Text style={styles.onGold}>+ Add</Text>
               </Pressable>
-              {session && (
-                <Pressable
-                  style={styles.icon}
-                  accessibilityRole="button"
-                  accessibilityLabel="Show saved pairs"
-                  accessibilityState={{ selected: savedOnly }}
-                  onPress={() => setSavedOnly(!savedOnly)}
-                >
-                  <Ionicons
-                    name={savedOnly ? 'heart' : 'heart-outline'}
-                    color={savedOnly ? '#bb2946' : colors.text}
-                    size={21}
-                  />
-                </Pressable>
-              )}
-              {!session && (
-                <Pressable style={styles.sell} accessibilityRole="button" onPress={() => setPost(true)}>
-                  <Text style={styles.onGold}>＋ Add</Text>
-                </Pressable>
-              )}
             </View>
-            {session && (
-              <View style={styles.row}>
-                {['Shop', 'Saved', '+ Add', 'Inbox', 'Vault'].map((label, i) => (
-                  <Pressable
-                    key={label}
-                    accessibilityRole="button"
-                    style={{
-                      flex: 1,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      minHeight: 46,
-                      backgroundColor: i === 2 ? colors.accent : colors.surface,
-                      borderRadius: 16,
-                    }}
-                    onPress={() => {
-                      if (i === 2) setPost(true);
-                      else if (!i) {
-                        setFilter('all');
-                        setBrand('');
-                        setSize('');
-                        setQuery('');
-                        setSavedOnly(false);
-                      } else
-                        router.push(
-                          ['', '/collect', '', '/(tabs)/inbox?filter=market', '/my-market'][i] as never,
-                        );
-                    }}
-                  >
-                    <Text
-                      style={[styles.short, { fontSize: 12, color: i === 2 ? colors.black : colors.text }]}
-                    >
-                      {label}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
-            {session && (
-              <View style={[styles.row, { flexWrap: 'wrap', columnGap: 16 }]}>
-                <Pressable accessibilityRole="link" onPress={() => router.push('/market-activity')} style={styles.icon}>
-                  <Text style={styles.short}>
-                    Offers &amp; orders {attention.total ? '(' + attention.total + ')' : ''}
-                  </Text>
-                </Pressable>
-                <Pressable accessibilityRole="link" onPress={() => router.push('/(tabs)/bookings')} style={styles.icon}>
-                  <Text style={styles.short}>My training</Text>
-                </Pressable>
-              </View>
-            )}
-            {reels.length > 0 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.stories}
-              >
-                {reels.map((r) => (
-                  <Pressable
-                    key={r.key}
-                    style={styles.circle}
-                    accessibilityRole="button"
-                    accessibilityLabel={'Watch ' + r.label + ' stories'}
-                    onPress={() => open(r)}
-                  >
-                    <View style={styles.ring}>
-                      {r.cover ? <Image style={styles.round} source={{ uri: r.cover }} /> : <Ionicons name="play" size={22} color="#111" />}
-                    </View>
-                    <Text style={styles.caption}>{r.label}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
             <View style={styles.search}>
               <Ionicons name="search" size={18} color={colors.textMuted} />
               <TextInput
@@ -411,9 +317,78 @@ export default function MarketScreen() {
                 ))}
               </ScrollView>
             </View>
+            <View style={styles.homeActions}>
+              <Pressable accessibilityRole="button" style={styles.homeAction}
+                onPress={() => session ? router.push('/my-market') : promptSignIn(router, 'open your Vault')}>
+                <Ionicons name="grid-outline" size={18} color={colors.accent} />
+                <Text style={styles.short}>My Vault</Text>
+              </Pressable>
+              {session && (
+                <Pressable accessibilityRole="button" style={styles.homeAction} onPress={() => router.push('/collect')}>
+                  <Ionicons name="heart-outline" size={18} color={colors.accent} />
+                  <Text style={styles.short}>Saved</Text>
+                </Pressable>
+              )}
+              <Pressable accessibilityRole="button" style={styles.homeAction}
+                onPress={() => router.push(session && isCoachView ? '/(tabs)' : '/(tabs)/find')}>
+                <Ionicons name={session && isCoachView ? 'home-outline' : 'barbell-outline'} size={18} color={colors.accent} />
+                <Text style={styles.short}>{session && isCoachView ? 'Home' : 'Training'}</Text>
+              </Pressable>
+            </View>
+            <View style={styles.utilityRow}>
+              {session && (
+                <>
+                  <Pressable accessibilityRole="button" onPress={() => router.push('/market-activity')} style={styles.icon}>
+                    <Text style={styles.short}>Offers &amp; orders{attention.total ? ' (' + attention.total + ')' : ''}</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/inbox?filter=market')} style={styles.icon}>
+                    <Text style={styles.short}>Inbox</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Show only favorite pairs"
+                    accessibilityState={{ selected: savedOnly }} onPress={() => setSavedOnly(!savedOnly)} style={styles.icon}>
+                    <Ionicons name={savedOnly ? 'heart' : 'heart-outline'} size={20} color={savedOnly ? '#bb2946' : colors.text} />
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/bookings')} style={styles.icon}>
+                    <Text style={styles.short}>Sessions</Text>
+                  </Pressable>
+                </>
+              )}
+              <Pressable style={styles.icon} accessibilityRole="button" accessibilityLabel="Safer shopping"
+                onPress={() => Alert.alert('Before you deal', safetyTip + '\n\n' + dealGuide)}>
+                <Ionicons name="shield-checkmark-outline" size={21} color={colors.text} />
+              </Pressable>
+            </View>
+            {(query || brand || size || filter !== 'all' || savedOnly) ? (
+              <Pressable style={styles.clear} accessibilityRole="button"
+                onPress={() => { setFilter('all'); setBrand(''); setSize(''); setQuery(''); setSavedOnly(false); }}>
+                <Text style={styles.chosen}>Clear filters</Text>
+              </Pressable>
+            ) : null}
+            {reels.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.stories}
+              >
+                {reels.map((r) => (
+                  <Pressable
+                    key={r.key}
+                    style={styles.circle}
+                    accessibilityRole="button"
+                    accessibilityLabel={'Watch ' + r.label + ' stories'}
+                    onPress={() => open(r)}
+                  >
+                    <View style={styles.ring}>
+                      {r.cover ? <Image style={styles.round} source={{ uri: r.cover }} /> : <Ionicons name="play" size={22} color="#111" />}
+                    </View>
+                    <Text style={styles.caption}>{r.label}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
             <View style={styles.row}>
               <Text style={styles.heading}>
-                {savedOnly ? 'Saved pairs' : filter === 'collection' ? 'Showcase' : filters.find((t) => t[0] === filter)?.[1] + ' pairs'} ·{' '}
+                {savedOnly ? 'Saved pairs' : filter === 'collection' ? 'Showcase' : filter === 'all' && !query.trim() && !brand && !size ? 'Fresh drops' : filters.find((t) => t[0] === filter)?.[1] + ' pairs'} ·{' '}
                 {filtered.length}{stock.more ? ' shown' : ''}
               </Text>
               {reels[0] && (
@@ -582,7 +557,7 @@ export default function MarketScreen() {
           <Text style={styles.tip}>{photoTip}</Text>
         </ScrollView>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 }
 const styles = StyleSheet.create({
@@ -590,6 +565,10 @@ const styles = StyleSheet.create({
   container: { paddingHorizontal: 15, paddingTop: 12, paddingBottom: 90 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 50 },
   columns: { gap: 12 },
+  homeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
+  homeAction: { flexGrow: 1, flexBasis: 86, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 8, gap: 5 },
+  utilityRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
+  clear: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   kicker: { ...typography.bodyBold, fontSize: 12, letterSpacing: 1.6, color: colors.accentLight },
   title: { fontSize: 25, fontFamily: 'Inter_700Bold', letterSpacing: -1.2, color: colors.text },
   icon: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
@@ -602,12 +581,12 @@ const styles = StyleSheet.create({
   },
   short: { ...typography.bodySemi, fontSize: 13, color: colors.text },
   onGold: { ...typography.bodyBold, color: colors.black, fontSize: 13 },
-  stories: { gap: 14, paddingVertical: 14 },
+  stories: { gap: 12, paddingVertical: 8 },
   circle: { alignItems: 'center', gap: 5 },
   ring: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     borderWidth: 3,
     borderColor: '#dbb570',
     padding: 3,

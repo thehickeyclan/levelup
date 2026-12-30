@@ -4,6 +4,7 @@ import { MarketPulse } from '@/components/market/pulse';
 import { marketSellerPayout } from '@/lib/market/fees';
 import { redirect, notFound } from 'next/navigation';
 import { ownerAllowed, periodOf, windows } from '@/lib/market/owner-dashboard';
+import { loadOwnerTraffic } from '@/lib/market/owner-traffic';
 import { loadOwnerReport } from '@/lib/market/owner-dashboard-data';
 import { OwnerDashboard } from './overview/dashboard';
 import './overview/dashboard.css';
@@ -95,7 +96,8 @@ export default async function AdminMarketPage({searchParams}:{searchParams:Promi
     const period=periodOf(params.period),w=windows(new Date(),period);
     try {
       const report=await loadOwnerReport(admin,w,period,user.id);
-      return <OwnerDashboard report={report} w={w} period={period}/>;
+      const traffic=await loadOwnerTraffic(w,report?.publicListings??null);
+      return <OwnerDashboard report={report} traffic={traffic} w={w} period={period}/>;
     } catch {
       return <OwnerDashboard report={null} w={w} period={period} error/>;
     }

@@ -90,7 +90,7 @@ export function aggregateOwnerReport(s:Sources,w:Window,period:Period,owner:stri
   };
   const supply=stock&&snapshot?tally(stock.flatMap(r=>r.buy||r.swap||r.offers?(r.sizes??[]).map((size:unknown)=>({name:name(r),size:String(size),value:1,photo:photo(listings.get(r.id)??{})})):[])):null;
   const demand=activeOffers&&stock&&snapshot?tally(activeOffers.flatMap(r=>{const l=listings.get(r.listing_id),st=stockMap.get(r.listing_id);return l?[{name:name(l),size:st?.sizes?.length===1?String(st.sizes[0]):'Unspecified / multiple',value:1,photo:photo(l)}]:[]})):null;
-  return {current:metric(w.start,w.end),previous:metric(w.previousStart,w.previousEnd),trend:{current:trend(w.start,w.end),previous:trend(w.previousStart,w.previousEnd)},founderConfigured:true,
+  return {publicListings:snapshot&&stock?snapshot.filter(r=>stockMap.has(r.id)&&['sell','trade','collection','vault'].includes(r.listing_type)).map(r=>({id:r.id,title:r.title||name(r),size:stockMap.get(r.id)?.sizes?.join(', ')||(r.size==null?undefined:String(r.size)),photo:photo(r)})):null,current:metric(w.start,w.end),previous:metric(w.previousStart,w.previousEnd),trend:{current:trend(w.start,w.end),previous:trend(w.previousStart,w.previousEnd)},founderConfigured:true,
     inventory:{listings:snapshot?.length??null,buy:stock?stock.filter(r=>r.buy).length:null,swap:stock?stock.filter(r=>r.swap).length:null,offerable:stock?stock.filter(r=>r.offers).length:null,
       founder:snapshot?snapshot.filter(r=>r.seller_id===owner).length:null,community:snapshot?snapshot.filter(r=>r.seller_id!==owner).length:null,unclassified:0,
       viewsLifetime:snapshot?sum(snapshot,'views_count'):null,followsLifetime:s.follows?.length??null,uniqueFollowers:s.follows?unique(s.follows.map(r=>r.follower_id)):null},
@@ -104,7 +104,7 @@ export async function loadOwnerReport(db:SupabaseClient,w:Window,period:Period,o
   const rows=(q:any)=>bounded(q.order('id').limit(LIMIT));
   const count=async(q:PromiseLike<{count:number|null;error:unknown}>)=>{try{const r=await q;return r.error?null:r.count;}catch{return null;}};
   const [active,stock,orders,offers,follows,messages,threads,openOffers,orderDisputes,tradeDisputes,payouts,unshipped]=await Promise.all([
-    rows(db.from('market_listings').select('id,seller_id,brand,model,size,created_at,views_count,market_listing_images(public_url,clean_public_url,use_clean,display_order)',{count:'exact'}).eq('tenant_slug',tenant).eq('status','active')),
+    rows(db.from('market_listings').select('id,seller_id,brand,model,title,listing_type,size,created_at,views_count,market_listing_images(public_url,clean_public_url,use_clean,display_order)',{count:'exact'}).eq('tenant_slug',tenant).eq('status','active')),
     rows(db.from('market_stock').select('id,brand,model,sizes,buy,swap,offers',{count:'exact'}).eq('tenant_slug',tenant)),
     bounded(date(db.from('market_orders').select('id,buyer_id,seller_id,status,amount_cents,platform_fee_cents,created_at',{count:'exact'}).eq('tenant_slug',tenant))),
     bounded(date(db.from('market_offers').select('id,buyer_id,listing_id,status,offer_type,expires_at,created_at,market_listings!listing_id!inner(seller_id,tenant_slug)',{count:'exact'}).eq('tenant_slug',tenant).eq('market_listings.tenant_slug',tenant))),

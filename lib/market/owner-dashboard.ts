@@ -31,7 +31,12 @@ export const trendKeys=['fees','gmv','orders','offers','messages'] as const;
 export type TrendKey=typeof trendKeys[number];
 export type TrendBucket={index:number;start:string;end:string}&Record<TrendKey,number|null>;
 export type Trend={current:TrendBucket[];previous:TrendBucket[]};
+export type PublicListing={id:string;title:string;size?:string;photo?:string};
+export type TrafficCounts={visitors:number;pageviews:number};
+export type TrafficPeriod={label:string;site:TrafficCounts|null;market:TrafficCounts|null;detail:TrafficCounts|null;issues:string[]};
+export type Traffic={current:TrafficPeriod;prior:TrafficPeriod;rows:(PublicListing&{current:TrafficCounts|null;prior:TrafficCounts|null})[]|null;partial:boolean};
 export type Report = {
+  publicListings?:PublicListing[]|null;
   current:Metrics; previous:Metrics; inventory:Metrics;
   topViewed:Shoe[]|null; topFollowed:Shoe[]|null; supply:Shoe[]|null; demand:Shoe[]|null; topOffers?:Shoe[]|null; trend?:Trend;
   attention:Metrics; founderConfigured:boolean;

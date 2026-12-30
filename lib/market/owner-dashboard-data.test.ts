@@ -19,6 +19,10 @@ describe('owner report',()=>{
    expect(JSON.stringify(r)).not.toContain('buyer_id');
    expect(r.trend?.current.reduce((s,b)=>s+(b.offers??0),0)).toBe(r.current.offers);
  });
+ it('traffic metadata uses only public active unlocked stock, with genuine title and sizes',()=>{
+   const r=aggregateOwnerReport({...fixture,active:active.map((x,i)=>({...x,listing_type:'sell',title:i?'Private fallback':'Seller title'})),stock:[{id:'a',sizes:[9,10]}]},w,'day',owner);
+   expect(r.publicListings).toEqual([{id:'a',title:'Seller title',size:'9, 10',photo:active[0].market_listing_images![0].public_url}]);
+ });
  it('missing sources stay null, valid zero remains zero',()=>{
    const r=aggregateOwnerReport({...fixture,orders:null,offers:[],active:null,follows:null,messages:null},w,'day',owner);
    expect(r.current).toMatchObject({orders:null,offers:0,gmv:null,views:null,followers:null,messages:null});

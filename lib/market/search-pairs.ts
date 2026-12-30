@@ -9,6 +9,8 @@ import {
   type StoryShoe,
 } from '@/apps/mobile/lib/market-stories';
 
+import { colorFamilyLabel } from './color-family';
+
 export const marketUrl = 'https://www.wrestlingguild.com/market';
 export type Stock = Pick<
   StoryShoe,
@@ -67,6 +69,41 @@ export function pairFacts(pair: Pair, shipping?: number | null) {
     .filter(Boolean)
     .join(' · ');
   return { name, heading, details, availability, url: marketUrl + '/listing/' + pair.id };
+}
+
+// Only publish known product colors; never copy arbitrary seller notes into search snippets.
+const colorWords = new Set('black white gray grey charcoal silver gold golden blue royal navy sky light dark red scarlet crimson burgundy maroon pink hot neon magenta fuchsia green lime olive forest yellow volt orange purple violet cream ivory tan brown teal aqua cyan multicolor multi'.split(' '));
+
+export function listingSearchFacts(
+  pair: Pair,
+  shipping?: number | null,
+  color?: { family?: string | null; colorway?: string | null },
+) {
+  const facts = pairFacts(pair, shipping);
+  const asics = pair.brand?.trim().toLowerCase() === 'asics';
+  const exeo = asics && /^ex[- ]?eo$/i.test(pair.model?.trim() ?? '');
+  const russian = exeo && /^russian(?:s| original)?(?:\s*[—–-]|$)/i.test(color?.colorway?.trim() ?? '');
+  let name = exeo ? 'ASICS EX-EO' : asics ? facts.name.replace(/^asics\b/i, 'ASICS') : facts.name;
+  if (russian) name += ' Russians'; // existing seller colorway label, not a claim of authenticity
+  const raw = (color?.colorway ?? '').trim().replace(russian ? /^russian(?:s| original)?\s*[—–-]?\s*/i : /$^/, '');
+  const segments = raw.split(/\s*[/,&+]\s*/).filter(Boolean);
+  const valid = raw.length <= 64 && segments.length <= 4 &&
+    segments.every((segment) => segment.toLowerCase().split(/\s+/).every((word) => colorWords.has(word)));
+  const family = colorFamilyLabel(color?.family);
+  const primary = family === 'Other' || family === 'Multi' ? '' : family ?? '';
+  const colorway = valid && segments.length ? segments.join(' / ') : primary;
+  const distinct = primary && !name.toLowerCase().split(/\s+/).includes(primary.toLowerCase()) ? primary : '';
+  const heading = [name.replace(/(?:^|\s+)wrestling shoes$/i, ''), distinct, 'wrestling shoes'].filter(Boolean).join(' ');
+  const sizes = pair.available_sizes.join(', ');
+  const titleSizes = pair.available_sizes.length <= 3 ? 'Men’s ' + sizes : 'Men’s multiple sizes';
+  return {
+    ...facts,
+    heading,
+    title: heading + ' · ' + titleSizes + ' | Guild Market',
+    details: [facts.details, colorway].filter(Boolean).join(' · '),
+    description: [heading, facts.details, colorway, facts.availability].filter(Boolean).join(' · '),
+    imageAlt: heading + ', US men’s ' + sizes,
+  };
 }
 
 export function productSchema(pair: Pair, photo: string | undefined) {

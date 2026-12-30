@@ -1,10 +1,9 @@
 'use client';
+import { applicableCover, SELLER_NOTES_HINT, SELLER_NOTES_EXAMPLE } from '@/apps/mobile/lib/listing-presentation';
+
 
 import * as Dialog from '@radix-ui/react-dialog';
 import {
-  descriptionHint,
-  descriptionExample,
-  pairDescription,
   shoeSteps as stages,
   shoeNext,
   listingSummary,
@@ -107,6 +106,7 @@ export default function NewListingPage() {
   const identified = useRef('');
   const drafted = useRef('');
   const identityEdited = useRef(false);
+  const explicitCover = useRef(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
   const photoUploadLock = useRef(false);
@@ -371,7 +371,7 @@ export default function NewListingPage() {
         merged.listing_type === 'collection' || merged.listing_type === 'sell'
           ? merged.accepts_offers !== false
           : false,
-      description: merged.description,
+      seller_notes: merged.description,
       rarity: merged.rarity || null,
       weight_class: merged.weight_class.trim() || null,
       ...(merged.listing_type === 'collection' ? collectionPurchaseNotesToPayload(purchaseNotes) : {}),
@@ -383,10 +383,16 @@ export default function NewListingPage() {
     if (identified.current === key || identityEdited.current) return;
     identified.current = key;
     try {
-      const { result, catalogEnrichment } = await identifyListingShoe({
+      const { result, catalogEnrichment, coverRecommendation } = await identifyListingShoe({
         listingId: await ensureDraft(),
         images: photos.map((p) => p.public_url),
       });
+      const coverId = applicableCover(coverRecommendation, photos.map(p => p.id), explicitCover.current);
+      if (coverId) {
+        const id = await ensureDraft();
+        const response = await fetch(`/api/market/listings/${id}/images/${coverId}/primary`, {method:'POST'});
+        if (response.ok) setImages(await normalizeListingImagesForClient(id));
+      }
       const suggested = result.size_us_men;
       if (suggested && MARKET_MENS_SHOE_SIZES.includes(suggested)) setHint(suggested);
       if (result.confidence < 0.55 || !result.model.trim()) throw Error();
@@ -463,6 +469,7 @@ export default function NewListingPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             ...draftPayload(),
+            seller_notes: undefined,
             listingId: id,
             defer_price: true,
             seller_note: wearNotes.join(', '),
@@ -496,7 +503,7 @@ export default function NewListingPage() {
   // A change to a sale's condition or size invalidates the private estimate.
   const priceKey =
     step === 3 && isPricedListing && (!isUsed || form.condition)
-      ? JSON.stringify({ listingId, ...draftPayload(), description: undefined, price_cents: undefined })
+      ? JSON.stringify({ listingId, ...draftPayload(), seller_notes: undefined, price_cents: undefined })
       : '';
   useEffect(() => {
     setSuggestion(null);
@@ -546,7 +553,7 @@ export default function NewListingPage() {
   };
 
   function publicDescription() {
-    return pairDescription(form.description, isUsed ? wearNotes.join(', ') : '');
+    return form.description;
   }
   const publish = async () => {
     if (step !== 4 || submitting.current) return;
@@ -604,7 +611,7 @@ export default function NewListingPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...draftPayload(),
-          description,
+          seller_notes: description,
           price_cents: priceNum,
           shipping_cents: shipNum,
           status: 'active',
@@ -737,6 +744,8 @@ export default function NewListingPage() {
                         listingId={listingId}
                         images={images}
                         onImagesChange={onImagesChange}
+                        coverDisabled={busy || uploading}
+                        onCoverChoice={() => { explicitCover.current = true; }}
                         onUpdateImage={updateImage}
                         onRemove={(imageId) => removePhoto(imageId)}
                       />
@@ -931,12 +940,12 @@ export default function NewListingPage() {
                       ))}
                     </details>
                     <label>
-                      About this pair (optional)
-                      <span className="gp-note block">{descriptionHint}</span>
+                      Seller notes (optional)
+                      <span className="gp-note block">{SELLER_NOTES_HINT}</span>
                       <textarea
                         rows={3}
                         value={form.description}
-                        placeholder={descriptionExample}
+                        placeholder={SELLER_NOTES_EXAMPLE}
                         onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
                       />
                     </label>

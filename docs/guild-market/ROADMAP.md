@@ -53,3 +53,5 @@ Market first. Keep training availability unchanged. Matt controls which pairs en
 ### Native Market-first entry
 
 Source candidate: role-aware root/login, compact Market home, real fresh drops, obvious My Vault and Training, branded launch mark. Local regression, native/web typechecks and unsigned Expo export completed. Remaining gate: physical iPhone cold/warm launch, deep links, VoiceOver and reduced motion, narrow screen inspection, then authorized TestFlight candidate and device QA before public distribution. No build or distribution requested for this change.
+
+- [ ] Listing presentation draft: unit and type tests, then isolated signed-in full wizard, concurrent cover changes, persisted seller override/retry verification, API/RLS privacy review, older native compatibility and physical device QA. Existing community cover changes proposal-only. No migration, activation or deployment approved.

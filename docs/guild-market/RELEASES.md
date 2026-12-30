@@ -184,3 +184,9 @@ Before this change, robots and sitemap returned 404 and the sampled listing HTML
 
 ### Owner cockpit — candidate
 Scope: owner-only Market reporting UI and bounded aggregate reader, route authorization and tests. No pricing, payments, inventory edits, alias changes, coaching, or native changes. Production verification pending hosting checks; owner configuration must be present. Prior-period traffic and reconciled revenue unavailable, not zero.
+
+### Dec 30 — isolated listing presentation draft
+No release. 517/517 tests passed in initial complete run; local reference preview on 127.0.0.1:4584 with real public photos and synthetic notes/facts explicitly marked. Verified photo 1/photo 4 switch and six gallery photos. 390px responsive iframe visually inspected; native source changes not distributed. No changes to dashboard or pricing draft.
+
+### Dec 30 — listing presentation PR candidate (not released)
+Rebased the existing port 4584 draft on main 4fc67f12 (#58). 86 Vitest suites / 547 tests passed; web and iPhone TypeScript passed. Reference-only local preview reproduced the actual public Aggressor 4 (#e7e6c672-02c7-40a3-999e-edb38a511ffc) with photo 4 first; all six loaded, 1168px desktop and 320/375/390/430px mobile widths with no horizontal overflow. Before/after toggles reversible; no listing records modified. The legacy edit no longer sends an empty description, and trade review only renders attested notes. No release, migration or build submission. Physical simulator unavailable (CoreSimulatorService connection invalid). Owner dashboard analytics unchanged.

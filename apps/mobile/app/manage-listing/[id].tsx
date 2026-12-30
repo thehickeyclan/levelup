@@ -1,4 +1,4 @@
-import { descriptionHint, descriptionExample } from '@/lib/shoe-wizard';
+import { SELLER_NOTES_HINT, SELLER_NOTES_EXAMPLE } from '@/lib/listing-presentation';
 import { VaultChoices } from '@/components/vault-choices';
 import { vaultSettings, saleCents, postageCents, type VaultMode } from '@/lib/vault';
 import { useEffect, useState } from 'react';
@@ -37,6 +37,10 @@ type Listing = {
   condition?: string | null;
   wear_state?: string | null;
   description?: string | null;
+  seller_notes?: string | null;
+  seller_notes_review?: string;
+  description_provenance?: string;
+  legacy_description?: string;
   listing_type: string;
   status: string;
   shipping_cents?: number | null;
@@ -107,7 +111,7 @@ export default function ManageListingScreen() {
       setCondition(next.condition ?? 'good');
       setLoadedCondition(next.condition ?? 'good');
       setLoadedWearState(normalizedWearState(next.wear_state));
-      setDescription(next.description ?? '');
+      setDescription(next.seller_notes_review ?? next.seller_notes ?? '');
       setShipping(next.shipping_cents != null ? String(next.shipping_cents / 100) : '');
       setPrice(next.price_cents != null ? String(next.price_cents / 100) : '');
       setAcceptsOffers(next.listing_type === 'vault' || next.accepts_offers !== false);
@@ -270,7 +274,7 @@ export default function ManageListingScreen() {
           wearState !== loadedWearState
             ? { condition_source: 'seller' }
             : {}),
-          description: description.trim() || null,
+          ...(listing.description_provenance !== "legacy" ? {seller_notes: description} : {}),
           listing_type: listingType,
           ...(listingType === 'sell' ? { shipping_cents: postageCents(shipping) } : {}),
           price_cents: listingType === 'sell' ? Math.round(numericPrice * 100) : null,
@@ -345,16 +349,16 @@ export default function ManageListingScreen() {
         </View>
       ) : null}
 
-      <Text style={styles.label}>ABOUT THIS PAIR (OPTIONAL)</Text>
-      <Text style={{ color: colors.textSecondary }}>{descriptionHint}</Text>
-      <TextInput
+      <Text style={styles.label}>Seller notes (optional)</Text>
+      <Text style={{ color: colors.textSecondary }}>{SELLER_NOTES_HINT}</Text>
+      {listing?.description_provenance === 'legacy' ? <Text style={{color:colors.textSecondary}}>Original description preserved. Review privately from the listing detail.</Text> : <TextInput
         value={description}
         onChangeText={setDescription}
         multiline
-        placeholder={descriptionExample}
+        placeholder={SELLER_NOTES_EXAMPLE}
         placeholderTextColor={colors.textSecondary}
         style={styles.description}
-      />
+      />}
 
       <Text style={styles.label}>LISTING MODE</Text>
           <VaultChoices mode={listingType === 'collection' ? (acceptsOffers ? 'offers' : 'vault') : listingType}

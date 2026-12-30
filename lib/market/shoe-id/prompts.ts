@@ -66,7 +66,8 @@ Return ONLY valid JSON matching this exact schema — no markdown, no preamble:
   "value_high_cents": integer,
   "collector_notes": "string — interesting context for buyers/sellers",
   "size_us_men": number|null,
-  "catalog_matched": true|false
+  "catalog_matched": true|false,
+  "cover_assessments": [{"photo": 1, "view": "side|three_quarter|top|sole|heel|tag|detail|unknown", "sharp": true|false, "whole": true|false, "clean_background": true|false, "clipped": true|false, "confidence": 0.0–1.0}]
 }
 `;
 
@@ -84,7 +85,7 @@ export function shoeIdUserMessage(queryImageCount: number, referenceImageCount =
 
   return `You are shown ${photoList} of the pair to identify.${refNote}
 
-Treat each listing image as a separate view — top, outsole/bottom, medial side, lateral side, heel, toe, tongue, or detail shot. Cross-reference ALL listing angles before identifying. Use the sole for tread and era, sides for stripes and logos, top/toe for model text and colorway.
+Assess EVERY listing photo in exact 1-based order (exclude catalog reference photos). For cover quality, whole means the entire shoe or pair visible; prefer sharp side or three-quarter angle, clean background, no clipping. Do not guess if unsure. Treat each listing image as a separate view — top, outsole/bottom, medial side, lateral side, heel, toe, tongue, or detail shot. Cross-reference ALL listing angles before identifying. Use the sole for tread and era, sides for stripes and logos, top/toe for model text and colorway.
 
 Identify this wrestling shoe from the listing photos.`;
 }

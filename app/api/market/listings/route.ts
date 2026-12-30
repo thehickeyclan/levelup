@@ -1,3 +1,4 @@
+import { encodeSellerNotes } from '@/apps/mobile/lib/listing-presentation';
 import { listingAmountError } from '@/lib/market/fees';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -129,6 +130,7 @@ export async function POST(req: NextRequest) {
     accepts_offers?: boolean;
     open_to_boot?: boolean;
     description?: string;
+    seller_notes?: string;
     weight_class?: string;
     model_year?: number | null;
     wear_state?: string;
@@ -153,6 +155,13 @@ export async function POST(req: NextRequest) {
   const amountError = listingAmountError(isDraft ? null : priceCents, body.shipping_cents);
   if (amountError) return NextResponse.json({ error: amountError }, { status: 400 });
 
+  let description = body.description?.trim() || null;
+  if (body.seller_notes !== undefined) {
+    try { description = encodeSellerNotes(body.seller_notes); }
+    catch (e) { return NextResponse.json({error:(e as Error).message}, {status:400}); }
+  } else if (description?.startsWith('[[guild-seller-notes:v1]]')) {
+    return NextResponse.json({error:'Use the seller notes field.'}, {status:400});
+  }
   const row = {
     tenant_slug: tenant.slug,
     seller_id: user!.id,
@@ -170,7 +179,7 @@ export async function POST(req: NextRequest) {
     open_to_trade: body.open_to_trade ?? false,
     accepts_offers: normalizeListingAcceptsOffers(listingType, priceCents, body.accepts_offers),
     open_to_boot: body.open_to_boot ?? false,
-    description: body.description?.trim() || null,
+    description,
     collector_notes: typeof body.collector_notes === 'string' ? body.collector_notes.trim() || null : null,
     weight_class: body.weight_class || null,
     model_year: body.model_year ?? null,

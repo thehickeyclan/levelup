@@ -1,3 +1,4 @@
+import { recommendCover } from '@/apps/mobile/lib/listing-presentation';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -77,16 +78,18 @@ export async function POST(req: NextRequest) {
   const catalogContext = await getCatalogContext(supabase, brandHint);
   const catalogEntries = await fetchCatalogEntries(supabase, brandHint);
 
+  let coverIds: string[] = [];
   let queryBlocks: Awaited<ReturnType<typeof listingQueryImageBlocks>> | undefined;
   if (listingId) {
     const { data: listingImages } = await supabase
       .from('market_listing_images')
-      .select('storage_path, public_url')
+      .select('id, storage_path, public_url')
       .eq('listing_id', listingId)
       .order('display_order', { ascending: true })
       .limit(6);
     if (listingImages?.length) {
       queryBlocks = await listingQueryImageBlocks(admin, listingImages);
+      if (queryBlocks.length === listingImages.length) coverIds = listingImages.map(row => row.id);
     }
   }
 
@@ -173,6 +176,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     result: parsed,
+    coverRecommendation: recommendCover(coverIds, parsed.cover_assessments ?? []),
     resultId: resultRow?.id ?? null,
     catalogMatchId,
     catalogEnrichment,

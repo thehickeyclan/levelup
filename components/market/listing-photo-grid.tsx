@@ -17,16 +17,21 @@ export function ListingPhotoGrid({
   onImagesChange,
   onUpdateImage,
   onRemove,
+  onCoverChoice,
+  coverDisabled = false,
 }: {
   listingId: string;
   images: ListingImage[];
   onImagesChange: (images: ListingImage[]) => void;
   onUpdateImage: (imageId: string, patch: Partial<MarketListingImageRow>) => void;
+  coverDisabled?: boolean;
+  onCoverChoice?: (id: string) => void;
   onRemove?: (imageId: string) => void | Promise<void>;
 }) {
   const [primaryId, setPrimaryId] = useState<string | null>(null);
 
   async function setAsPrimary(imageId: string) {
+    onCoverChoice?.(imageId);
     if (isPrimaryListingImage(images.find((i) => i.id === imageId)!, images)) return;
     setPrimaryId(imageId);
     try {
@@ -74,11 +79,11 @@ export function ListingPhotoGrid({
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
             ) : null}
-            {!isPrimary ? (
+            {(!isPrimary || onCoverChoice) ? (
               <button
                 type="button"
                 onClick={() => void setAsPrimary(img.id)}
-                disabled={settingThis}
+                disabled={primaryId !== null || coverDisabled}
                 className="mt-1 text-[10px] text-muted-foreground hover:text-accent disabled:opacity-50 flex items-center gap-1"
               >
                 {settingThis ? (
@@ -86,7 +91,7 @@ export function ListingPhotoGrid({
                 ) : (
                   <Star className="h-3 w-3" />
                 )}
-                Set as cover
+                {isPrimary ? "Keep as cover" : "Set as cover"}
               </button>
             ) : null}
             <PhotoCleanToggle listingId={listingId} image={img} onUpdate={onUpdateImage} />

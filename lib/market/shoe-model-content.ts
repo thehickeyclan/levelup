@@ -1,3 +1,4 @@
+import { verifiedModelFacts } from '@/apps/mobile/lib/listing-presentation';
 import { catalogSole } from '@/lib/market/sole-construction';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
@@ -32,6 +33,7 @@ export type ShoeModelAbout = {
   history_text: string | null;
   ai_generated: boolean;
   verified: boolean;
+  verified_facts?: string[];
   source_notes: string | null;
   reference_url: string | null;
 };
@@ -178,7 +180,8 @@ export async function fetchShoeModelAbout(
 ): Promise<ShoeModelAbout | null> {
   const entry = await findCatalogEntry(supabase, brand, model);
   if (!entry) return null;
-  return shoeModelAboutFromRow(entry as Record<string, unknown>, modelYearHint);
+  const about = shoeModelAboutFromRow(entry as Record<string, unknown>, modelYearHint);
+  return about ? {...about, verified_facts: verifiedModelFacts(entry, brand, model)} : null;
 }
 
 async function generateAboutSpecs(

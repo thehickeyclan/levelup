@@ -6,7 +6,7 @@ import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/m
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { descriptionHint, descriptionExample } from '@/apps/mobile/lib/shoe-wizard';
+import { SELLER_NOTES_HINT, SELLER_NOTES_EXAMPLE } from '@/apps/mobile/lib/listing-presentation';
 import { Loader2, Plus, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -128,6 +128,7 @@ export default function EditListingPage() {
   const pipelineRunning = useRef(false);
   const conditionAutoKey = useRef<string | null>(null);
 
+  const [legacyOriginal, setLegacyOriginal] = useState<string | null>(null);
   const [form, setForm] = useState({
     brand: 'Adidas',
     model: '',
@@ -193,6 +194,7 @@ export default function EditListingPage() {
           listingBrand;
         const rawType = String(l.listing_type ?? 'collection');
         setHasCollectorNotes(Boolean(String(l.collector_notes ?? '').trim()));
+        setLegacyOriginal(l.description_provenance === "legacy" ? String(l.legacy_description ?? l.description ?? "") : null);
         setForm({
           brand: resolvedBrand,
           model: String(l.model ?? ''),
@@ -210,7 +212,7 @@ export default function EditListingPage() {
             l.price_cents != null ? String(Number(l.price_cents) / 100) : '',
           shipping_cents:
             l.shipping_cents != null ? String(Number(l.shipping_cents) / 100) : '10',
-          description: String(l.description ?? ''),
+          description: String(l.seller_notes_review ?? l.seller_notes ?? ''),
           collector_notes: String(l.collector_notes ?? ''),
           rarity: normalizeMarketRarity(l.rarity as string | null) ?? '',
           weight_class: String(l.weight_class ?? ''),
@@ -310,7 +312,7 @@ export default function EditListingPage() {
         form.listing_type === 'collection' || form.listing_type === 'sell'
           ? form.accepts_offers !== false
           : false,
-      description: form.description,
+      ...(legacyOriginal === null ? {seller_notes: form.description} : {}),
       collector_notes: form.collector_notes.trim() || null,
       price_cents:
         form.listing_type === 'sell'
@@ -685,7 +687,6 @@ export default function EditListingPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...savePayload(),
-          description: form.description.trim(),
           status: status === 'draft' || publishArchived ? 'active' : status,
         }),
       });
@@ -1148,15 +1149,15 @@ export default function EditListingPage() {
       ) : null}
 
       <div>
-        <Label htmlFor="pair-note">About this pair (optional)</Label>
-        <p className="text-xs text-muted-foreground">{descriptionHint}</p>
-        <textarea
+        <Label htmlFor="pair-note">Seller notes (optional)</Label>
+        <p className="text-xs text-muted-foreground">{SELLER_NOTES_HINT}</p>
+        {legacyOriginal !== null ? <details><summary>Review original privately</summary><p className="whitespace-pre-wrap break-words">{legacyOriginal}</p><p className="text-sm">The original is preserved. Use the listing detail to draft separate notes.</p></details> : <textarea
           id="pair-note"
           className="w-full min-h-[90px] rounded-md border border-input bg-background px-3 py-2 text-base mt-1"
           value={form.description}
           onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-          placeholder={descriptionExample}
-        />
+          placeholder={SELLER_NOTES_EXAMPLE}
+        />}
       </div>
 
       {hasCollectorNotes && <div>

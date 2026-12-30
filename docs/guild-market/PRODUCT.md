@@ -67,3 +67,6 @@ Show the listing cover beside the model, size and price or availability. The who
 ### Native opening experience (December 29 — candidate, not distributed)
 
 Market is the useful first screen for guests and signed-in wrestlers/families; coaches retain business Home. The family training Home remains a tab. Search and Buy Now/Trade/Offers lead into real recent listings; My Vault, Saved, Training, stories and account actions use existing routes. Respect explicit listing and booking links before any default. The opening mark is black/gold and only shown during actual startup, not a separate marketing screen.
+
+### Listing presentation — private draft
+Strongest actual photo first across cover consumers; seller controls always win. Seller notes (exact words) first, short verified About this shoe facts second. No public AI prose, invented provenance, or auto rewriting existing descriptions. Missing verified facts may be omitted. Legacy originals remain intact; separate notes require seller review.

@@ -3,6 +3,7 @@ import { requiredListingPhotos } from './listing-photo-policy';
 import { stripSellerPrivateListingFields } from './listing-private-fields';
 import { mapTradeListingReview, TRADE_LISTING_REVIEW_SELECT } from './trade-listing-review';
 import { getSellerProfile, sellerFallbackDisplayName } from './seller';
+import { encodeSellerNotes } from '@/apps/mobile/lib/listing-presentation';
 import { safeShoeDraft } from '../../apps/mobile/lib/shoe-copy';
 
 const pair = {
@@ -39,6 +40,10 @@ describe('seller facts', () => {
     expect(trade.condition).toBe('good');
     expect(JSON.stringify(trade)).not.toMatch(/private|summary|score/);
     expect(TRADE_LISTING_REVIEW_SELECT).not.toContain('market_ai_analysis');
+  });
+  it('only shows attested notes in trade review, never metadata or uncertain copy', () => {
+    expect(mapTradeListingReview({...pair,description: 'Unverified legacy copy'}).description).toBeNull();
+    expect(mapTradeListingReview({...pair,description: encodeSellerNotes('Original laces.')}).description).toBe('Original laces.');
   });
   it('uses one stable public alias without family data or an account prefix', async () => {
     const id = 'abcdef01-1234-5678-9012-123456789012';

@@ -1,4 +1,4 @@
-import { sanitizeBuyerListingDescription } from './sanitize-listing-description';
+import { readSellerNotes } from '@/apps/mobile/lib/listing-presentation';
 import {
   listingHeroImageUrl,
   type MarketListingImageRow,
@@ -50,7 +50,7 @@ export function mapTradeListingReview(row: ListingRow): TradeOfferListingReview 
     wear_state: wearState,
     condition: row.condition,
     condition_label: listingConditionDisplay(wearState, row.condition),
-    description: sanitizeBuyerListingDescription(row.description, row.model) || null,
+    description: readSellerNotes(row.description).seller_notes || null,
     image_urls: imageUrls.length ? imageUrls : primaryListingImageUrl(images) ? [primaryListingImageUrl(images)!] : [],
   };
 }

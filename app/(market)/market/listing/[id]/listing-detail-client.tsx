@@ -14,7 +14,6 @@ import { ArrowLeft, MessageCircle, Heart, Share2, ChevronLeft, ChevronRight, X, 
 import { Button } from '@/components/ui/button';
 import { ListingSellerCard } from '@/components/market/listing-seller-card';
 import { listingConditionDisplay } from '@/lib/market/wear-state';
-import { sanitizeBuyerListingDescription } from '@/lib/market/sanitize-listing-description';
 import { listingHeroImageUrl, type MarketListingImageRow } from '@/lib/market/listing-images';
 import { resolveSellerDisplayName } from '@/lib/market/seller';
 import { formatListingColorLabel } from '@/lib/market/color-family';
@@ -390,7 +389,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
   const pairSize = sizeSuffix(selectedSizeUs ?? preferredSize);
   const askPath = '/market/listing/' + id + '/offer' + pairSize;
   const signIn = '/login?redirect=' + encodeURIComponent(askPath);
-  const description = sanitizeBuyerListingDescription(l.description as string, displayTitle);
+  const description = typeof l.seller_notes === 'string' ? l.seller_notes : '';
   const title = [l.brand, displayTitle].filter(Boolean).join(' ');
   const status = !isActive
     ? String(l.status).replaceAll('_', ' ')
@@ -715,8 +714,13 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
               id={id}
               text={description}
               editable={canEdit && !l.reserved}
-              original={String(l.description ?? '')}
+              original={String(l.legacy_description ?? l.seller_notes_review ?? description)}
+              legacy={l.description_provenance === 'legacy'}
             />
+            {Array.isArray(l.model_facts) && l.model_facts.length > 0 && <section>
+              <h2 className="text-lg font-semibold">About this shoe</h2>
+              <ul className="mt-2 space-y-1 text-sm text-neutral-300">{(l.model_facts as string[]).map(fact => <li key={fact}>{fact}</li>)}</ul>
+            </section>}
             <h2 className="text-lg font-semibold">Public questions</h2>
             {sellerId && (
               <ListingQaSection

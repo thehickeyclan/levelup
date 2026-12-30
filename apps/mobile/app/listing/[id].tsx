@@ -1,6 +1,6 @@
 import { requestedSize, selectInStock, sizeSuffix } from '@/lib/market-intent';
 import { Ionicons } from '@expo/vector-icons';
-import { descriptionHint } from '@/lib/shoe-wizard';
+import { SELLER_NOTES_HINT } from '@/lib/listing-presentation';
 import { Protection } from '@/components/protection';
 import { dealOptions } from '@/lib/market-guide';
 import { VaultSharePanel } from '@/components/vault-share-panel';
@@ -57,6 +57,11 @@ type Listing = {
   model?: string | null;
   price_cents?: number | null;
   description?: string | null;
+  seller_notes?: string | null;
+  description_provenance?: 'seller' | 'legacy' | 'empty';
+  legacy_description?: string;
+  seller_notes_review?: string;
+  model_facts?: string[];
   primary_image_url?: string | null;
   market_listing_images?: {
     id: string;
@@ -304,15 +309,16 @@ export default function ListingDetailScreen() {
           {seller.id ? <Text style={styles.sellerViewLink}>View ›</Text> : null}
         </Pressable>
       ) : null}
-      {listing.description || editDescription ? (
+      {listing.seller_notes || editDescription ? (
         <View style={styles.descriptionCard}>
-          <Text style={styles.sectionLabel}>DESCRIPTION</Text>
+          <Text style={styles.sectionLabel}>Seller notes</Text>
           {editDescription ? (
             <OwnerDescription key={listing.id} listing={listing} saved={description =>
-              setListing(current => current?.id === listing.id ? { ...current, description } : current)} />
-          ) : <Text style={styles.body}>{listing.description}</Text>}
+              setListing(current => current?.id === listing.id ? { ...current, seller_notes: description, description } : current)} />
+          ) : <Text style={styles.body}>{listing.seller_notes}</Text>}
         </View>
       ) : null}
+      {!!listing.model_facts?.length && <View style={styles.descriptionCard}><Text style={styles.sectionLabel}>About this shoe</Text>{listing.model_facts.map(fact => <Text key={fact} style={styles.body}>{fact}</Text>)}</View>}
     </>
   );
   return (
@@ -999,10 +1005,10 @@ function OwnerDescription({ listing, saved }: { listing: Listing; saved: (value:
     try {
       const result = await apiFetch<{ listing: Listing }>('/api/market/listings/' + listing.id, {
         method: 'PATCH',
-        body: JSON.stringify({ description: draft.trim() || null }),
+        body: JSON.stringify({ seller_notes: draft }),
       });
       if (result.listing.id !== listing.id) throw new Error('Check this pair and try again.');
-      saved(result.listing.description ?? '');
+      saved(result.listing.seller_notes ?? '');
       setDraft(null);
     } catch (error) {
       Alert.alert('Could not save description', error instanceof Error ? error.message : 'Please try again.');
@@ -1010,21 +1016,26 @@ function OwnerDescription({ listing, saved }: { listing: Listing; saved: (value:
       setSaving(false);
     }
   }
+  if (listing.description_provenance === 'legacy') return <>
+    <Text style={styles.body}>Original description needs review. It is not shown as seller notes.</Text>
+    <Pressable accessibilityRole="button" style={styles.utilityButton} onPress={() => setDraft(draft === null ? '' : null)}><Text style={styles.utilityButtonText}>{draft === null ? 'Review original privately' : 'Close review'}</Text></Pressable>
+    {draft !== null && <><Text style={styles.body}>{listing.legacy_description}</Text><TextInput accessibilityLabel="Draft notes, not saved" style={styles.askInput} multiline value={draft} onChangeText={setDraft}/><Text style={styles.askHelp}>Saving requires preserving the original separately.</Text></>}
+  </>;
   if (draft === null) return (
     <>
-      <Text style={styles.body}>{listing.description}</Text>
-      <Pressable accessibilityRole="button" style={styles.utilityButton} onPress={() => setDraft(listing.description ?? '')}>
-        <Text style={styles.utilityButtonText}>{listing.description ? 'Edit description' : 'Add description'}</Text>
+      <Text style={styles.body}>{listing.seller_notes}</Text>
+      <Pressable accessibilityRole="button" style={styles.utilityButton} onPress={() => setDraft(listing.seller_notes_review ?? listing.seller_notes ?? '')}>
+        <Text style={styles.utilityButtonText}>{listing.seller_notes ? 'Edit notes' : 'Add notes'}</Text>
       </Pressable>
     </>
   );
   return (
     <>
-      <Text style={styles.askHelp}>{descriptionHint}</Text>
-      <TextInput accessibilityLabel="Description" multiline autoFocus editable={!saving} value={draft}
+      <Text style={styles.askHelp}>{SELLER_NOTES_HINT}</Text>
+      <TextInput accessibilityLabel="Seller notes" multiline autoFocus editable={!saving} value={draft}
         onChangeText={setDraft} style={styles.askInput} />
       <Pressable accessibilityRole="button" disabled={saving} style={styles.utilityButton} onPress={submit}>
-        <Text style={styles.utilityButtonText}>{saving ? 'Saving…' : 'Save description'}</Text>
+        <Text style={styles.utilityButtonText}>{saving ? 'Saving…' : 'Save notes'}</Text>
       </Pressable>
       <Pressable accessibilityRole="button" disabled={saving} style={styles.utilityButton} onPress={() => setDraft(null)}>
         <Text style={styles.utilityButtonText}>Cancel</Text>

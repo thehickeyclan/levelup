@@ -16,6 +16,12 @@ export const ShoeIdResultSchema = z.object({
   value_high_cents: z.number().int(),
   collector_notes: z.string(),
   catalog_matched: z.boolean(),
+  cover_assessments: z.array(z.object({
+    photo: z.number().int().min(1).max(6),
+    view: z.enum(['side','three_quarter','top','sole','heel','tag','detail','unknown']),
+    sharp: z.boolean(), whole: z.boolean(), clean_background: z.boolean(),
+    clipped: z.boolean(), confidence: z.number().min(0).max(1),
+  })).max(6).optional().catch(undefined),
 });
 
 export type ShoeIdResult = z.infer<typeof ShoeIdResultSchema>;

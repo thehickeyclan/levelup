@@ -1,5 +1,5 @@
+import { encodeSellerNotes, readSellerNotes, preservedLegacyDescription } from '@/apps/mobile/lib/listing-presentation';
 import { listingAmountError } from '@/lib/market/fees';
-import { correctCombatCopy } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient, createAdminClientIfAvailable } from '@/lib/supabase/admin';
 import { requireMarketUser, optionalMarketUser } from '@/lib/market/auth';
@@ -218,9 +218,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     const brand = String(listing.brand ?? '').trim();
     const model = String(listing.model ?? '').trim();
-    if (typeof listing.description === 'string') {
-      listing.description = correctCombatCopy(brand, model, listing.description, listing.disclosure_tags);
-    }
+    const notes = readSellerNotes(listing.description, isOwner);
     const publicListing = isOwner
       ? { ...listing, views_count: displayViews, ai_assisted: aiAssisted }
       : {
@@ -304,6 +302,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({
       listing: {
         ...publicListing,
+        ...notes,
+        description: notes.seller_notes ?? (isOwner ? notes.legacy_description ?? notes.seller_notes_review ?? null : null),
+        model_facts: shoeAbout?.verified_facts ?? [],
         reserved: Boolean(listing.locked_buyer_id),
         reservedForViewer: !!user && user.id === listing.locked_buyer_id,
         locked_buyer_id: undefined,
@@ -330,7 +331,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         mode_blocked_reason: modeConstraints?.blocked_reason ?? null,
         active_trade_id: modeConstraints?.active_trade_id ?? null,
       },
-    });
+    }, {headers: {"Cache-Control":"private, no-store"}});
   } catch (err) {
     console.error('GET listing:', err);
     return NextResponse.json({ error: 'Could not load listing' }, { status: 500 });
@@ -347,7 +348,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   let existingResult = await supabase
     .from('market_listings')
     .select(
-      'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, open_to_trade, open_to_boot, rarity, accepts_offers',
+      'seller_id, locked_buyer_id, status, listing_type, title, brand, model, description, price_cents, wear_state, open_to_trade, open_to_boot, rarity, accepts_offers',
     )
     .eq('tenant_slug', tenant.slug)
     .eq('id', id)
@@ -357,7 +358,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     existingResult = await supabase
       .from('market_listings')
       .select(
-        'seller_id, locked_buyer_id, status, listing_type, title, brand, model, price_cents, wear_state, open_to_trade, open_to_boot, rarity',
+        'seller_id, locked_buyer_id, status, listing_type, title, brand, model, description, price_cents, wear_state, open_to_trade, open_to_boot, rarity',
       )
       .eq('tenant_slug', tenant.slug)
       .eq('id', id)
@@ -403,6 +404,28 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const updates: Record<string, unknown> = {};
   for (const key of allowed) {
     if (body[key] !== undefined) updates[key] = body[key];
+  }
+
+  const priorNotes = readSellerNotes(existing.description, true);
+  if (body.seller_notes !== undefined) {
+    // Legacy original remains untouched until a durable private archive is approved.
+    if (priorNotes.description_provenance === 'legacy' && existing.status !== 'draft')
+      return NextResponse.json({error:'Original description needs a separate review before replacing it.'}, {status:409});
+    try { updates.description = encodeSellerNotes(body.seller_notes); }
+    catch (e) { return NextResponse.json({error: (e as Error).message}, {status:400}); }
+  } else if ('description' in updates) {
+    // Legacy clients must not overwrite an attested note or relabel mixed text.
+    if (priorNotes.description_provenance === 'seller') {
+      if (updates.description !== priorNotes.seller_notes && updates.description !== existing.description)
+        return NextResponse.json({error:'Edit seller notes using the updated listing screen.'}, {status:409});
+      delete updates.description;
+    } else if (priorNotes.description_provenance === 'legacy' && existing.status !== 'draft') {
+      if (!preservedLegacyDescription(existing.description, updates.description))
+        return NextResponse.json({error:'Original description needs a separate review before replacing it.'}, {status:409});
+      delete updates.description;
+    } else if (typeof updates.description === 'string' && updates.description.startsWith('[[guild-seller-notes:v1]]')) {
+      return NextResponse.json({error:'Use the seller notes field.'}, {status:400});
+    }
   }
 
   if (typeof updates.collector_notes === 'string') {
@@ -553,7 +576,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
   }
 
-  return NextResponse.json({ listing: data });
+  const savedNotes = readSellerNotes(data.description, true);
+  return NextResponse.json({ listing: {...data, ...savedNotes,
+    description: savedNotes.seller_notes ?? savedNotes.legacy_description ?? savedNotes.seller_notes_review ?? null} });
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

@@ -1,8 +1,6 @@
+import { applicableCover, SELLER_NOTES_HINT, SELLER_NOTES_EXAMPLE, type CoverRecommendation } from '@/lib/listing-presentation';
 import { earnings } from '@/lib/market-guide';
 import {
-  descriptionHint,
-  descriptionExample,
-  pairDescription,
   listingSummary,
   samePhotoOrder,
   shoeSize,
@@ -75,6 +73,7 @@ type ConditionResponse = {
   warning?: string;
 };
 type ShoeIdResponse = {
+  coverRecommendation?: CoverRecommendation | null;
   result?: {
     size_us_men?: number | null;
     confidence?: number;
@@ -138,6 +137,7 @@ export default function AddShoeScreen() {
   const submitted = useRef(false);
   const scroll = useRef<ScrollView>(null);
   const lastPhotos = useRef('');
+  const explicitCover = useRef(false);
   const lastDetails = useRef('');
 
   const [uploadedImages, setUploadedImages] = useState<UploadedListingImage[]>([]);
@@ -254,7 +254,9 @@ export default function AddShoeScreen() {
     }
   }
   async function makeCover(index: number) {
-    if (index === 0 || busy) return;
+    if (busy) return;
+    explicitCover.current = true;
+    if (index === 0) return;
     setChangingPhotos(true);
     try {
       if (uploadedImages.length) {
@@ -320,7 +322,7 @@ export default function AddShoeScreen() {
     }
   }
 
-  const publicCopy = pairDescription(description, wearState === 'used' ? aiSellerNote : '');
+  const publicCopy = description;
   function listingPayload(status?: 'active') {
     const numericSize = Number(size);
     const numericPrice = Number(price);
@@ -347,7 +349,7 @@ export default function AddShoeScreen() {
       open_to_trade: listingType === 'trade' || (listingType === 'sell' && openToTrade),
       condition_source: wearState === 'used' ? (conditionSource ?? 'ai') : wearState ? 'seller' : null,
       accepts_offers: listingType !== 'trade' && acceptsOffers,
-      description: publicCopy || null,
+      seller_notes: publicCopy,
       disclosure_tags: disclosureTags,
     };
   }
@@ -431,7 +433,7 @@ export default function AddShoeScreen() {
 
     // Cover photo only: it's what buyers see in the Market grid, and each
     // clean costs a remove.bg credit — one per listing keeps the budget sane.
-    if (cleanBackground && imageRows.length && !imageRows[0].clean_public_url && !requireIdentity) {
+    if (cleanBackground && imageRows.length && !imageRows[0].clean_public_url && requireIdentity) {
       setUploadProgress('Cleaning the cover photo background…');
       imageRows[0] = await cleanUploadedImage(listingId, imageRows[0], cleanFailures);
     }
@@ -475,6 +477,16 @@ export default function AddShoeScreen() {
           modelHint: model.trim() || undefined,
         }),
       });
+      const coverId = applicableCover(idResult.coverRecommendation, imageRows.map(row => row.id), explicitCover.current);
+      if (coverId) {
+        const index = imageRows.findIndex(row => row.id === coverId);
+        const result = await apiFetch<{images: {id:string}[]}>(`/api/market/listings/${listingId}/images/${coverId}/primary`, {method:'POST'});
+        if (result.images?.[0]?.id === coverId) {
+          setUploadedImages([imageRows[index], ...imageRows.filter((_,i) => i !== index)]);
+          setPhotos(rows => [rows[index], ...rows.filter((_,i) => i !== index)]);
+          lastPhotos.current = result.images.map(row => row.id).join(',');
+        }
+      }
       const guessBrand = idResult.result?.brand?.trim() || '';
       const guessModel = idResult.result?.model?.trim() || '';
       const guessColorway = idResult.result?.colorway?.trim() || '';
@@ -525,7 +537,7 @@ export default function AddShoeScreen() {
           size: Number(size),
           condition,
           listing_type: listingType,
-          description: description.trim() || undefined,
+          // Seller notes stay separate from AI writing requests.
           seller_note: wearState === 'used' ? aiSellerNote.trim() || undefined : undefined,
           disclosure_tags: disclosureTags,
         }),
@@ -776,7 +788,7 @@ export default function AddShoeScreen() {
                   </>
                 )}
                 {photos.map((photo, index) => (
-                  <Pressable key={`${photo.uri}-${index}`} onPress={() => makeCover(index)}>
+                  <Pressable key={`${photo.uri}-${index}`} accessibilityRole="button" accessibilityLabel={index === 0 ? "Keep as cover" : `Set photo ${index+1} as cover`} onPress={() => makeCover(index)}>
                     <Image source={{ uri: photo.uri }} style={styles.photo} />
                     {index === 0 ? (
                       <View style={styles.coverBadge}>
@@ -918,14 +930,14 @@ export default function AddShoeScreen() {
                   ))}
                 </View>
               )}
-              <Text style={styles.label}>About this pair (optional)</Text>
-              <Text style={styles.sub}>{descriptionHint}</Text>
+              <Text style={styles.label}>Seller notes (optional)</Text>
+              <Text style={styles.sub}>{SELLER_NOTES_HINT}</Text>
               <TextInput
-                accessibilityLabel="About this pair (optional)"
+                accessibilityLabel="Seller notes (optional)"
                 multiline
                 value={description}
                 onChangeText={setDescription}
-                placeholder={descriptionExample}
+                placeholder={SELLER_NOTES_EXAMPLE}
                 placeholderTextColor={colors.textSecondary}
                 style={[styles.input, styles.textarea]}
               />

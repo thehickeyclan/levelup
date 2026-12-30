@@ -1,8 +1,10 @@
+import type { CoverRecommendation } from '@/apps/mobile/lib/listing-presentation';
 import type { ShoeIdResult } from '@/lib/market/shoe-id/schemas';
 import type { ListingEnrichment } from '@/lib/market/catalog-listing-enrich';
 
 export type IdentifyListingShoeResponse = {
   result: ShoeIdResult;
+  coverRecommendation?: CoverRecommendation | null;
   resultId: string | null;
   catalogMatchId: string | null;
   catalogEnrichment: ListingEnrichment | null;

@@ -1,4 +1,4 @@
-import { separateShippingNotice, shippingQuoteUnavailable } from '@/lib/separate-shipping';
+import { separateShippingNotice, shippingAvailabilityCopy } from '@/lib/separate-shipping';
 import { requestedSize, selectInStock, sizeSuffix } from '@/lib/market-intent';
 import { Ionicons } from '@expo/vector-icons';
 import { descriptionHint } from '@/lib/shoe-wizard';
@@ -237,7 +237,7 @@ export default function ListingDetailScreen() {
   }
 
   function buyNow() {
-    Alert.alert('Shipping & checkout', separateShippingNotice+' '+shippingQuoteUnavailable);
+    Alert.alert('Shipping & checkout', separateShippingNotice+' '+shippingAvailabilityCopy(canMakeOffer && takesOffers(pair)));
   }
 
   async function shareListing() {

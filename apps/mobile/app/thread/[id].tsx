@@ -61,11 +61,11 @@ function displayBody(body: string): string {
 }
 
 export default function ThreadScreen() {
-  const { id, draft } = useLocalSearchParams<{ id: string; draft?: string }>();
-  return <Conversation key={id} id={id} initialDraft={draft} />;
+  const { id, draft, question } = useLocalSearchParams<{ id: string; draft?: string; question?: string }>();
+  return <Conversation key={id} id={id} initialDraft={draft} questionId={question} />;
 }
 
-function Conversation({ id, initialDraft }: { id: string; initialDraft?: string }) {
+function Conversation({ id, initialDraft, questionId }: { id: string; initialDraft?: string; questionId?: string }) {
   const router = useRouter();
   const [kind, setKind] = useState<string>();
   const [isSeller, setIsSeller] = useState(false);
@@ -81,6 +81,8 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
     typeof initialDraft === 'string' ? initialDraft.slice(0, 1000) : '',
   );
   const [sending, setSending] = useState(false);
+  const [publicComposer, setPublicComposer] = useState(false);
+  const sendLock = useRef(false);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
   const listRef = useRef<FlatList<Message>>(null);
 
@@ -162,7 +164,8 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
 
   const send = useCallback(async () => {
     const body = draft.trim();
-    if (!kind || !id || !body || sending) return;
+    if (!kind || !id || !body || sendLock.current || (isPublic && !publicComposer)) return;
+    sendLock.current = true;
     setSending(true);
     setError(null);
     try {
@@ -177,9 +180,10 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not send message');
     } finally {
+      sendLock.current = false;
       setSending(false);
     }
-  }, [draft, id, kind, load, sending]);
+  }, [draft, id, kind, load, isPublic, publicComposer]);
 
   useEffect(() => {
     void load();
@@ -319,7 +323,12 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
         data={messages}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={() => {
+          const index = questionId ? messages.findIndex((m) => m.id === questionId) : -1;
+          if (index >= 0) listRef.current?.scrollToIndex({ index, animated: false });
+          else listRef.current?.scrollToEnd({ animated: false });
+        }}
+        onScrollToIndexFailed={({ averageItemLength, index }) => listRef.current?.scrollToOffset({ offset: averageItemLength * index, animated: false })}
         ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : null}
         renderItem={({ item }) => {
           const own = item.sender_id === user?.id;
@@ -337,7 +346,7 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
                   <View style={styles.newLine} />
                 </View>
               ) : null}
-              <View style={[styles.messageRow, own && styles.messageRowOwn]}>
+              <View style={[styles.messageRow, own && styles.messageRowOwn, item.id === questionId && { borderWidth: 1, borderColor: colors.accent, borderRadius: 8, padding: 4 }]}>
                 <Text style={[styles.sender, own && styles.senderOwn]}>
                   {own ? 'You' : (item.sender_name ?? 'Member')}
                 </Text>
@@ -402,6 +411,11 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
             <Text style={styles.offerRowText}>Private DM to seller</Text>
           </Pressable>
         )}
+        {isPublic && !publicComposer ? (
+          <Pressable style={styles.offerRow} onPress={() => setPublicComposer(true)}>
+            <Text style={styles.offerRowText}>Write a public reply</Text>
+          </Pressable>
+        ) : <>
         <Text style={styles.channelHint}>
           {isPublic
             ? 'Public on this listing. Keep contact details private.'
@@ -441,6 +455,8 @@ function Conversation({ id, initialDraft }: { id: string; initialDraft?: string 
             )}
           </Pressable>
         </View>
+        {isPublic && <Pressable style={styles.offerRow} onPress={() => setPublicComposer(false)}><Text style={styles.offerRowText}>Close public reply</Text></Pressable>}
+        </>}
       </View>
     </KeyboardAvoidingView>
   );

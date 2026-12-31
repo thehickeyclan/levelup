@@ -41,8 +41,8 @@ it('opens a single shoe conversation with its own photo, size, color and listing
 });
 it('marks listing replies public before composing and shows only one listing link', () => {
   const html = renderToStaticMarkup(React.createElement(InboxConversation, { row: question, currentUserId: 'seller' }));
-  expect(html).toContain('Public on this listing');
-  expect(html).toContain('Post public reply');
+  expect(html).toContain('Write a public reply');
+  expect(html).not.toContain('Post public reply');
   expect(html.match(/href="\/market\/listing\/shoe"/g)).toHaveLength(1);
 });
 it('resets draft, messages and subscriptions when the destination changes', () => {
@@ -88,8 +88,16 @@ it('keeps the audience visible on both send buttons and never shares a draft bet
   expect(render(dm)).toContain('Send DM');
   expect(render(dm)).toContain('Private DM');
   expect(render(dm)).not.toContain('Post publicly');
-  expect(render(question)).toContain('Post publicly');
+  expect(render(question)).toContain('Write a public reply');
   expect(render(question)).not.toContain('Send DM');
   expect(MessageThread({threadId: dm.id, currentUserId: 'buyer', privateListing: true}).key)
     .not.toBe(MessageThread({threadId: question.id, currentUserId: 'buyer', isPublic: true}).key);
+});
+
+it('leads a private listing conversation with public alias, separate shoe context, and private audience', () => {
+  const dm = { ...pair, thread_type: 'listing_dm', public_alias: '@IronFalcon12345', href: '/messages?thread=private' };
+  const html = renderToStaticMarkup(React.createElement(InboxConversation, { row: dm, currentUserId: 'seller' }));
+  expect(html.indexOf('@IronFalcon12345')).toBeLessThan(html.indexOf('Test pair'));
+  expect(html).toContain('Private DM');
+  expect(html).not.toContain('Write a public reply');
 });

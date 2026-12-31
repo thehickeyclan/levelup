@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validListingDMIdentity, isListingDM, openListingDM, verifyListingDM } from './listing-dm';
+import { sellerFallbackDisplayName } from '@/lib/market/seller';
+import { loadThreadMessages, findThreadIdByContext } from '@/lib/guild-messaging';
 import { threadKind } from '@/apps/mobile/lib/inbox-display';
 
 import { NextRequest } from 'next/server';
@@ -125,6 +127,26 @@ describe('private messages about a pair', () => {
     expect(rows.guild_threads[0].participant_ids).toEqual(['seller', 'a', 'b']);
     expect(rows.guild_messages).toHaveLength(1);
   });
+  it('routes each of two public authors into separate private chats without posting', async () => {
+    const { rows, open, db } = fixture();
+    const otherQuestion = 'fedcba98-0000-4000-9000-000000000004';
+    rows.guild_messages.push({ id: otherQuestion, thread_id: 'public', sender_id: 'b' });
+    const a = await open('seller', listing, question);
+    const b = await open('seller', listing, otherQuestion);
+    expect(a).not.toBe(b);
+    expect(rows.guild_threads.find(t => t.id === a)?.participant_ids).toEqual(['a','seller']);
+    expect(rows.guild_threads.find(t => t.id === b)?.participant_ids).toEqual(['b','seller']);
+    expect(rows.guild_messages).toHaveLength(2);
+    const messages = await loadThreadMessages(db, 'public', { marketIdentity: true, nameClient: { from() { throw new Error('No profile lookup'); } } as any });
+    expect(messages.map(m => [m.sender_name,m.sender_photo_url])).toEqual([[sellerFallbackDisplayName('a'),null],[sellerFallbackDisplayName('b'),null]]);
+  });
+  it('only resolves the same-tenant explicitly public listing Q&A', async () => {
+    const { rows, db } = fixture();
+    expect(await findThreadIdByContext(db, 'listing_qa', { listingId: listing, tenantSlug: tenant })).toBe('public');
+    expect(await findThreadIdByContext(db, 'listing_qa', { listingId: listing, tenantSlug: 'other' })).toBeNull();
+    rows.guild_threads[0].is_public = false;
+    expect(await findThreadIdByContext(db, 'listing_qa', { listingId: listing, tenantSlug: tenant })).toBeNull();
+  });
   it('cannot redirect a seller reply to a different shoe, private thread or supplied buyer', async () => {
     const { open, rows } = fixture();
     await expect(open('seller', listing2, question)).rejects.toThrow();
@@ -198,7 +220,7 @@ it('routes buyer and seller replies to the same pair while excluding a third acc
     is_seller: true,
     unread: 1,
     is_public: false,
-    messages: [{ body: 'Buyer question' }],
+    messages: [{ body: 'Buyer question', sender_name: sellerFallbackDisplayName('a'), sender_photo_url: null }],
   });
   expect((await post('Seller answer')).status).toBe(200);
   viewer = 'a';

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { verifyListingDM } from '@/lib/market/listing-dm';
 import { createNotification } from '@/lib/notifications';
-import { formatSellerDisplayName } from '@/lib/market/seller';
+import { formatSellerDisplayName, sellerFallbackDisplayName } from '@/lib/market/seller';
 import { normalizePhone, sendSms } from '@/lib/twilio';
 import { MESSAGES_HOME_PATH } from '@/lib/in-app-messaging';
 import { parseNotificationPreferences } from '@/lib/notification-preferences';
@@ -155,6 +155,10 @@ export async function findOrCreateThread(
   else if (params.listingId) query = query.eq('listing_id', params.listingId);
   else throw new Error('Thread context id required');
 
+  if (params.threadType === 'listing_qa') {
+    if (!params.isPublic || !params.listingId) throw new Error('Public listing required');
+    query = query.eq('tenant_slug', params.tenantSlug).eq('is_public', true);
+  }
   const { data: existingRows, error: existingError } = await query.limit(1);
   if (existingError) throw new Error(existingError.message);
   const existing = existingRows?.[0];
@@ -164,10 +168,9 @@ export async function findOrCreateThread(
       ...participants,
     ]);
     if (merged.length !== ((existing.participant_ids as string[]) ?? []).length) {
-      await supabase
-        .from('guild_threads')
-        .update({ participant_ids: merged })
-        .eq('id', existing.id);
+      let update = supabase.from('guild_threads').update({ participant_ids: merged }).eq('id', existing.id);
+      if (params.threadType === 'listing_qa') update = update.eq('tenant_slug', params.tenantSlug).eq('is_public', true);
+      await update;
     }
     return existing.id as string;
   }
@@ -199,6 +202,7 @@ export async function findThreadIdByContext(
   threadType: GuildThreadType,
   context: {
     listingId?: string;
+    tenantSlug?: string;
     offerId?: string;
     tradeId?: string;
     orderId?: string;
@@ -213,6 +217,10 @@ export async function findThreadIdByContext(
   else if (context.listingId) query = query.eq('listing_id', context.listingId);
   else return null;
 
+  if (threadType === 'listing_qa') {
+    if (!context.tenantSlug || !context.listingId) return null;
+    query = query.eq('tenant_slug', context.tenantSlug).eq('is_public', true);
+  }
   const { data } = await query.maybeSingle();
   return (data?.id as string) ?? null;
 }
@@ -268,7 +276,7 @@ export async function getThreadUnreadCount(
 export async function loadThreadMessages(
   supabase: SupabaseClient,
   threadId: string,
-  options?: { nameClient?: SupabaseClient }
+  options?: { nameClient?: SupabaseClient; marketIdentity?: boolean }
 ): Promise<GuildMessageRow[]> {
   const { data: rows } = await supabase
     .from('guild_messages')
@@ -278,7 +286,11 @@ export async function loadThreadMessages(
 
   const messages = rows ?? [];
   const senderIds = [...new Set(messages.map((m) => m.sender_id as string))];
-  const profileMap = await resolveSenderProfiles(options?.nameClient ?? supabase, senderIds);
+  // Market conversations use the same public identity as storefronts. Never look up
+  // family names or athlete portraits for these messages.
+  const profileMap = options?.marketIdentity
+    ? new Map(senderIds.map((id) => [id, { name: sellerFallbackDisplayName(id), photo_url: null }]))
+    : await resolveSenderProfiles(options?.nameClient ?? supabase, senderIds);
 
   return messages.map((m) => {
     const senderId = m.sender_id as string;

@@ -25,12 +25,12 @@ export async function GET(
     const admin = createAdminClient(tenant.slug);
     const { findThreadIdByContext, loadThreadMessages } = await import('@/lib/guild-messaging');
 
-    const threadId = await findThreadIdByContext(admin, 'listing_qa', { listingId });
+    const threadId = await findThreadIdByContext(admin, 'listing_qa', { listingId, tenantSlug: tenant.slug });
     if (!threadId) {
       return NextResponse.json({ thread_id: null, messages: [] });
     }
 
-    const messages = await loadThreadMessages(supabase, threadId, { nameClient: admin });
+    const messages = await loadThreadMessages(supabase, threadId, { marketIdentity: true });
     return NextResponse.json({
       thread_id: threadId,
       messages,

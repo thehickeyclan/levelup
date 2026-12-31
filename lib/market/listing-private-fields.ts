@@ -13,6 +13,9 @@ export const SELLER_PRIVATE_LISTING_FIELDS = [
   'cosmetic_score',
   'cosmetic_summary',
   'listing_tip',
+  'pending_offer_count',
+  'offer_count',
+  'offers_count',
 ] as const;
 
 export type SellerPrivateListingField = (typeof SELLER_PRIVATE_LISTING_FIELDS)[number];

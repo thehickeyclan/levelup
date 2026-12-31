@@ -41,7 +41,6 @@ export type MarketBrowseListing = {
   created_at: string;
   views_count: number;
   heart_count: number;
-  pending_offer_count: number;
   rarity: MarketRarity | null;
 };
 
@@ -173,19 +172,9 @@ export async function fetchMarketBrowseListings(
   const listingIds = rows.map((r) => r.id);
   const sellerIds = [...new Set(rows.map((r) => r.seller_id))];
   const sellerNames = new Map<string, string>();
-  const offerCounts = new Map<string, number>();
   const heartCounts = new Map<string, number>();
 
   if (listingIds.length) {
-    const { data: offers } = await supabase
-      .from('market_offers')
-      .select('listing_id')
-      .in('listing_id', listingIds)
-      .eq('status', 'pending');
-    for (const o of offers ?? []) {
-      const lid = o.listing_id as string;
-      offerCounts.set(lid, (offerCounts.get(lid) ?? 0) + 1);
-    }
     const { data: hearts } = await supabase
       .from('market_listing_follows')
       .select('listing_id')
@@ -236,7 +225,6 @@ export async function fetchMarketBrowseListings(
       created_at: row.created_at,
       views_count: row.views_count ?? 0,
       heart_count: heartCounts.get(row.id) ?? 0,
-      pending_offer_count: offerCounts.get(row.id) ?? 0,
       rarity: normalizeMarketRarity(row.rarity ?? null),
     };
   });

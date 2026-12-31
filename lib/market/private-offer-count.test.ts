@@ -1,0 +1,12 @@
+import { it,expect,vi } from 'vitest';
+import { privateOfferCount } from './private-offer-count';
+import { stripSellerPrivateListingFields } from './listing-private-fields';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { readFileSync } from 'node:fs';
+const listing={id:'shoe',sellerId:'seller'};
+it.each([null,undefined,'buyer','competing-buyer','admin','other'])('omits offer activity for %s without even querying',async viewer=>{const from=vi.fn();expect(await privateOfferCount({from} as unknown as SupabaseClient,'guild',listing,viewer)).toEqual({});expect(from).not.toHaveBeenCalled();});
+it('queries only seller-owned listing in exact tenant, returns unavailable on error',async()=>{const filters: unknown[]=[];const q={select:vi.fn(()=>q),eq:vi.fn((...args)=>{filters.push(args);return q;}),gt:vi.fn(()=>q),then:(resolve:(x:unknown)=>void)=>resolve({count:3,error:null})};const db={from:vi.fn(()=>q)} as unknown as SupabaseClient;expect(await privateOfferCount(db,'guild',listing,'seller')).toEqual({pending_offer_count:3});expect(filters).toEqual([['tenant_slug','guild'],['listing_id','shoe'],['status','pending']]);});
+it('strips nested legacy offer-count fields and public browse no longer queries offers',()=>{expect(stripSellerPrivateListingFields({id:'shoe',pending_offer_count:9,offers_count:8,offer_count:1})).toEqual({id:'shoe'});const source=readFileSync('lib/market/browse-listings.ts','utf8');expect(source).not.toContain(".from('market_offers')");expect(source).not.toContain('pending_offer_count');const route=readFileSync('app/api/market/listings/[id]/route.ts','utf8');expect(route).toContain('...offerFields');expect(route).toContain("'Cache-Control': 'private, no-store'");});
+
+it('does not turn a query failure into zero',async()=>{const q={select:()=>q,eq:()=>q,gt:()=>q,then:(resolve:(x:unknown)=>void)=>resolve({count:null,error:{message:'unavailable'}})};expect(await privateOfferCount({from:()=>q} as unknown as SupabaseClient,'guild',listing,'seller')).toEqual({pending_offer_count:null});});
+it('scopes private offer and attention lookups by participant and embedded tenant',()=>{for(const path of ['app/api/market/offers/route.ts','app/api/market/attention/route.ts']){const s=readFileSync(path,'utf8');expect(s).toContain(".eq('market_listings.tenant_slug', tenant.slug)");expect(s).toContain(".eq('market_listings.seller_id', user");expect(s).toContain("'Cache-Control': 'private, no-store'");}});

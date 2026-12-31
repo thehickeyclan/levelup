@@ -49,7 +49,7 @@ if wait "$competitor"; then echo 'FAIL: competing buy succeeded' >&2;exit 1;fi
 # Verify atomic expiration and release against actual clock.
 p -c "update market_manual_postage_deals set state=jsonb_set(state,'{deadline}','1'::jsonb);" >/dev/null
 p -c "set role service_role; select market_manual_advance(tenant_slug,offer_id,buyer_id,1,jsonb_set(jsonb_set(state,'{revision}','2'),'{stage}','\"expired\"'),null) from market_manual_postage_deals;" >/dev/null
-[[ "$(p -c 'select count(*) from market_listings where locked_buyer_id is not null') " == 0 ]]
+[[ "$(p -c 'select count(*) from market_listings where locked_buyer_id is not null')" == 0 ]]
 # RLS/API roles never open the private table.
 if p -c 'set role authenticated;select address_ciphertext from market_manual_postage_deals;' >/dev/null 2>&1; then exit 1;fi
 echo 'PASS: concurrent reservation, same-offer retry, competing Buy Now, observed lock waits, unchanged historical offer, no paid order, atomic expiration and restricted read.'

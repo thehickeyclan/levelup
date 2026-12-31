@@ -24,8 +24,8 @@ export default async function MarketOffersPage({
   if (!user) return null;
   const db = createAdminClient(tenant.slug);
   const data = await Promise.all([
-    fetchInbox(db, tenant.slug, user.id, 'received', filter),
-    fetchInbox(db, tenant.slug, user.id, 'sent'),
+    fetchInbox(db, tenant.slug, user.id, 'received', filter, supabase),
+    fetchInbox(db, tenant.slug, user.id, 'sent', undefined, supabase),
   ]).catch(() => null);
   return (
     <OffersInboxClient

@@ -24,6 +24,7 @@ export async function POST(
     body?: string;
     link?: string;
     deliveryChannel?: GuildMessageDeliveryChannel;
+    counterProposal?: { offerId: string; requestId: string; amountCents: unknown; note: unknown };
   };
   if (body.deliveryChannel && body.deliveryChannel !== 'in_app' && body.deliveryChannel !== 'sms') {
     return NextResponse.json({ error: 'Invalid delivery channel' }, { status: 400 });
@@ -38,6 +39,7 @@ export async function POST(
       body: body.body ?? '',
       link: body.link,
       deliveryChannel: body.deliveryChannel ?? 'in_app',
+      counterProposal: body.counterProposal,
     });
     return NextResponse.json({ message });
   } catch (e) {

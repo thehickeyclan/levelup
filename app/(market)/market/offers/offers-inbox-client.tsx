@@ -14,13 +14,14 @@ import {
   ShieldCheck,
   ImageIcon,
 } from 'lucide-react';
+import { calcMarketFees } from '@/lib/market/fees';
+import { encodeCounterProposal } from '@/apps/mobile/lib/market-counter-proposal';
 import { MessageThread } from '@/components/guild/message-thread';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
 import { Sheet } from '@/components/market/market-stories';
 import { pairPath, saleCents } from '@/apps/mobile/lib/vault';
 import {
   canAccept,
-  counterDraft,
   dollars,
   inboxSections,
   offerStatus,
@@ -35,7 +36,7 @@ import {
 } from '@/lib/market/offer-inbox';
 
 type Action = 'accept' | 'decline' | 'counter' | 'withdraw' | 'revise' | 'message' | 'report';
-type Panel = { offer: Offer; action: Action; draft?: string };
+type Panel = { offer: Offer; action: Action };
 const tabs = [
   ['received', 'Received'],
   ['sent', 'Sent'],
@@ -166,8 +167,8 @@ function Card({
               Accept
             </button>
             {o.thread && (
-              <button className="go-alt" onClick={act('counter')}>
-                Counter
+              <button className="go-alt" onClick={act(o.type==='cash'?'counter':'message')}>
+                {o.type==='cash'?'Counter':'Discuss trade'}
               </button>
             )}
             <button className="go-alt" onClick={act('decline')}>
@@ -262,7 +263,7 @@ const titles: Record<Action, string> = {
   revise: 'Replace your offer?',
   report: 'Report this offer',
   message: 'Private messages',
-  counter: 'Suggest a price',
+  counter: 'Counteroffer',
 };
 const confirmText = {
   accept: 'Confirm acceptance',
@@ -276,14 +277,12 @@ function OfferPanel({
   now,
   close,
   done,
-  open,
   userId,
 }: {
   panel: Panel;
   now: number;
   close: () => void;
   done: (message: string, redirect?: string) => void;
-  open: (p: Panel) => void;
   userId: string;
 }) {
   const { offer: o, action } = panel;
@@ -294,7 +293,31 @@ function OfferPanel({
   const [details, setDetails] = useState('');
   const lock = useRef(false);
   const expired = offerStatus(o, now) !== 'pending';
-  const draft = counterDraft(o, saleCents(price));
+  const cents = saleCents(price);
+  const [note,setNote] = useState('');
+  const [retryOnly,setRetryOnly] = useState(false);
+  const requestId = useRef<string | null>(null);
+  const priceFees = cents ? calcMarketFees(cents) : null;
+  async function sendCounter() {
+    if (lock.current || !cents || !o.thread || o.type !== 'cash' || expired) return;
+    try { encodeCounterProposal(cents,note); } catch(e) { setError((e as Error).message); return; }
+    lock.current=true; setBusy(true); setError(''); setRetryOnly(true);
+    requestId.current ??= crypto.randomUUID();
+    try {
+      const res=await fetch('/api/guild/messages/threads/'+o.thread+'/messages',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({deliveryChannel:'in_app',counterProposal:{offerId:o.id,requestId:requestId.current,amountCents:cents,note}})
+      });
+      const data=await res.json().catch(()=>null);
+      if (!res.ok || data?.message?.id !== requestId.current) {
+        // A confirmed rejection before insert can be corrected. Uncertain results retain the same request ID.
+        if (res.status===400 && ['This offer is no longer available.','Messaging is unavailable for this conversation','Enter a valid item price.','Keep contact and payment details out of your note.'].includes(data?.error)) setRetryOnly(false);
+        throw Error(data?.error || 'Could not confirm. Retry the same proposal.');
+      }
+      done('Counter proposal sent privately. Shipping must be confirmed before the buyer can accept.');
+    } catch(e) {setError(e instanceof Error?e.message:'Could not confirm. Retry the same proposal.');}
+    finally {lock.current=false;setBusy(false);}
+  }
   const stop = () => {
     if (!lock.current) close();
   };
@@ -347,58 +370,40 @@ function OfferPanel({
   }
   return (
     <Sheet label={titles[action]} close={stop}>
-      <div className="gv-panel go-panel">
-        <p className="gm-kicker">{shoeName(o.pair)}</p>
+      <div className={"gv-panel go-panel" + (action==="counter"?" go-counter-panel":"")}>
+        {action !== "counter" && <p className="gm-kicker">{shoeName(o.pair)}</p>}
         <h2>{titles[action]}</h2>
-        {action !== 'report' && expired && (action !== 'message' || panel.draft) ? (
+        {action !== 'report' && expired && action !== 'message' ? (
           <p>This offer is no longer pending. Check History for details.</p>
         ) : action === 'message' ? (
           <>
             <p>Keep payments and messages in Guild. Don’t share your number or address.</p>
-            {panel.draft && (
-              <p>
-                Review your counter and tap Send. The current offer stays open until the buyer replaces it or
-                it expires.
-              </p>
-            )}
             {o.thread && (
-              <MessageThread
-                threadId={o.thread}
-                currentUserId={userId}
-                initialDraft={panel.draft}
-                maxHeight="36dvh"
-                placeholder="Write a private message…"
-                onMessageSent={
-                  panel.draft ? () => done('Counter sent. The current offer is still open.') : undefined
-                }
-              />
+              <MessageThread threadId={o.thread} currentUserId={userId} maxHeight="36dvh"
+                counterProposals={o.type==='cash'} placeholder="Write a private message…" />
             )}
           </>
         ) : action === 'counter' ? (
           <>
             <PairView o={o} />
             <p>Current offer · {amount(o)}</p>
-            {o.type !== 'trade' ? (
-              <label>
-                {o.type === 'cash' ? 'Your price ($)' : 'Cash to add ($)'}
-                <input
-                  className="gv-price"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-              </label>
-            ) : (
-              <p>Ask for a different pair. You can edit your message before sending.</p>
-            )}
-            <p>A counter is a private suggestion. The buyer can use Revise offer to send new terms.</p>
-            <button
-              className="go-main"
-              disabled={!draft}
-              onClick={() => open({ action: 'message', offer: o, draft })}
-            >
-              Review message
+            <label>Item price ($)
+              <input className="gv-price" inputMode="decimal" placeholder="0.00" value={price}
+                disabled={busy||retryOnly} onChange={(e)=>setPrice(e.target.value)} />
+            </label>
+            <label>Personal note (optional)
+              <textarea rows={2} maxLength={500} placeholder="Add a short note…" value={note}
+                disabled={busy||retryOnly} onChange={(e)=>setNote(e.target.value)} />
+            </label>
+            {priceFees && <div className="go-breakdown">
+              <div className="go-row">Platform fee <span>−{dollars(priceFees.feeCents)}</span></div>
+              <div className="go-row">Estimated item proceeds <strong>{dollars(priceFees.payoutCents)}</strong></div>
+              <div className="go-row">Buyer-paid shipping <span>Calculated separately</span></div>
+            </div>}
+            <p>This is a private price proposal, not an acceptance. Tracked shipping and applicable tax must be confirmed before a purchase. The original offer stays unchanged.</p>
+            {error && <p role="alert">{error}</p>}
+            <button className="go-main" disabled={busy||!cents} onClick={sendCounter}>
+              {busy?'Sending…':retryOnly?'Retry counter':'Send counter'}
             </button>
           </>
         ) : (
@@ -604,7 +609,6 @@ export function OffersInboxClient({
           key={current.id + panel.action}
           panel={{ ...panel, offer: current }}
           close={() => setPanel(undefined)}
-          open={setPanel}
           done={done}
           userId={currentUserId}
           now={now}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Send } from 'lucide-react';
+import { readCounterProposal } from '@/apps/mobile/lib/market-counter-proposal';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ListingDMButton } from '@/components/market/listing-dm-button';
@@ -26,6 +27,7 @@ export type MessageThreadProps = {
   focusMessageId?: string | null;
   marketInbox?: boolean;
   publicReplyOptIn?: boolean;
+  counterProposals?: boolean;
 };
 
 function formatMessageTime(createdAt: string): string {
@@ -96,6 +98,7 @@ function ThreadBody({
   focusMessageId,
   marketInbox = false,
   publicReplyOptIn = false,
+  counterProposals = false,
 }: MessageThreadProps) {
   const { messages, loading, error, refresh } = useGuildThreadMessages(threadId, currentUserId);
   const [publicComposer, setPublicComposer] = useState(false);
@@ -219,6 +222,7 @@ function ThreadBody({
         ) : (
           messages.map((m) => {
             const own = m.sender_id === currentUserId;
+            const proposal = counterProposals && !isPublic ? readCounterProposal(m.body) : null;
             const seen = own && m.read_by.some((readerId) => readerId !== currentUserId);
             const displayName = own ? 'You' : (m.sender_name || 'Member');
             return (
@@ -262,7 +266,12 @@ function ThreadBody({
                         : 'bg-slate-700/90 text-slate-50 border border-slate-500/40 rounded-2xl rounded-bl-sm'
                     )}
                   >
-                    {m.body}
+                    {proposal ? <div className="space-y-2">
+                      <p className="font-semibold">Counter proposal · item price</p>
+                      <p className="text-xl font-bold">{proposal.price}</p>
+                      {proposal.note && <p className="whitespace-pre-wrap">{proposal.note}</p>}
+                      <p className="text-xs">Buyer-paid shipping and applicable tax must be confirmed before acceptance. No payment or reservation.</p>
+                    </div> : m.body}
                   </div>
                   <p className={cn('text-[10px] text-muted-foreground mt-1 px-0.5', own && 'text-right')}>
                     {formatMessageTime(m.created_at)}{seen ? ' · Read' : ''}

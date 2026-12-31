@@ -161,6 +161,7 @@ export function InboxConversation({ row, currentUserId, questionId }: { row: Inb
         showSenderName
         focusMessageId={row.thread_type === 'listing_qa' ? questionId : undefined}
         marketInbox={identity}
+        counterProposals={row.thread_type === 'offer' && !row.is_public}
         publicReplyOptIn={row.thread_type === 'listing_qa'}
         maxHeight="clamp(120px, 100dvh - 400px, 620px)"
       />

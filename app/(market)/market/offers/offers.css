@@ -340,3 +340,15 @@
     gap: 5px;
   }
 }
+
+/* One-screen cash counter: compact, full-width fields and theme-safe fee summary. */
+.go-counter-panel { gap: 10px; }
+.go-counter-panel label { display: grid; align-items: start; gap: 4px; min-width: 0; }
+.go-counter-panel label input, .go-counter-panel label textarea { min-width: 0; width: 100%; }
+.go-counter-panel .go-breakdown { padding: 10px; gap: 6px; color: #f4f4f4; }
+.go-counter-panel .go-breakdown .go-row { flex-wrap: wrap; gap: 4px 10px; }
+html:not([data-guild-appearance="dark"]) .go-counter-panel .go-breakdown {
+  background: #f3f0e9; color: #24211c;
+}
+html:not([data-guild-appearance="dark"]) .go-counter-panel .go-breakdown strong { color: #24211c; }
+html:not([data-guild-appearance="dark"]) .go-counter-panel [role="alert"] { color: #9b2323; }

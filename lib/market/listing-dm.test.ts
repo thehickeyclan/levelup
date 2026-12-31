@@ -78,7 +78,7 @@ function fixture() {
           return this;
         },
         eq(key: string, v: unknown) {
-          data = data.filter((row) => row[key] === v);
+          data = data.filter((row) => key.split('.').reduce((obj: any, part) => obj?.[part], row) === v);
           return this;
         },
         in(key: string, values: string[]) {
@@ -93,7 +93,7 @@ function fixture() {
         },
         insert(row: Record<string, unknown>) {
           if (name === 'guild_messages') {
-            const message = { ...row, id: String(data.length), read_by: [] };
+            const message = { ...row, id: row.id ?? String(data.length), read_by: [] };
             data.push(message);
             data = [message];
             return this;
@@ -244,4 +244,41 @@ it('routes buyer and seller replies to the same pair while excluding a third acc
     /Buyer question|Seller answer/,
   );
   expect(sendSms).not.toHaveBeenCalled();
+});
+
+describe('nonbinding cash counter proposal', () => {
+  const offerId='12345678-0000-4000-9000-000000000004';
+  const requestId='12345678-0000-4000-9000-000000000005';
+  const input={offerId,requestId,amountCents:21500,note:'Thanks for the offer'};
+  function setup(){
+    const {db,rows}=fixture(); client=db; viewer='seller';
+    rows.market_offers=[{id:offerId,tenant_slug:tenant,buyer_id:'a',listing_id:listing,status:'pending',expires_at:'2099-01-01T00:00:00Z',offer_type:'cash',market_listings:rows.market_listings[0]}];
+    rows.guild_threads.push({id:'offer-thread',thread_type:'offer',is_public:false,listing_id:listing,offer_id:offerId,participant_ids:['a','seller'],tenant_slug:tenant});
+    vi.mocked(createNotification).mockClear(); vi.mocked(sendSms).mockClear();
+    return rows;
+  }
+  const post=(id='offer-thread',counterProposal:unknown=input)=>send(new NextRequest('https://example.test/api',{method:'POST',body:JSON.stringify({deliveryChannel:'in_app',counterProposal})}),{params:Promise.resolve({id})});
+  it('writes a single private price + note record and retries without touching offer terms or sending SMS', async()=>{
+    const rows=setup();const original=structuredClone(rows.market_offers);
+    expect((await post()).status).toBe(200);
+    expect((await post()).status).toBe(200);
+    expect(rows.guild_messages.filter(x=>x.id===requestId)).toHaveLength(1);
+    const body=rows.guild_messages.find(x=>x.id===requestId)?.body;
+    expect(body).toContain('$215.00');expect(body).toContain('Thanks for the offer');expect(body).toContain('Buyer-paid tracked shipping');
+    expect(rows.market_offers).toEqual(original);expect(createNotification).toHaveBeenCalledTimes(1);expect(sendSms).not.toHaveBeenCalled();
+    expect((await post('offer-thread',{...input,amountCents:23000})).status).not.toBe(200);
+  });
+  it('rejects public threads, wrong participant, buyer-as-seller, blocked, expired, wrong tenant and invalid quote-like inputs',async()=>{
+    const rows=setup();
+    expect((await post('public')).status).toBe(403);
+    viewer='b';expect((await post()).status).toBe(403);
+    viewer='a';expect((await post()).status).toBe(403);
+    viewer='seller';rows.guild_message_blocks.push({blocker_id:'a',blocked_id:'seller'});
+    expect((await post()).status).not.toBe(200);rows.guild_message_blocks=[];
+    rows.market_offers[0].expires_at='2000-01-01T00:00:00Z';expect((await post()).status).not.toBe(200);
+    rows.market_offers[0].expires_at='2099-01-01T00:00:00Z';rows.market_offers[0].tenant_slug='other';expect((await post()).status).not.toBe(200);
+    rows.market_offers[0].tenant_slug=tenant;expect((await post('offer-thread',{...input,amountCents:-1})).status).not.toBe(200);
+    expect((await post('offer-thread',{...input,note:'https://example.test/pay'})).status).not.toBe(200);
+    expect(rows.guild_messages).toHaveLength(1);expect(createNotification).not.toHaveBeenCalled();
+  });
 });

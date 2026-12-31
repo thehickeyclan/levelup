@@ -24,5 +24,9 @@ jobs:
           export PATH="$GUILD_FIXTURE_PG_BIN:$PATH"
           export GUILD_FIXTURE_PG_MODULE="$RUNNER_TEMP/guild-pg/node_modules/pg"
           "$GUILD_FIXTURE_PG_BIN/postgres" --version
-          bash supabase/scripts/manual-postage-fixture/run-postgres.sh
-          node supabase/scripts/manual-postage-fixture/run-payment-postgres.mjs
+          reservation_status=0
+          payment_status=0
+          bash -x supabase/scripts/manual-postage-fixture/run-postgres.sh || reservation_status=$?
+          node supabase/scripts/manual-postage-fixture/run-payment-postgres.mjs || payment_status=$?
+          echo "Reservation exit: $reservation_status; payment exit: $payment_status"
+          test "$reservation_status" -eq 0 && test "$payment_status" -eq 0

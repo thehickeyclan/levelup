@@ -48,6 +48,7 @@ export default function NotificationsScreen() {
         >
           <Text style={styles.title}>{item.title}</Text>
           {item.body ? <Text style={styles.body}>{item.body}</Text> : null}
+          {item.data?.action === 'Complete purchase' && <Text style={styles.mark}>Complete purchase</Text>}
           <Text style={styles.meta}>{new Date(item.created_at).toLocaleString()}</Text>
         </Pressable>
       )}

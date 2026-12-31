@@ -1,3 +1,4 @@
+import { orderDeadline, payable } from '@/apps/mobile/lib/market-order-presentation';
 import { checkoutReturn } from '@/lib/market/checkout-state';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -44,19 +45,20 @@ export default async function ListingCheckoutPage({
     .eq('id', listingId)
     .maybeSingle();
 
-  if (!listing || listing.status !== 'active' || (!orderId && listing.listing_type !== 'sell')) {
+  if (!orderId && (!listing || listing.status !== 'active' || listing.listing_type !== 'sell')) {
     redirect(`/market/listing/${listingId}`);
   }
 
-  let amountCents = listing.price_cents as number | null;
-  let shippingCents = (listing.shipping_cents as number) ?? 0;
+  let amountCents = (listing?.price_cents as number | null) ?? null;
+  let shippingCents = (listing?.shipping_cents as number) ?? 0;
   let resolvedOrderId: string | null = null;
+  let deadline: string | null = null;
   let orderSizeUs: number | null = null;
 
   if (orderId) {
     const { data: order } = await supabase
       .from('market_orders')
-      .select('id, buyer_id, listing_id, amount_cents, shipping_cents, status, size_us')
+      .select('id, buyer_id, listing_id, amount_cents, shipping_cents, status, size_us, created_at')
       .eq('tenant_slug', tenant.slug)
       .eq('id', orderId)
       .maybeSingle();
@@ -64,11 +66,11 @@ export default async function ListingCheckoutPage({
     if (
       !order ||
       order.buyer_id !== user.id ||
-      order.listing_id !== listingId ||
-      order.status !== 'pending_payment'
+      order.listing_id !== listingId
     ) {
       redirect(`/market/listing/${listingId}`);
     }
+    if (order.status !== 'pending_payment' || !listing || listing.status !== 'active') redirect('/market/orders/' + orderId);
     const link = await supabase
       .from('market_offers')
       .select('accepted_trade_id')
@@ -76,6 +78,8 @@ export default async function ListingCheckoutPage({
       .eq('accepted_order_id', orderId)
       .maybeSingle();
     if (link.error) redirect('/market/orders/' + orderId);
+    deadline = orderDeadline(order.created_at, link.data?.accepted_trade_id ? 'trade' : link.data ? 'cash' : 'direct');
+    if (!payable(deadline, Date.now())) redirect('/market/orders/' + orderId);
     if (link.data?.accepted_trade_id) {
       const trade = await supabase
         .from('market_trades')
@@ -91,6 +95,7 @@ export default async function ListingCheckoutPage({
     resolvedOrderId = order.id as string;
     if (order.size_us != null) orderSizeUs = Number(order.size_us);
   } else {
+    if (!listing) redirect('/market/listing/' + listingId);
     if (listing.locked_buyer_id === user.id) redirect('/market/orders');
     if (listing.seller_id === user.id) redirect(`/market/listing/${listingId}`);
     if (!amountCents || amountCents <= 0) redirect(`/market/listing/${listingId}`);
@@ -99,6 +104,7 @@ export default async function ListingCheckoutPage({
     }
   }
 
+  if (!listing) redirect('/market/listing/' + listingId);
   const seller = await getSellerProfile(tenant.slug, listing.seller_id as string);
 
   const inventorySizes = await fetchListingSizes(supabase, listingId);
@@ -145,6 +151,7 @@ export default async function ListingCheckoutPage({
         ),
         amountCents: amountCents!,
         shippingCents,
+        deadline,
       }}
     />
   );

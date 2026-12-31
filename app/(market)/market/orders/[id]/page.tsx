@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { payable, zonedDeadline, pendingPayoutStatus } from '@/apps/mobile/lib/market-order-presentation';
 import { BackLink } from '@/components/back-link';
 import { MessageThread } from '@/components/guild/message-thread';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,7 @@ type OrderDetail = {
 };
 
 function payoutStatusLine(order: OrderDetail): string {
+  if (order.status === 'pending_payment') return pendingPayoutStatus();
   if (order.payout_status === 'paid') {
     const when = order.payout_paid_at
       ? new Date(order.payout_paid_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -117,6 +119,8 @@ function OrderDetails({ orderId }: { orderId: string }) {
   }, [orderId]);
 
   const [checking, setChecking] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   useEffect(() => {
     if (order?.status !== 'pending_payment' || new URLSearchParams(location.search).get('return') !== '1')
       return;
@@ -268,21 +272,21 @@ function OrderDetails({ orderId }: { orderId: string }) {
     <div className="min-h-screen pb-24 px-4 pt-6 max-w-lg mx-auto space-y-6">
       <BackLink fallbackHref="/market/orders" label="Back to orders" />
 
-      <div>
-        <p className="font-mono text-sm text-muted-foreground">{order.order_ref}</p>
-        <h1 className="text-2xl font-bold mt-1">{order.listing_title}</h1>
-        <p className="text-sm text-accent font-medium mt-1">{order.status_label}</p>
-      </div>
-
-      {order.listing_image ? (
-        <div className="rounded-lg bg-card aspect-square max-w-[200px] overflow-hidden">
-          <img src={order.listing_image} alt="" className="w-full h-full object-cover" />
+      <div className="rounded-2xl border border-border bg-card p-4 flex flex-wrap items-center gap-4">
+        {order.listing_image && <img src={order.listing_image} alt="" className="w-24 h-24 rounded-xl object-contain bg-muted shrink-0" />}
+        <div className="min-w-0 flex-1 basis-32">
+          <p className="break-all text-xs text-muted-foreground">{order.order_ref}</p>
+          <h1 className="text-2xl font-semibold break-words mt-1">{order.listing_title}</h1>
+          {order.size_us != null && <p className="text-sm text-muted-foreground">US men’s size {order.size_us}</p>}
+          <p className="text-sm font-semibold text-foreground mt-1">{order.status_label}</p>
         </div>
-      ) : null}
-
-      <p className="text-sm">${((order.amount_cents + order.shipping_cents) / 100).toFixed(2)} total</p>
-
-      {order.size_us && <p>US men’s size {order.size_us}</p>}
+      </div>
+      <section className="market-panel space-y-2">
+        <p className="flex flex-wrap justify-between gap-2">Item <span>${(order.amount_cents / 100).toFixed(2)}</span></p>
+        <p className="flex flex-wrap justify-between gap-2">Buyer-paid shipping <span>${(order.shipping_cents / 100).toFixed(2)}</span></p>
+        <p className="flex flex-wrap justify-between gap-2 border-t border-border pt-3 font-semibold">Order total <span>${((order.amount_cents + order.shipping_cents) / 100).toFixed(2)}</span></p>
+        {order.shipping_cents === 0 && <p className="text-sm text-muted-foreground">No separate postage was collected under the original terms.</p>}
+      </section>
       {order.status === 'pending_payment' && (
         <section className="market-panel">
           <p role="status">
@@ -294,18 +298,18 @@ function OrderDetails({ orderId }: { orderId: string }) {
                   ? 'Both trade fees come first.'
                   : 'Review the total and pay securely with Stripe.'}
           </p>
-          {order.deadline && <p>Reserved until {new Date(order.deadline).toLocaleString()}</p>}
+          {order.deadline && <p>{payable(order.deadline, now) ? 'Pay by ' + zonedDeadline(order.deadline) : 'Payment window ended. Refresh to check the latest status.'}</p>}
           {checking ? null : order.fee_trade ? (
             <Link className="market-action" href={'/market/trade/' + order.fee_trade}>
               View trade
             </Link>
           ) : (
-            order.role === 'buyer' && (
+            order.role === 'buyer' && payable(order.deadline, now) && (
               <Link
                 className="market-action"
                 href={'/market/listing/' + order.listing_id + '/checkout?order=' + orderId}
               >
-                Review and pay
+                Complete purchase
               </Link>
             )
           )}

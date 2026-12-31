@@ -25,6 +25,7 @@ import {
   type MarketShippingCarrier,
 } from '@/lib/market-shipping';
 import { apiFetch } from '@/lib/api';
+import { payable, zonedDeadline } from '@/lib/market-order-presentation';
 import { marketColors as colors, typography } from '@/lib/theme';
 
 type OrderDetail = {
@@ -104,6 +105,8 @@ function formatDate(value?: string | null) {
 export default function OrderDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [review, setReview] = useState<ReviewState | null>(null);
   const [tracking, setTracking] = useState('');
@@ -184,7 +187,7 @@ export default function OrderDetailScreen() {
     }
   }
   async function pay() {
-    if (!order || saving) return;
+    if (!order || saving || order.role !== 'buyer' || order.status !== 'pending_payment' || !payable(order.deadline, Date.now())) return;
     setSaving(true);
     setError(null);
     try {
@@ -374,7 +377,7 @@ export default function OrderDetailScreen() {
             {formatMoney(total)}
           </Text>
           {!!order.deadline && (
-            <Text style={styles.line}>Reserved until {new Date(order.deadline).toLocaleString()}</Text>
+            <Text style={styles.line}>Pay by {zonedDeadline(order.deadline)}</Text>
           )}
           {order.fee_trade ? (
             <Pressable
@@ -389,9 +392,9 @@ export default function OrderDetailScreen() {
                 <Text style={styles.line}>
                   Enter shipping and payment on Stripe. Under 18? Ask a parent to help.
                 </Text>
-                <Pressable style={styles.primaryButton} disabled={saving} onPress={pay}>
+                <Pressable style={styles.primaryButton} disabled={saving || !payable(order.deadline, now)} onPress={pay}>
                   <Text style={styles.primaryButtonText}>
-                    {saving ? 'Opening…' : 'Pay ' + formatMoney(total) + ' with Stripe'}
+                    {saving ? 'Opening…' : !payable(order.deadline, now) ? 'Payment window ended' : 'Pay ' + formatMoney(total) + ' with Stripe'}
                   </Text>
                 </Pressable>
               </>

@@ -45,7 +45,7 @@ export function NotificationsClient({ initialNotifications }: NotificationsClien
               <p className="text-xs text-muted-foreground mt-2">{formatEST(new Date(n.created_at), 'MMM d, yyyy h:mm a')}</p>
               {link && (
                 <Link href={link} className="mt-3 inline-block">
-                  <Button variant="outline" size="sm">View</Button>
+                  <Button variant={n.data?.action === 'Complete purchase' ? 'default' : 'outline'} size="sm">{n.data?.action === 'Complete purchase' ? 'Complete purchase' : 'View'}</Button>
                 </Link>
               )}
             </CardContent>

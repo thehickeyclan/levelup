@@ -1,3 +1,4 @@
+import { blocksNewCashOffer, shippingQuoteUnavailable } from '@/apps/mobile/lib/separate-shipping';
 import { sizeNote } from '@/lib/market/checkout-state';
 import { inventory } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
@@ -121,6 +122,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { listingId, offerType, amountCents, tradeListingId, message } = parsed.data;
+  if (blocksNewCashOffer(tenant.slug, offerType)) return NextResponse.json({error: shippingQuoteUnavailable},{status:409});
 
   const { data: listing } = await supabase
     .from('market_listings')

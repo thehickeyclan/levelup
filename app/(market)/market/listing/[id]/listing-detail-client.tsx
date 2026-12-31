@@ -1,5 +1,5 @@
 'use client';
-import { separateShippingNotice, shippingQuoteUnavailable } from '@/apps/mobile/lib/separate-shipping';
+import { separateShippingNotice, shippingAvailabilityCopy } from '@/apps/mobile/lib/separate-shipping';
 
 import { useMarketBack } from '@/lib/market/browse-return';
 import { requestedSize, selectInStock, sizeSuffix } from '@/apps/mobile/lib/market-intent';
@@ -662,7 +662,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
                   ))}
               </div>
             )}
-            {!isSeller && isActive && !l.reserved && (showBuyCta || showOffer) && <p className="text-sm text-muted-foreground">{shippingQuoteUnavailable}</p>}
+            {!isSeller && isActive && !l.reserved && (showBuyCta || showOffer) && <p className="text-sm text-muted-foreground">{shippingAvailabilityCopy(showOffer && choices.cash)}</p>}
             {!isSeller &&
               isActive &&
               !l.reserved &&

@@ -40,7 +40,7 @@ export const listingSummary = cache(async (id: string) => {
   const { data: listing } = await source.db
     .from('market_listings')
     .select(
-      `shipping_cents,price_cents,listing_type,market_listing_images(${MARKET_LISTING_IMAGE_FIELDS})`,
+      `price_cents,listing_type,market_listing_images(${MARKET_LISTING_IMAGE_FIELDS})`,
     )
     .eq('tenant_slug', source.tenant.slug)
     .eq('id', id)
@@ -50,7 +50,7 @@ export const listingSummary = cache(async (id: string) => {
     .maybeSingle();
   if (!listing || listing.price_cents !== pair.price_cents) return null;
   const images = storyImages(listing.market_listing_images).filter((url) => url?.startsWith('https://'));
-  return { pair, shipping: listing.shipping_cents, photo: cardCover({ ...pair, story_images: images }) };
+  return { pair, photo: cardCover({ ...pair, story_images: images }) };
 });
 
 export async function guidePhotos(rows: Pair[]) {

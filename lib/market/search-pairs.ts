@@ -1,3 +1,4 @@
+import { separateShippingNotice } from '@/apps/mobile/lib/separate-shipping';
 import {
   canBuy,
   canTrade,
@@ -48,19 +49,14 @@ export function publicPair(row: Stock) {
   return pair;
 }
 export type Pair = NonNullable<ReturnType<typeof publicPair>>;
-export function pairFacts(pair: Pair, shipping?: number | null) {
+export function pairFacts(pair: Pair) {
   const name = shoeName(pair);
   const heading = /wrestling shoes/i.test(name) ? name : name + ' wrestling shoes';
   const price = canBuy(pair) ? dollars(pair.price_cents!) : '';
-  const postage =
-    price && shipping != null && shipping >= 0
-      ? shipping
-        ? ' + ' + dollars(shipping) + ' shipping'
-        : ' · Shipping included'
-      : '';
   const details = 'US men’s ' + pair.available_sizes.join(', ') + ' · ' + wearLabel(pair);
   const availability = [
-    price + postage,
+    price,
+    (price || takesOffers(pair)) && separateShippingNotice,
     offerLabel(pair),
     canBuy(pair) && takesOffers(pair) && 'Offers welcome',
   ]

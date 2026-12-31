@@ -24,7 +24,7 @@ export function listingSummary(
   if (!amount || postage == null) return '';
   return [
     dollars(amount),
-    postage ? dollars(postage) + ' shipping' : 'Free shipping',
+    postage ? dollars(postage) + ' shipping' : 'No separate postage collected',
     offers && 'Offers welcome',
     trades && 'Open to trades',
   ]

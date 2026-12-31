@@ -587,7 +587,7 @@ export default function AddShoeScreen() {
       return;
     }
     if (listingType === 'sell' && shippingCents == null) {
-      setError('Enter shipping in dollars or 0 for free shipping.');
+      setError('Enter separate postage in dollars, or 0 if no postage is collected.');
       return;
     }
     if (listingType === 'sell' && !saleCents(price)) {
@@ -677,7 +677,7 @@ export default function AddShoeScreen() {
       if (listingType === 'sell' && !saleCents(price))
         return setError('Enter a price of at least $1 or choose Accept offers.');
       if (listingType === 'sell' && shippingCents == null)
-        return setError('Enter shipping or 0 for free shipping.');
+        return setError('Enter separate postage, or 0 if no postage is collected.');
       return setStep('review');
     }
     void publish();
@@ -1084,12 +1084,11 @@ function SellerFeePreview({
   return (
     <View style={styles.feeBox}>
       <View style={styles.feeRow}>
-        <Text style={styles.feeTitle}>Your payout</Text>
+        <Text style={styles.feeTitle}>Payout before postage cost</Text>
         <Text style={styles.feeAmount}>${((preview.payoutCents + shipping) / 100).toFixed(2)}</Text>
       </View>
       <Text style={styles.feeCopy}>
-        Guild fee ${(preview.feeCents / 100).toFixed(2)} · Includes ${(shipping / 100).toFixed(2)} for
-        postage. You buy the label.
+        Platform fee ${(preview.feeCents / 100).toFixed(2)} · Buyer-paid postage ${(shipping / 100).toFixed(2)}. You buy the label; actual net is payout minus label cost.
       </Text>
     </View>
   );

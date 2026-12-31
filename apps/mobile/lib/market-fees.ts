@@ -55,6 +55,6 @@ export function listingAmountError(price: unknown, shipping: unknown) {
     shipping !== undefined &&
     (typeof shipping !== 'number' || !Number.isSafeInteger(shipping) || shipping < 0 || shipping > 2147483647)
   )
-    return 'Enter shipping in dollars or 0 for free shipping.';
+    return 'Enter separate postage in dollars, or 0 if no postage is collected.';
   return null;
 }

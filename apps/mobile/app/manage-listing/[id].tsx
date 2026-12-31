@@ -251,7 +251,7 @@ export default function ManageListingScreen() {
     if (!brand.trim() || !model.trim()) return setError('Enter the brand and model.');
     if (!Number.isFinite(numericSize) || numericSize <= 0) return setError('Enter a valid shoe size.');
     if (listingType === 'sell' && !saleCents(price)) return setError('Enter a price of at least $1.');
-    if (listingType === 'sell' && postageCents(shipping) == null) return setError('Enter shipping in dollars or 0 for free shipping.');
+    if (listingType === 'sell' && postageCents(shipping) == null) return setError('Enter separate postage in dollars, or 0 if no postage is collected.');
     setSaving(true);
     setError(null);
     try {

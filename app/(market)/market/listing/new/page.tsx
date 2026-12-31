@@ -424,7 +424,7 @@ export default function NewListingPage() {
     if (step === 3) {
       if (isPricedListing && !amount)
         return setError('Enter a price of at least $1 or choose Accept offers.');
-      if (!shippingValid) return setError('Enter shipping or 0 for free shipping.');
+      if (!shippingValid) return setError('Enter separate postage, or 0 if no postage is collected.');
       return go(4);
     }
     setBusy(true);
@@ -551,7 +551,7 @@ export default function NewListingPage() {
   const publish = async () => {
     if (step !== 4 || submitting.current) return;
     if (isPricedListing && postageCents(form.shipping_cents) == null) {
-      setError('Enter shipping in dollars or 0 for free shipping.');
+      setError('Enter separate postage in dollars, or 0 if no postage is collected.');
       return;
     }
     if (isPricedListing && !saleCents(form.price_cents)) {
@@ -982,7 +982,7 @@ export default function NewListingPage() {
                           </p>
                         )}
                         {!shippingValid && (
-                          <p role="alert">Enter shipping in dollars or 0 for free shipping.</p>
+                          <p role="alert">Enter separate postage in dollars, or 0 if no postage is collected.</p>
                         )}
                         <label className="gp-check">
                           <input

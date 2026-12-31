@@ -14,7 +14,7 @@ export const marketHelp = [
   [
     'buying',
     'Buying',
-    'Pick a size and tap Buy Now, or send an offer. An offer leaves the pair available until accepted. Review the total before you pay.',
+    'Pick a size and tap Buy Now, or send an offer. An offer leaves the pair available until accepted. Review the item price, separate postage if collected, and exact total before you pay.',
   ],
   [
     'selling',
@@ -34,13 +34,13 @@ export const marketHelp = [
   [
     'shipping',
     'Shipping',
-    'Wait for payment in Orders. Buy postage through Pirate Ship or your preferred service. After drop-off, add the carrier and tracking number. Keep your receipt.',
+    'Wait for payment in Orders. Postage is currently set by the seller, not automatically quoted by a carrier. Buy your own postage through Pirate Ship or your preferred service; a Guild prepaid label is not included. After drop-off, add the carrier and tracking number. Keep your receipt.',
   ],
   ['fees', 'Fees', sellerFees + ' ' + tradeFees],
   [
     'payouts',
     'Payouts',
-    'Your sale proceeds include the shipping amount paid by the buyer. You buy the label separately. Check Orders for payout status after delivery and dispute review.',
+    'Your item proceeds are the item price minus the platform fee. Any buyer-paid postage is added separately, with no commission on postage. You buy the label; actual net is payout minus label cost. Guild reviews delivery and disputes before payout; automatic direct Stripe payouts are not active. Existing accepted orders keep their original amounts.',
   ],
   [
     'disputes',

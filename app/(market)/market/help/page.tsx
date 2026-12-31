@@ -15,7 +15,7 @@ export default async function Help({ searchParams }: { searchParams: Promise<{ t
       {marketHelp.map(([key, label, body]) => (
         <details key={key} id={key} open={key === topic} className="scroll-mt-24 border-b border-border">
           <summary className="cursor-pointer py-5 font-semibold">{label}</summary>
-          <p className="pb-6 text-base leading-relaxed text-neutral-300">{body}</p>
+          <p className="pb-6 text-base leading-relaxed text-muted-foreground">{body}</p>
         </details>
       ))}
     </main>

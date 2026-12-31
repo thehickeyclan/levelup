@@ -7,9 +7,11 @@ import { badgeText } from '@/lib/market/nav-counts';
 import { PostSheet } from './market-stories';
 export function MarketSubNav({
   compactOnMobile = false,
+  browseOnly = false,
 }: {
   pendingOffers?: number;
   compactOnMobile?: boolean;
+  browseOnly?: boolean;
   browseCount?: number;
   myCollectionCount?: number;
 }) {
@@ -17,6 +19,20 @@ export function MarketSubNav({
     [open, toggle] = useState(false);
   const { signedIn, counts } = useMarketNavCounts();
   const badges: Record<string, number | null> = { Offers: counts.offers, Saved: counts.saved, Inbox: counts.inbox, Vault: counts.vault };
+  if (browseOnly) return (
+    <nav aria-label="My Market" className="grid grid-cols-4 gap-1 py-1 text-center text-xs min-[390px]:text-sm">
+      {[
+        ['Offers','/market/offers'],
+        ['Inbox','/messages?filter=market'],
+        ['Vault','/market/my-listings'],
+        ['Saved','/market/collect'],
+      ].map(([name,url]) => (
+        <Link key={name} href={url} className="flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1 rounded-lg border border-border bg-card px-1 font-semibold text-foreground" aria-label={signedIn ? name + ', ' + (badges[name] == null ? 'count unavailable' : badgeText(badges[name]) + (name === 'Offers' ? ' offers awaiting your response' : name === 'Inbox' ? ' unread messages' : ' pairs')) : name}>
+          {name}{signedIn && badges[name] !== 0 && <span aria-hidden className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold leading-none text-black tabular-nums">{badgeText(badges[name])}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
   return (
     <>
       <nav

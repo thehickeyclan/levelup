@@ -109,6 +109,26 @@ function DealLinks({ o }: { o: Offer }) {
   );
 }
 
+function proposalTime(value: string) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }).format(new Date(value));
+}
+function ProposalStatus({o, pending, message}: {o: Offer; pending: boolean; message: () => void}) {
+  const latest = o.proposals?.[0];
+  if (o.proposalsUnavailable) return <p className="go-note">Proposal history unavailable. Check private messages.</p>;
+  if (!latest) return null;
+  const incoming = o.direction === 'received';
+  return <section className="go-proposal" aria-label="Private counter proposal">
+    <strong>{!pending ? 'Counter proposal history' : latest.repliedAt ? (incoming ? 'Buyer replied privately' : 'You replied privately') : incoming ? 'Counter sent — awaiting buyer response' : 'Counter received — reply privately'}</strong>
+    <div className="go-row"><b>{latest.price}</b><time dateTime={latest.sentAt}>{proposalTime(latest.sentAt)}</time></div>
+    {latest.repliedAt && <p>Buyer replied {proposalTime(latest.repliedAt)}.</p>}
+    <p>Item price only. This is not an acceptance. No separate proposal deadline; original offer terms stay unchanged.</p>
+    {Number.isFinite(Date.parse(o.expires)) && <p>Original offer expiry: {proposalTime(o.expires)}.</p>}
+    {o.proposals!.length > 1 && <details><summary>Earlier proposals ({o.proposals!.length-1})</summary>
+      {o.proposals!.slice(1).map(p => <div className="go-row" key={p.id}><b>{p.price}</b><time dateTime={p.sentAt}>{proposalTime(p.sentAt)}</time>{p.repliedAt && <p>Buyer replied {proposalTime(p.repliedAt)}</p>}</div>)}
+    </details>}
+    {o.thread && <button className="go-alt" onClick={message}>{incoming ? 'View private conversation' : 'Reply privately'}</button>}
+  </section>;
+}
 function Card({
   o,
   now,
@@ -132,7 +152,7 @@ function Card({
         {pending ? (
           <time dateTime={o.expires}>
             <Clock3 size={14} />
-            {remaining(o.expires, now)}
+            {o.proposals?.length ? 'Original offer: ' : ''}{remaining(o.expires, now)}
           </time>
         ) : (
           <span className="go-state">{status}</span>
@@ -140,7 +160,7 @@ function Card({
       </div>
       <PairView o={o} />
       <div className="go-row go-summary">
-        <h2>{amount(o)}</h2>
+        <h2>{o.proposals?.length ? 'Original offer · ' : ''}{amount(o)}</h2>
         {history ? (
           <time dateTime={o.created}>
             {new Date(o.created).toLocaleDateString('en-US', {
@@ -159,16 +179,17 @@ function Card({
         ) : null}
       </div>
       {o.message && <p className="go-note">{o.message}</p>}
+      <ProposalStatus o={o} pending={pending} message={act('message')} />
       {pending && incoming && (
         <>
           {!canAccept(o, now) && <p>This pair is unavailable. Refresh before accepting.</p>}
           <div className="go-actions">
             <button className="go-main" onClick={act('accept')} disabled={!canAccept(o, now)}>
-              Accept
+              {o.proposals?.length ? 'Accept original offer' : 'Accept'}
             </button>
             {o.thread && (
               <button className="go-alt" onClick={act(o.type==='cash'?'counter':'message')}>
-                {o.type==='cash'?'Counter':'Discuss trade'}
+                {o.type==='cash'?(o.proposals?.length?'New proposal':'Counter'):'Discuss trade'}
               </button>
             )}
             <button className="go-alt" onClick={act('decline')}>
@@ -218,7 +239,7 @@ function Confirmation({ offer: o }: { offer: Offer }) {
               Cash offer <strong>{dollars(cash)}</strong>
             </div>
             <div className="go-row">
-              Seller fee <span>−{dollars(feeCents)}</span>
+              Platform fee <span>−{dollars(feeCents)}</span>
             </div>
             <div className="go-row">
               Postage from buyer <span>+{dollars(o.pair.shipping_cents)}</span>

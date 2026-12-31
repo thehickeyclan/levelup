@@ -13,8 +13,8 @@ describe('owner report',()=>{
    const r=aggregateOwnerReport(fixture,w,'day',owner);
    expect(r.current).toMatchObject({offers:1,orders:1,gmv:10000,fees:600,views:null,followers:1,newListings:1,conversion:100,messages:1});
    expect(r.previous).toMatchObject({offers:1,orders:1,gmv:0,refunded:1,conversion:0});
-   expect(r.inventory).toMatchObject({listings:2,viewsLifetime:100,founder:1,community:1});
-   expect(r.topViewed?.[0]).toMatchObject({value:80,photo:active[0].market_listing_images![0].public_url});
+   expect(r.inventory).toMatchObject({listings:2,viewsLifetime:null,founder:1,community:1});
+   expect(r.topViewed).toBeNull();
    expect(r.topFollowed?.[0]?.value).toBe(1);
    expect(JSON.stringify(r)).not.toContain('buyer_id');
    expect(r.trend?.current.reduce((s,b)=>s+(b.offers??0),0)).toBe(r.current.offers);

@@ -177,11 +177,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       .eq('listing_id', id)
       .eq('status', 'pending');
 
-    let displayViews = (listing.views_count as number) ?? 0;
-    if (listing.status === 'active' && !isOwner && listing.listing_type !== 'collection') {
-      displayViews += 1;
-      await supabase.from('market_listings').update({ views_count: displayViews }).eq('id', id);
-    }
+    // Legacy non-atomic writes under reader permissions were not a reliable
+    // measure. Do not increment or show those counts as observed traffic.
+    const displayViews = null;
 
     const aiAssisted = Boolean((listing.market_ai_analysis as { analyzed_at?: string } | null)?.analyzed_at);
 

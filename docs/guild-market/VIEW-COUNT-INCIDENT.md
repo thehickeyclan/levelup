@@ -1,0 +1,3 @@
+# Guild listing views — Dec 31, 2026
+The previous listing detail handler attempted non-atomic increments under reader permissions, ignored update errors, and returned an increment even if persistence failed. Legacy counts are unverified. This source-only containment stops the attempted writes and displays unavailable for listing and owner cockpit Guild views. Vercel US visitors/pageviews, follows, offers and other metrics are unchanged. No history backfill or database migration in this release.
+Replacement qualified-view recording is separately staged pending independent security review, isolated PostgreSQL concurrency and owner migration approval.

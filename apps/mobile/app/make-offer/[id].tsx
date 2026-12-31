@@ -1,3 +1,4 @@
+import { separateShippingNotice, shippingQuoteUnavailable } from '@/lib/separate-shipping';
 import { selectInStock } from '@/lib/market-intent';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
@@ -144,6 +145,7 @@ export default function MakeOfferScreen() {
   const selected = ownListings.find((p) => p.id === tradeListingId);
   const cost = totals(needsCash ? amountCents : 0, listing?.shipping_cents || 0, needsTrade);
   const canSubmit =
+    !needsCash &&
     !soldOut &&
     !listing?.reserved &&
     listing?.status === 'active' &&
@@ -423,14 +425,14 @@ export default function MakeOfferScreen() {
           )}
           <Text style={[styles.listingMeta, { marginVertical: 12 }]}>
             {needsCash &&
-              'You pay the seller ' + dollars(amountCents) + ' + ' + dollars(cost.postage) + ' shipping. '}
+              separateShippingNotice + ' ' + shippingQuoteUnavailable + ' '}
             {needsTrade &&
               'Your trade fee ' + dollars(cost.fee) + '. Seller trade fee $4.99. Each pays postage. '}
             {needsCash &&
               needsTrade &&
               amountCents > 0 &&
               'Seller fee ' + dollars(calcMarketFees(amountCents).feeCents) + '. '}
-            Estimated total {dollars(cost.total)}. Offer expires in 24 hours. Pay after acceptance.
+            {!needsCash && `Estimated total ${dollars(cost.total)}. Offer expires in 24 hours. Pay after acceptance.`}
           </Text>
           <Pressable onPress={() => router.push('/market-help?topic=fees')}>
             <Text style={[styles.label, { paddingVertical: 14 }]}>Fees and policies ›</Text>

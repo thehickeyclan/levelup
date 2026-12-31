@@ -44,8 +44,7 @@ function buildQaPairs(messages: GuildMessageRow[], sellerId: string): QaPair[] {
 
 function senderHandle(name: string): string {
   const trimmed = name.trim() || 'Member';
-  const handle = trimmed.replace(/\s+/g, '').toLowerCase();
-  return `@${handle}`;
+  return trimmed.startsWith('@') ? trimmed : 'Guild member';
 }
 
 export function ListingQaSection({
@@ -122,7 +121,7 @@ export function ListingQaSection({
                 type="button"
                 variant="outline"
                 aria-expanded={showAskForm}
-                className="min-h-16 w-full flex-col gap-0.5 rounded-xl border border-border px-1 text-foreground"
+                className="min-h-11 gap-1 px-2 text-muted-foreground"
                 onClick={() => setShowAskForm(true)}
               >
                 <span className="inline-flex items-center gap-1.5">
@@ -181,7 +180,7 @@ export function ListingQaSection({
           href={'/login?redirect=' + encodeURIComponent('/market/listing/' + listingId + sizeSuffix(preferredSize))}
           className="flex min-h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold"
         >
-          {allowDM ? 'Sign in to send a private DM or ask publicly' : 'Sign in to ask publicly'}
+          {'Sign in to ask publicly'}
         </Link>
       )}
       {qaPairs.length > 0 && (

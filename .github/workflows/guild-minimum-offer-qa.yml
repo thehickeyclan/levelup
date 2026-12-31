@@ -1,0 +1,23 @@
+name: Guild minimum offer isolated 5c92 QA
+on:
+  push:
+    branches: [test/guild-minimum-offer-5c92]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test client
+        run: npm install --prefix "$RUNNER_TEMP/guild-pg" --no-audit --no-fund pg@8.23.1
+      - name: Disposable multi-session PostgreSQL only
+        run: |
+          set -euo pipefail
+          export GUILD_FIXTURE_PG_BIN="$(dirname "$(find /usr/lib/postgresql -name initdb | sort -V | tail -1)")"
+          export GUILD_FIXTURE_PG_MODULE="$RUNNER_TEMP/guild-pg/node_modules/pg"
+          node supabase/scripts/minimum-offer-fixture/qa-5c92/run.cjs

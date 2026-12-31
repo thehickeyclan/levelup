@@ -1,13 +1,12 @@
 'use client';
 
-import { useAuth } from '@/lib/auth/use-auth';
 import { rememberBrowse, useBrowseRestore } from '@/lib/market/browse-return';
 import { searchSize, sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useStock } from '@/apps/mobile/lib/use-stock';
-import { Camera, Heart, Plus, Search, ShieldCheck, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import {
   StoryRail,
   ShoeStory,
@@ -41,9 +40,6 @@ export function MarketBrowseClient({
   collectionListings = [],
   collectors = [],
   browseBrands = [],
-  pendingOffers = 0,
-  browsePairCount = 0,
-  myCollectionCount = 0,
 }: {
   signedIn: boolean;
   giveawayOpen?: boolean;
@@ -56,8 +52,6 @@ export function MarketBrowseClient({
   myCollectionCount?: number;
 }) {
   const router = useRouter();
-  const { userRole, effectiveRole } = useAuth();
-  const staff = userRole === 'admin' || effectiveRole === 'coach';
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
   const [query, setQuery] = useState(initialQuery);
@@ -176,7 +170,6 @@ export function MarketBrowseClient({
     rawCondition === 'new'
       ? rawCondition
       : 'all';
-  const condition: BrowseConditionFilter = conditionMatch === 'new' ? 'all' : conditionMatch;
   const minPrice = searchParams.get('minPrice') || '';
   const maxPrice = searchParams.get('maxPrice') || '';
   const isCollectors = type === 'collectors';
@@ -204,34 +197,6 @@ export function MarketBrowseClient({
     },
     [router, searchParams],
   );
-
-  const setPriceRange = useCallback(
-    (min?: number, max?: number) => {
-      const params = new URLSearchParams(searchParams.toString());
-      if (min != null) params.set('minPrice', String(min));
-      else params.delete('minPrice');
-      if (max != null) params.set('maxPrice', String(max));
-      else params.delete('maxPrice');
-      const qs = params.toString();
-      router.replace(qs ? `/market?${qs}` : '/market', { scroll: false });
-    },
-    [router, searchParams],
-  );
-
-  const clearAllFilters = useCallback(() => {
-    setQuery('');
-    setSavedOnly(false);
-    const params = new URLSearchParams(searchParams.toString());
-    params.delete('brand');
-    params.delete('color');
-    params.delete('size');
-    params.delete('q');
-    params.delete('condition');
-    params.delete('minPrice');
-    params.delete('maxPrice');
-    const qs = params.toString();
-    router.replace(qs ? `/market?${qs}` : '/market', { scroll: false });
-  }, [router, searchParams]);
 
   const params = new URLSearchParams({
     q: query,
@@ -343,84 +308,38 @@ export function MarketBrowseClient({
     }}>
       <div className="mx-auto max-w-6xl px-4">
         <div className="gm-top">
-          <div>
-            <p className="gm-kicker hidden md:block">Wrestling shoes</p>
-            <h1>Guild Market</h1>
-          </div>
+          <h1>Guild Market</h1>
           <div className="gm-tools">
-            <button className="gm-help" aria-label="Safer shopping" onClick={() => setSheet('help')}>
-              <ShieldCheck size={21} />
-            </button>
-            {signedIn && (
-              <button
-                aria-label="Show saved pairs"
-                aria-pressed={savedOnly}
-                onClick={() => setSavedOnly(!savedOnly)}
-              >
-                <Heart size={20} fill={savedOnly ? '#bb2946' : 'none'} />
-              </button>
-            )}
-              <button className={`gm-post ${signedIn ? 'md:!hidden' : ''}`} onClick={() => setSheet('post')}>
-                <Plus size={17} /> Sell
-              </button>
+            <button className="gm-post" onClick={() => setSheet('post')}><Plus size={17} /> Sell</button>
           </div>
         </div>
-        {signedIn && (
-          <div><MarketSubNav compactOnMobile={!staff}
-            pendingOffers={pendingOffers}
-            browseCount={browsePairCount}
-            myCollectionCount={myCollectionCount}
-          /></div>
-        )}
+        {signedIn && <MarketSubNav browseOnly />}
         {notice && <p role="status">{notice}</p>}
         {giveawayOpen && (
           <Link className="gm-promo" href="/market/giveaway" prefetch={false}>
             <span>Wrestling shoe giveaway</span> <strong>See prize →</strong>
           </Link>
         )}
-        <div className="hidden md:block"><StoryRail reels={reels} open={setReel} /></div>
-        <div className="gm-search">
-          <Search size={19} />
-          <input
-            aria-label="Search wrestling shoes"
-            type="search"
-            value={query}
-            onChange={(e) => updateQuery(e.target.value)}
-            placeholder="Search shoes, brands or sizes"
-          />
-          <Link
-            className="flex items-center justify-center min-w-11 min-h-11 text-accent"
-            href="/market/collect?mode=scan"
-            aria-label="Find by photo"
-          >
-            <Camera size={22} />
-          </Link>
-          {query && (
-            <button onClick={() => updateQuery('')} aria-label="Clear search">
-              <X size={18} />
-            </button>
-          )}
+        <div className="flex items-center gap-2 mt-2">
+          <div className="gm-search flex-1 min-w-0 !mt-0">
+            <Search size={19} className="shrink-0" />
+            <input aria-label="Search wrestling shoes" type="search" value={query}
+              onChange={e=>updateQuery(e.target.value)} placeholder="Search shoes, brands or sizes" />
+            {query && <button onClick={()=>updateQuery('')} aria-label="Clear search"><X size={18}/></button>}
+          </div>
+          <MarketFilters type={type} brand={brand} color={color} size={size} condition={conditionMatch}
+            minPrice={minPrice} maxPrice={maxPrice} browseBrands={browseBrands}
+            signedIn={signedIn} savedOnly={savedOnly} onOpenBrands={refreshBrands}
+            onHelp={()=>setSheet('help')}
+            stories={reels.length ? close=><StoryRail reels={reels} open={r=>{close();setReel(r);}}/> : undefined}
+            applyFilters={(values,saved)=>{
+              setSavedOnly(saved);
+              const p=new URLSearchParams(window.location.search);
+              for(const [key,value] of Object.entries(values)) {if(!value||value==='all')p.delete(key);else p.set(key,value);}
+              router.replace(p.size ? `/market?${p}` : '/market',{scroll:false});
+            }}/>
         </div>
-        <MarketFilters
-          type={isCollectors ? 'collection' : type}
-          brand={brand}
-          color={color}
-          size={size}
-          condition={condition}
-          minPrice={minPrice}
-          maxPrice={maxPrice}
-          browseBrands={browseBrands}
-          onOpenBrands={refreshBrands}
-          setParam={setParam}
-          setPriceRange={setPriceRange}
-          clearAllFilters={clearAllFilters}
-          applyFilters={(values) => {
-            const p = new URLSearchParams(window.location.search);
-            for (const [key,value] of Object.entries(values)) { if (!value || value === 'all') p.delete(key); else p.set(key,value); }
-            router.replace(p.size ? `/market?${p}` : '/market', {scroll:false});
-          }}
-        />
-        <div className="gm-feedhead">
+        <div className="gm-feedhead flex-wrap">
           <h2>
             {savedOnly
               ? 'Saved pairs'
@@ -438,6 +357,8 @@ export function MarketBrowseClient({
                         : 'All pairs'}{' '}
             <small role="status">{isCollectors ? displayedCollectors.length : filtered.length}{stock.more ? ' shown' : ''}</small>
           </h2>
+          <div className="flex flex-wrap items-center justify-end gap-x-3">
+          {signedIn && <Link href="/market/orders" className="gm-watch inline-flex items-center">Activity</Link>}
           {isCollectors || type === 'collection' ? (
             <button className="gm-watch" onClick={() => setParam('type', isCollectors ? 'collection' : 'collectors')}>
               {isCollectors ? 'View pairs' : 'View collectors'} →
@@ -447,6 +368,7 @@ export function MarketBrowseClient({
               Stories →
             </button>
           )}
+          </div>
         </div>
         {reel && (
           <ShoeStory

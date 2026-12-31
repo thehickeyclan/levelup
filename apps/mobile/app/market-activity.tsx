@@ -1,4 +1,4 @@
-import { separateShippingNotice } from '@/lib/separate-shipping';
+import { legacyOfferShippingNotice } from '@/lib/separate-shipping';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -86,7 +86,7 @@ export default function MarketActivityScreen() {
       [
         item.title,
         item.line,
-        item.payout ? separateShippingNotice + ' This existing offer keeps its original terms.' : '',
+        item.payout ? legacyOfferShippingNotice : '',
         item.payout ? 'Item payout $' + (item.payout / 100).toFixed(2) : '',
         item.trade_pair
           ? 'Your separate trade fee is $4.99. Review the other pair first.'

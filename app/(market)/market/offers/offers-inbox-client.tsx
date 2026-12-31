@@ -1,5 +1,5 @@
 'use client';
-import { separateShippingNotice, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
+import { sellerShippingNotice, privateProposalNotice, legacyOfferShippingNotice } from '@/apps/mobile/lib/separate-shipping';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -181,7 +181,7 @@ function Card({
           <span>{incoming ? 'You receive cash' : 'You add cash'}</span>
         ) : null}
       </div>
-      {o.quoteRequired && <p>{separateShippingNotice} {nonbindingOfferNotice}</p>}
+      {o.quoteRequired && pending && <p>{privateProposalNotice(incoming?'seller':'buyer')}</p>}
       {o.quoteRequired && incoming && o.type==='cash' && <p>Platform fee ({Math.round(fee.rate*100)}%{o.feeVersion===NEW_SALE_FEE_VERSION?', processing included':''}) −{dollars(fee.feeCents)} · Item proceeds {dollars(fee.payoutCents)}</p>}
       {o.message && <p className="go-note">{o.message}</p>}
       <ProposalStatus o={o} pending={pending} message={act('message')} />
@@ -243,7 +243,7 @@ function Confirmation({ offer: o }: { offer: Offer }) {
             <div className="go-row">
               Cash offer <strong>{dollars(cash)}</strong>
             </div>
-            <p>{separateShippingNotice} This existing offer keeps its original postage terms below.</p>
+            <p>{legacyOfferShippingNotice}</p>
             <div className="go-row">
               Platform fee <span>−{dollars(feeCents)}</span>
             </div>
@@ -432,9 +432,9 @@ function OfferPanel({
             {priceFees && o.type==='cash' && <div className="go-breakdown">
               <div className="go-row">Platform fee ({Math.round(priceFees.rate*100)}%{o.feeVersion===NEW_SALE_FEE_VERSION?', processing included':''}) <span>−{dollars(priceFees.feeCents)}</span></div>
               <div className="go-row">Estimated item proceeds <strong>{dollars(priceFees.payoutCents)}</strong></div>
-              <p>{separateShippingNotice}</p><div className="go-row">Buyer-paid shipping <span>Calculated separately</span></div>
+              <p>{sellerShippingNotice}</p>
             </div>}
-            <p>This is a private price proposal, not an acceptance. Tracked shipping and applicable tax must be confirmed before a purchase. The original offer stays unchanged.</p>
+            <p>Private price proposal — not binding. The original offer stays unchanged.</p>
             {error && <p role="alert">{error}</p>}
             <button className="go-main" disabled={busy||!cents} onClick={sendCounter}>
               {busy?'Sending…':retryOnly?'Retry counter':'Send counter'}

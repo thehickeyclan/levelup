@@ -1,4 +1,4 @@
-import { separateShippingNotice } from '@/lib/separate-shipping';
+import { sellerShippingNotice } from '@/lib/separate-shipping';
 import {
   descriptionHint,
   descriptionExample,
@@ -942,7 +942,7 @@ export default function AddShoeScreen() {
                     keyboardType="decimal-pad"
                     prefix="$"
                   />
-                  <Text style={styles.label}>{separateShippingNotice}</Text>
+                  <Text style={styles.label}>{sellerShippingNotice}</Text>
                   <SellerFeePreview preview={sellerFeePreview} />
                   <Pressable style={styles.toggleRow} onPress={() => setAcceptsOffers((value) => !value)}>
                     <View style={[styles.toggleDot, acceptsOffers && styles.toggleDotOn]} />

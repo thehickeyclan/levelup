@@ -1,5 +1,5 @@
 'use client';
-import { separateShippingNotice } from '@/apps/mobile/lib/separate-shipping';
+import { sellerShippingNotice } from '@/apps/mobile/lib/separate-shipping';
 import { calcNewMarketSaleFees, NEW_SALE_MINIMUM_CENTS } from '@/lib/market/fees';
 
 import * as Dialog from '@radix-ui/react-dialog';
@@ -924,7 +924,7 @@ export default function NewListingPage() {
                             />
                           </label>
                         </div>
-                        <p className="gp-note">{separateShippingNotice}</p>
+                        <p className="gp-note">{sellerShippingNotice}</p>
                         {amount != null && amount>=NEW_SALE_MINIMUM_CENTS && <p className="gp-note">7% Platform fee (processing included) −{dollars(calcNewMarketSaleFees(amount).feeCents)} · Estimated item proceeds {dollars(calcNewMarketSaleFees(amount).payoutCents)} before postage purchase.</p>}
                         <label className="gp-check">
                           <input

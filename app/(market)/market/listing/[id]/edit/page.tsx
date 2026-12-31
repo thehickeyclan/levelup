@@ -1,4 +1,5 @@
 'use client';
+import {sellerShippingNotice} from '@/apps/mobile/lib/separate-shipping';
 
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
 import {NEW_SALE_MINIMUM_CENTS,calcNewMarketSaleFees,newSaleListingMinimumError} from '@/apps/mobile/lib/market-fees';
@@ -1096,7 +1097,7 @@ export default function EditListingPage() {
               value={form.price_cents}
               onChange={(e) => setForm({ ...form, price_cents: e.target.value })}
             />
-            <p className="mt-1 text-xs text-muted-foreground">Existing offers and postage terms are unchanged. New cash sales: $25 minimum.</p>
+            <p className="mt-1 text-xs text-muted-foreground">{sellerShippingNotice} Existing offers and postage terms are unchanged. New cash sales: $25 minimum.</p>
             {(saleCents(form.price_cents)??0)>=NEW_SALE_MINIMUM_CENTS && <p className="mt-1 text-xs text-muted-foreground">New sale: 7% Platform fee (processing included) −${(calcNewMarketSaleFees(saleCents(form.price_cents)!).feeCents/100).toFixed(2)} · Item proceeds ${(calcNewMarketSaleFees(saleCents(form.price_cents)!).payoutCents/100).toFixed(2)}</p>}
           </div>
           {([

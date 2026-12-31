@@ -426,11 +426,11 @@ export default function OrderDetailScreen() {
             <Text style={styles.panelTitle}>Seller checklist</Text>
             {order.payout_cents != null && order.payout_status !== 'na' ? (
               <>
-                <Text style={styles.label}>Your payout</Text>
+                <Text style={styles.label}>Payout before label cost</Text>
                 <Text style={styles.payoutAmount}>${(order.payout_cents / 100).toFixed(2)}</Text>
-                {order.payout_status !== 'paid' && !!order.shipping_cents && (
+                {order.payout_status !== 'paid' && (
                   <Text style={styles.payoutNote}>
-                    Includes {formatMoney(order.shipping_cents)} for postage. You buy the label.
+                    Item proceeds {formatMoney(order.payout_cents - (order.shipping_cents ?? 0))}. Buyer-paid postage {formatMoney(order.shipping_cents ?? 0)}. You buy the label; actual net is payout minus label cost.
                   </Text>
                 )}
                 <Text style={styles.payoutNote}>{payoutStatusLine(order)}</Text>

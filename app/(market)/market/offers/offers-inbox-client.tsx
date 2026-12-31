@@ -151,7 +151,7 @@ function Card({
           </time>
         ) : pending && incoming && o.type === 'cash' ? (
           <span>
-            You get <b>{dollars(fee.payoutCents + o.pair.shipping_cents)}</b> incl. shipping
+            Item proceeds <b>{dollars(fee.payoutCents)}</b> · {o.pair.shipping_cents > 0 ? "+" + dollars(o.pair.shipping_cents) + " buyer-paid postage" : "No postage collected (original terms)"}
           </span>
         ) : o.type === 'cash_and_trade' ? (
           <span>{incoming ? 'You receive cash' : 'You add cash'}</span>
@@ -223,7 +223,7 @@ function Confirmation({ offer: o }: { offer: Offer }) {
               Postage from buyer <span>+{dollars(o.pair.shipping_cents)}</span>
             </div>
             <div className="go-row">
-              Seller payout <strong>{dollars(payoutCents + o.pair.shipping_cents)}</strong>
+              Payout before label cost <strong>{dollars(payoutCents + o.pair.shipping_cents)}</strong>
             </div>
           </>
         )}
@@ -245,6 +245,8 @@ function Confirmation({ offer: o }: { offer: Offer }) {
       <p>Accepting notifies the buyer and closes all other pending offers on this pair.</p>
       {cash > 0 && (
         <p>
+          Item proceeds {dollars(payoutCents)}. {o.pair.shipping_cents > 0 ? "Buyer pays postage separately; you buy the label. Actual net is payout minus label cost." : "Original offer has no separate postage. You pay the label from item proceeds."}
+          {" "}
           For a cash sale, the buyer has 24 hours to pay. Wait for confirmation in Orders before shipping.
         </p>
       )}

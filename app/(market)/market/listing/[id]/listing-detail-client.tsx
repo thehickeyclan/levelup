@@ -571,7 +571,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
                 {status}
                 {isActive && !isTradeOnly && !isCollection && priceCents != null && (
                   <span>
-                    {shippingCents > 0 ? ' + ' + dollars(shippingCents) + ' shipping' : 'Shipping included'}
+                    {shippingCents > 0 ? ' + ' + dollars(shippingCents) + ' shipping' : 'Shipping not set separately'}
                   </span>
                 )}
               </div>
@@ -582,7 +582,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
             {isActive && !choices.buy && choices.cash && !l.reserved && (
               <p className="text-sm text-muted-foreground">
                 {openToTrade ? 'Trades welcome · ' : ''}
-                {shippingCents ? dollars(shippingCents) + ' shipping' : 'Shipping included'}
+                {shippingCents ? dollars(shippingCents) + ' shipping' : 'Shipping not set separately'}
               </p>
             )}
             {isSeller && canEdit && isActive ? (

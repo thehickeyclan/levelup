@@ -151,6 +151,7 @@ export function NotificationBell({
                             {n.body}
                           </p>
                         ) : null}
+                        {href && n.data?.action === 'Complete purchase' && <p className="mt-2 text-sm font-semibold underline">Complete purchase</p>}
                         <p className="text-[10px] text-muted-foreground mt-1">
                           {formatEST(new Date(n.created_at), 'MMM d, h:mm a')}
                         </p>

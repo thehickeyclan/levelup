@@ -23,6 +23,9 @@ export type MessageThreadProps = {
   scrollOnLoad?: boolean;
   onMessageSent?: () => void;
   initialDraft?: string;
+  focusMessageId?: string | null;
+  marketInbox?: boolean;
+  publicReplyOptIn?: boolean;
 };
 
 function formatMessageTime(createdAt: string): string {
@@ -49,7 +52,7 @@ function SenderAvatar({
   photoUrl?: string | null;
   className?: string;
 }) {
-  const initial = (name || 'M').charAt(0).toUpperCase();
+  const initial = (name.replace(/^@/, '') || 'M').charAt(0).toUpperCase();
   if (photoUrl) {
     return (
       <ProfileImage
@@ -90,18 +93,34 @@ function ThreadBody({
   scrollOnLoad = true,
   onMessageSent,
   initialDraft = '',
+  focusMessageId,
+  marketInbox = false,
+  publicReplyOptIn = false,
 }: MessageThreadProps) {
   const { messages, loading, error, refresh } = useGuildThreadMessages(threadId, currentUserId);
+  const [publicComposer, setPublicComposer] = useState(false);
   const [draft, setDraft] = useState(initialDraft);
   const [sending, setSending] = useState(false);
   const [safetyNotice, setSafetyNotice] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const sendLock = useRef(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const focused = useRef<string | null>(null);
   const hasLoadedMessagesRef = useRef(false);
 
   useEffect(() => {
     const el = listRef.current;
     if (!el || loading) return;
 
+    if (focusMessageId && focused.current !== focusMessageId) {
+      const target = Array.from(el.querySelectorAll<HTMLElement>('[data-message-id]')).find((node) => node.dataset.messageId === focusMessageId);
+      if (target) {
+        focused.current = focusMessageId;
+        el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top;
+        hasLoadedMessagesRef.current = true;
+        return;
+      }
+    }
     const isFirstLoad = !hasLoadedMessagesRef.current;
     if (isFirstLoad) {
       hasLoadedMessagesRef.current = true;
@@ -109,11 +128,13 @@ function ThreadBody({
     }
 
     el.scrollTo({ top: el.scrollHeight, behavior: isFirstLoad ? 'auto' : 'smooth' });
-  }, [messages.length, loading, scrollOnLoad]);
+  }, [messages.length, loading, scrollOnLoad, focusMessageId]);
 
   const send = async () => {
     const body = draft.trim();
-    if (!body || sending || readOnly) return;
+    if (!body || sendLock.current || readOnly || (isPublic && publicReplyOptIn && !publicComposer)) return;
+    sendLock.current = true;
+    setSendError(null);
     setSending(true);
     try {
       const res = await fetch(`/api/guild/messages/threads/${threadId}/messages`, {
@@ -127,8 +148,9 @@ function ThreadBody({
       await refresh();
       onMessageSent?.();
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Failed to send');
+      setSendError(e instanceof Error ? e.message : 'Failed to send');
     } finally {
+      sendLock.current = false;
       setSending(false);
     }
   };
@@ -202,7 +224,8 @@ function ThreadBody({
             return (
               <div
                 key={m.id}
-                className={cn('flex gap-2.5 items-end', own ? 'flex-row-reverse' : 'flex-row')}
+                data-message-id={m.id}
+                className={cn('flex gap-2.5 items-end rounded-lg', own ? 'flex-row-reverse' : 'flex-row', focusMessageId === m.id && 'ring-2 ring-accent ring-offset-2 ring-offset-background')}
               >
                 {showSenderName ? (
                   <SenderAvatar
@@ -225,7 +248,7 @@ function ThreadBody({
                     <p
                       className={cn(
                         'text-[11px] font-medium mb-1 px-0.5',
-                        own ? 'text-accent' : 'text-slate-300'
+                        marketInbox ? 'text-foreground' : own ? 'text-accent' : 'text-slate-300'
                       )}
                     >
                       {displayName}
@@ -235,7 +258,7 @@ function ThreadBody({
                     className={cn(
                       'px-3 py-2 text-sm break-words shadow-sm',
                       own
-                        ? 'bg-accent text-primary rounded-2xl rounded-br-sm'
+                        ? 'bg-accent text-black rounded-2xl rounded-br-sm'
                         : 'bg-slate-700/90 text-slate-50 border border-slate-500/40 rounded-2xl rounded-bl-sm'
                     )}
                   >
@@ -272,12 +295,14 @@ function ThreadBody({
         )}
       </div>
 
-      {!readOnly ? (
+      {!readOnly && isPublic && publicReplyOptIn && !publicComposer ? (
+        <button type="button" className="min-h-11 border-t border-border text-sm font-medium text-foreground" onClick={() => setPublicComposer(true)}>Write a public reply</button>
+      ) : !readOnly ? (
         <div className="border-t border-border p-2 bg-background space-y-2">
           <p className="text-[11px] text-muted-foreground">
             {isPublic ? 'Public on this listing. Keep contact details private.' : privateListing ? 'Private DM · Off the listing. Guild staff can review reports.' : 'Sent in The Guild.'}
           </p>
-          <div className="flex gap-2 items-end">
+          <div className={cn("flex gap-2 items-end", marketInbox && "flex-col items-stretch")}>
             <Textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value.slice(0, 1000))}
@@ -286,12 +311,12 @@ function ThreadBody({
               aria-label={isPublic ? 'Public reply' : privateListing ? 'Private DM' : 'Message'}
               disabled={loading || !!error || sending}
               rows={1}
-              className="min-h-[44px] min-w-0 max-h-[88px] resize-none text-base"
+              className={cn("min-h-[44px] min-w-0 max-h-[88px] resize-none text-base", marketInbox && "min-h-[72px] w-full")}
             />
             <Button
               type="button"
               size={isPublic || privateListing ? 'sm' : 'icon'}
-              className="shrink-0 bg-accent text-accent-foreground"
+              className={cn("shrink-0 bg-accent text-black", marketInbox && "w-full min-h-11")}
               disabled={loading || !!error || !draft.trim() || sending}
               onClick={() => void send()}
               aria-label={isPublic ? 'Post public reply' : privateListing ? 'Send DM' : 'Send Guild message'}
@@ -299,6 +324,8 @@ function ThreadBody({
               {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : isPublic ? 'Post publicly' : privateListing ? 'Send DM' : <Send className="h-4 w-4" />}
             </Button>
           </div>
+          {isPublic && publicReplyOptIn && <button type="button" className="min-h-11 text-sm text-foreground" onClick={() => setPublicComposer(false)}>Close public reply</button>}
+          {sendError && <p role="alert" className="text-sm text-foreground break-words">Message not confirmed. {sendError} Check the conversation before retrying. Your draft is kept.</p>}
         </div>
       ) : null}
       {!readOnly && draft.length > 800 ? (

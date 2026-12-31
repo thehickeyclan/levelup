@@ -8,6 +8,13 @@ export function shippingAvailabilityCopy(canMakeCashOffer: boolean) {
   return shippingQuoteUnavailable + (canMakeCashOffer ? ' You can still make an offer.' : '');
 }
 export const nonbindingOfferNotice = 'Private price proposal — not binding. Shipping and applicable tax must be confirmed before you can pay.';
+export const sellerShippingNotice = 'Shipping is paid by the buyer. Shipping quotes aren’t available yet.';
+export const legacyOfferShippingNotice = 'This existing offer keeps its original postage terms.';
+export function privateProposalNotice(role:'buyer'|'seller') {
+  return role==='seller'
+    ? 'Private price proposal — not binding. '+sellerShippingNotice
+    : nonbindingOfferNotice;
+}
 export const quoteMarker = 'GUILD_QUOTE_REQUIRED_V1';
 // Distinct server-owned suffix; V1 is immutable. Existing notes cannot acquire V2 by
 // editing client input: the server appends its own terminal marker after the note.

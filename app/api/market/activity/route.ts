@@ -1,5 +1,5 @@
 import {offerFeeVersion} from '@/apps/mobile/lib/separate-shipping';
-import { quoteRequired, activeNegotiation, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
+import { quoteRequired, activeNegotiation, privateProposalNotice } from '@/apps/mobile/lib/separate-shipping';
 import { calcVersionedMarketFees } from '@/lib/market/fees';
 import { offerSize } from '@/lib/market/checkout-state';
 import { NextResponse } from 'next/server';
@@ -204,7 +204,7 @@ export async function GET() {
       ...(o.amount_cents ? {fee_cents:calcVersionedMarketFees(Number(o.amount_cents),offerFeeVersion(o.status,o.message,o.offer_type)).feeCents,fee_version:offerFeeVersion(o.status,o.message,o.offer_type)} : {}),
       title: listingTitle(listing),
       image_url: listingImage(listing),
-      line: live && requiresQuote ? `${buyer} proposed ${amount??'trade'} · ${nonbindingOfferNotice}` : live
+      line: live && requiresQuote ? `${buyer} proposed ${amount??'trade'} · ${privateProposalNotice('seller')}` : live
         ? `${buyer} offered ${o.trade_listing_id ? 'a pair' + (amount ? ' + ' + amount : '') : amount}${offerSize(o.message as string) ? ' · US ' + offerSize(o.message as string) : ''} — ${expiresIn(o.expires_at as string)}`
         : status === 'accepted'
           ? `You accepted ${buyer}'s ${amount ?? 'trade'} offer`
@@ -256,7 +256,7 @@ export async function GET() {
         ...base,
         key: `offer_out:${o.id}`,
         kind: 'offer_out',
-        line: requiresQuote ? `You proposed ${amount??'trade'} · ${nonbindingOfferNotice}` : `You offered ${o.trade_listing_id ? 'a pair' + (amount ? ' + ' + amount : '') : amount}${offerSize(o.message as string) ? ' · US ' + offerSize(o.message as string) : ''} — ${expiresIn(o.expires_at as string)}`,
+        line: requiresQuote ? `You proposed ${amount??'trade'} · ${privateProposalNotice('buyer')}` : `You offered ${o.trade_listing_id ? 'a pair' + (amount ? ' + ' + amount : '') : amount}${offerSize(o.message as string) ? ' · US ' + offerSize(o.message as string) : ''} — ${expiresIn(o.expires_at as string)}`,
       });
     } else if (status !== 'accepted') {
       done.push({

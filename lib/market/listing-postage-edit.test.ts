@@ -1,1 +1,32 @@
-aW1wb3J0IHsgYmVmb3JlRWFjaCwgZXhwZWN0LCBpdCwgdmkgfSBmcm9tICd2aXRlc3QnOwppbXBvcnQgeyBOZXh0UmVxdWVzdCB9IGZyb20gJ25leHQvc2VydmVyJzsKaW1wb3J0IHsgUEFUQ0ggfSBmcm9tICdAL2FwcC9hcGkvbWFya2V0L2xpc3RpbmdzL1tpZF0vcm91dGUnOwpjb25zdCBmPXZpLmhvaXN0ZWQoKCk9Pih7CiAgdmlld2VyOidzZWxsZXInLCBzdGF0dXM6J2FjdGl2ZScsIGxvY2tlZDpmYWxzZSwgcG9zdGFnZToxMDAwLCBwYXRjaDp7fSBhcyBSZWNvcmQ8c3RyaW5nLCB1bmtub3duPiwgd3JpdGVzOjAKfSkpOwp2aS5tb2NrKCdAL2xpYi9tYXJrZXQvYXV0aCcsKCk9Pih7cmVxdWlyZU1hcmtldFVzZXI6YXN5bmMoKT0+KHt0ZW5hbnQ6e3NsdWc6J2d1aWxkJ30sdXNlcjp7aWQ6Zi52aWV3ZXJ9LHJvbGU6J3BhcmVudCcsc3VwYWJhc2U6e2Zyb206KCk9PnF1ZXJ5KCl9fSl9KSk7CnZpLm1vY2soJ0AvbGliL3N1cGFiYXNlL2FkbWluJywoKT0+KHtjcmVhdGVBZG1pbkNsaWVudDooKT0+KHt9KSxjcmVhdGVBZG1pbkNsaWVudElmQXZhaWxhYmxlOigpPT5udWxsfSkpOwp2aS5tb2NrKCdAL2xpYi9tYXJrZXQvbm90aWZ5LXNlbGxlci1kcm9wJywoKT0+KHtub3RpZnlTZWxsZXJEcm9wRm9sbG93ZXJzOnZpLmZuKCl9KSk7CnZpLm1vY2soJ0AvbGliL21hcmtldC9ub3RpZnktbGlzdGluZy1mb2xsb3dlcnMnLCgpPT4oe2RldGVjdExpc3RpbmdGb2xsb3dFdmVudHM6KCk9PltdLG5vdGlmeUxpc3RpbmdGb2xsb3dlcnM6dmkuZm4oKX0pKTsKdmkubW9jaygnQC9saWIvbWFya2V0L2xpc3RpbmctbW9kZS1ndWFyZHMnLGFzeW5jKGltcG9ydE9yaWdpbmFsKT0+KHsuLi5hd2FpdCBpbXBvcnRPcmlnaW5hbDx0eXBlb2YgaW1wb3J0KCdAL2xpYi9tYXJrZXQvbGlzdGluZy1tb2RlLWd1YXJkcycpPigpLGdldExpc3RpbmdNb2RlQ29uc3RyYWludHM6YXN5bmMoKT0+KHtjYW5fY2hhbmdlX21vZGU6dHJ1ZX0pfSkpOwp2aS5tb2NrKCdAL2xpYi9tYXJrZXQvY2F0YWxvZy1mcm9tLWxpc3RpbmcnLCgpPT4oe2ZlZWRMaXN0aW5nVG9DYXRhbG9nOnZpLmZuKCl9KSk7CnZpLm1vY2soJ0AvbGliL2FjdGl2aXR5LWZlZWQvbWFya2V0LWxpc3RpbmctcG9zdCcsKCk9Pih7Y3JlYXRlTWFya2V0TGlzdGluZ0FjdGl2aXR5UG9zdDp2aS5mbigpfSkpOwpmdW5jdGlvbiBxdWVyeSgpewogIGxldCBwYXRjaDpSZWNvcmQ8c3RyaW5nLHVua25vd24+fHVuZGVmaW5lZDsKICBjb25zdCBxPXsKICAgIHNlbGVjdDooKT0+cSwgZXE6KCk9PnEsIGlzOigpPT5xLAogICAgdXBkYXRlOih2YWx1ZTpSZWNvcmQ8c3RyaW5nLHVua25vd24+KT0+e3BhdGNoPXZhbHVlO3JldHVybiBxO30sCiAgICBhc3luYyBzaW5nbGUoKXsKICAgICAgY29uc3Qgcm93PXtpZDoncGFpcicsc2VsbGVyX2lkOidzZWxsZXInLHN0YXR1czpmLnN0YXR1cyxsaXN0aW5nX3R5cGU6J3NlbGwnLHRpdGxlOidGaXh0dXJlJyxicmFuZDonQVNJQ1MnLG1vZGVsOidGaXh0dXJlJyxwcmljZV9jZW50czoxMDAwMCxzaGlwcGluZ19jZW50czpmLnBvc3RhZ2Usd2Vhcl9zdGF0ZTondXNlZCcsbG9ja2VkX2J1eWVyX2lkOmYubG9ja2VkPydidXllcic6bnVsbCwgYWNjZXB0c19vZmZlcnM6dHJ1ZX07CiAgICAgIGlmKHBhdGNoKXtmLnBhdGNoPXBhdGNoO2Yud3JpdGVzKys7cmV0dXJuIHtkYXRhOnsuLi5yb3csLi4ucGF0Y2h9LGVycm9yOm51bGx9O30KICAgICAgcmV0dXJuIHtkYXRhOnJvdyxlcnJvcjpudWxsfTsKICAgIH0KICB9OyByZXR1cm4gcTsKfQpjb25zdCBlZGl0PShib2R5OlJlY29yZDxzdHJpbmcsdW5rbm93bj4pPT5QQVRDSChuZXcgTmV4dFJlcXVlc3QoJ2h0dHBzOi8vZml4dHVyZS50ZXN0Jyx7bWV0aG9kOidQQVRDSCcsYm9keTpKU09OLnN0cmluZ2lmeShib2R5KX0pLHtwYXJhbXM6UHJvbWlzZS5yZXNvbHZlKHtpZDoncGFpcid9KX0pOwpiZWZvcmVFYWNoKCgpPT57Zi52aWV3ZXI9J3NlbGxlcic7Zi5zdGF0dXM9J2FjdGl2ZSc7Zi5sb2NrZWQ9ZmFsc2U7Zi5wb3N0YWdlPTEwMDA7Zi5wYXRjaD17fTtmLndyaXRlcz0wO30pOwppdC5lYWNoKFswLDEwMDAsMTg1MF0pKCdyZXRhaW5zIGhpc3RvcmljYWwgcG9zdGFnZSAlcyBldmVuIHdpdGggb2xkIGNsaWVudCBwYXlsb2FkJyxhc3luYyhwb3N0YWdlKT0+ewogIGYucG9zdGFnZT1wb3N0YWdlO2NvbnN0IHI9YXdhaXQgZWRpdCh7cHJpY2VfY2VudHM6MTIwMDAsc2hpcHBpbmdfY2VudHM6OTk5fSk7ZXhwZWN0KHIuc3RhdHVzKS50b0JlKDIwMCk7ZXhwZWN0KGYucGF0Y2gpLm5vdC50b0hhdmVQcm9wZXJ0eSgnc2hpcHBpbmdfY2VudHMnKTtleHBlY3QoKGF3YWl0IHIuanNvbigpKS5saXN0aW5nLnNoaXBwaW5nX2NlbnRzKS50b0JlKHBvc3RhZ2UpO2V4cGVjdChmLnBhdGNoLnByaWNlX2NlbnRzKS50b0JlKDEyMDAwKTsKfSk7Cml0KCdwcmVzZXJ2ZXMgbGVnYWN5IGRyYWZ0IHdpemFyZCBiZWZvcmUgdGhlIHNlcGFyYXRlIGNoZWNrb3V0IHJlbGVhc2UnLGFzeW5jKCk9PntmLnN0YXR1cz0nZHJhZnQnO2V4cGVjdCgoYXdhaXQgZWRpdCh7c2hpcHBpbmdfY2VudHM6ODUwfSkpLnN0YXR1cykudG9CZSgyMDApO2V4cGVjdChmLnBhdGNoLnNoaXBwaW5nX2NlbnRzKS50b0JlKDg1MCk7fSk7Cml0KCdyZWplY3RzIHVuYXV0aG9yaXplZCBhbmQgcmVzZXJ2ZWQgZWRpdHMgd2l0aG91dCB3cml0aW5nJyxhc3luYygpPT57Zi52aWV3ZXI9J290aGVyJztleHBlY3QoKGF3YWl0IGVkaXQoe3NoaXBwaW5nX2NlbnRzOjB9KSkuc3RhdHVzKS50b0JlKDQwMyk7Zi52aWV3ZXI9J3NlbGxlcic7Zi5sb2NrZWQ9dHJ1ZTtleHBlY3QoKGF3YWl0IGVkaXQoe3NoaXBwaW5nX2NlbnRzOjB9KSkuc3RhdHVzKS50b0JlKDQwOSk7ZXhwZWN0KGYud3JpdGVzKS50b0JlKDApO30pOwo=
+import { beforeEach, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { PATCH } from '@/app/api/market/listings/[id]/route';
+const f=vi.hoisted(()=>({
+  viewer:'seller', status:'active', locked:false, postage:1000, patch:{} as Record<string, unknown>, writes:0
+}));
+vi.mock('@/lib/market/auth',()=>({requireMarketUser:async()=>({tenant:{slug:'guild'},user:{id:f.viewer},role:'parent',supabase:{from:()=>query()}})}));
+vi.mock('@/lib/supabase/admin',()=>({createAdminClient:()=>({}),createAdminClientIfAvailable:()=>null}));
+vi.mock('@/lib/market/notify-seller-drop',()=>({notifySellerDropFollowers:vi.fn()}));
+vi.mock('@/lib/market/notify-listing-followers',()=>({detectListingFollowEvents:()=>[],notifyListingFollowers:vi.fn()}));
+vi.mock('@/lib/market/listing-mode-guards',async(importOriginal)=>({...await importOriginal<typeof import('@/lib/market/listing-mode-guards')>(),getListingModeConstraints:async()=>({can_change_mode:true})}));
+vi.mock('@/lib/market/catalog-from-listing',()=>({feedListingToCatalog:vi.fn()}));
+vi.mock('@/lib/activity-feed/market-listing-post',()=>({createMarketListingActivityPost:vi.fn()}));
+function query(){
+  let patch:Record<string,unknown>|undefined;
+  const q={
+    select:()=>q, eq:()=>q, is:()=>q,
+    update:(value:Record<string,unknown>)=>{patch=value;return q;},
+    async single(){
+      const row={id:'pair',seller_id:'seller',status:f.status,listing_type:'sell',title:'Fixture',brand:'ASICS',model:'Fixture',price_cents:10000,shipping_cents:f.postage,wear_state:'used',locked_buyer_id:f.locked?'buyer':null, accepts_offers:true};
+      if(patch){f.patch=patch;f.writes++;return {data:{...row,...patch},error:null};}
+      return {data:row,error:null};
+    }
+  }; return q;
+}
+const edit=(body:Record<string,unknown>)=>PATCH(new NextRequest('https://fixture.test',{method:'PATCH',body:JSON.stringify(body)}),{params:Promise.resolve({id:'pair'})});
+beforeEach(()=>{f.viewer='seller';f.status='active';f.locked=false;f.postage=1000;f.patch={};f.writes=0;});
+it.each([0,1000,1850])('retains historical postage %s even with old client payload',async(postage)=>{
+  f.postage=postage;const r=await edit({price_cents:12000,shipping_cents:999});expect(r.status).toBe(200);expect(f.patch).not.toHaveProperty('shipping_cents');expect((await r.json()).listing.shipping_cents).toBe(postage);expect(f.patch.price_cents).toBe(12000);
+});
+it('preserves legacy draft wizard before the separate checkout release',async()=>{f.status='draft';expect((await edit({shipping_cents:850})).status).toBe(200);expect(f.patch.shipping_cents).toBe(850);});
+it('rejects unauthorized and reserved edits without writing',async()=>{f.viewer='other';expect((await edit({shipping_cents:0})).status).toBe(403);f.viewer='seller';f.locked=true;expect((await edit({shipping_cents:0})).status).toBe(409);expect(f.writes).toBe(0);});

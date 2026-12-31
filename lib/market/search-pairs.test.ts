@@ -21,7 +21,10 @@ it('only describes a priced, in-stock public sale and uses the pair price, not p
     priceCurrency: 'USD',
     itemCondition: 'https://schema.org/UsedCondition',
   });
-  expect(pairFacts(pair, 1000).availability).toContain('$225 + $10 shipping');
+  expect(pairFacts(pair).availability).toContain('$225');
+  expect(pairFacts(pair).availability).toContain('Shipping is separate. You’ll see the shipping cost before you pay.');
+  expect(pairFacts(pair).availability).not.toMatch(/\+ \$|shipping included/i);
+  expect(productSchema(pair,image)?.offers).not.toHaveProperty('shippingDetails');
   expect(productSchema(pair, undefined)).toBeNull();
   expect(productSchema(publicPair({ ...row, wear_state: 'bnib' })!, image)?.offers.itemCondition).toMatch(
     /NewCondition$/,
@@ -49,7 +52,7 @@ it('keeps trading and offer listings crawlable without a false price', () => {
       buy: false,
       swap: listing_type === 'trade',
     })!;
-    expect(pairFacts(pair, 1000).availability).not.toContain('$');
+    expect(pairFacts(pair).availability).not.toContain('$');
     expect(productSchema(pair, image)).toBeNull();
   }
 });

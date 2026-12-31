@@ -8,8 +8,8 @@ type PageProps = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const summary = await listingSummary((await params).id);
   if (!summary) return { title: 'Listing | Guild Market', robots: { index: false, follow: false } };
-  const { pair, shipping, photo } = summary;
-  const { heading, details, availability, url } = pairFacts(pair, shipping);
+  const { pair, photo } = summary;
+  const { heading, details, availability, url } = pairFacts(pair);
   const title = heading + ' | Guild Market';
   const description = [heading, details, availability].join(' · ');
   const images = photo ? [{ url: photo, alt: heading }] : [];
@@ -25,8 +25,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function ListingDetailPage({ params }: PageProps) {
   const summary = await listingSummary((await params).id);
   if (!summary) return <ListingDetailClient />;
-  const { pair, shipping, photo } = summary;
-  const { heading, details, availability } = pairFacts(pair, shipping);
+  const { pair, photo } = summary;
+  const { heading, details, availability } = pairFacts(pair);
   const product = productSchema(pair, photo);
   return (
     <>

@@ -5,7 +5,7 @@ import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantFromRequestHeaders } from '@/config/tenants';
-import { getThreadUnreadCount } from '@/lib/guild-messaging';
+import { getThreadUnreadCount, MARKET_THREAD_TYPES } from '@/lib/guild-messaging';
 
 async function canAccessThread(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -127,7 +127,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   ) {
     return NextResponse.json({ error: 'Conversation unavailable' }, { status: 403 });
   }
-  const messages = await loadThreadMessages(supabase, threadId, { nameClient: admin });
+  const messages = await loadThreadMessages(supabase, threadId, { nameClient: admin, marketIdentity: MARKET_THREAD_TYPES.has(threadRow.thread_type) });
   const unread = await getThreadUnreadCount(supabase, threadId, user.id);
 
   return NextResponse.json({

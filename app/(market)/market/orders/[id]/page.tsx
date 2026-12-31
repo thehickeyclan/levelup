@@ -46,6 +46,7 @@ type OrderDetail = {
   viewer_id: string | null;
   shipped_at: string | null;
   payout_cents: number | null;
+  platform_fee?: {cents:number;rate:number|null}|null;
   payout_paid_at: string | null;
   payout_method: string | null;
   payout_status: 'paid' | 'ready' | 'pending' | 'na' | null;
@@ -324,6 +325,7 @@ function OrderDetails({ orderId }: { orderId: string }) {
       order.payout_status !== 'na' ? (
         <div className="rounded-lg border border-border p-4 space-y-1">
           <p className="text-sm font-medium">Payout before label cost: ${(order.payout_cents / 100).toFixed(2)}</p>
+          {order.platform_fee&&<p className="text-sm">Platform fee{order.platform_fee.rate==null?'':' ('+Math.round(order.platform_fee.rate*100)+'%)'}: −${(order.platform_fee.cents/100).toFixed(2)} · Original order terms</p>}
           {order.payout_status !== 'paid' && (
             <p className="text-sm">
               Item proceeds: ${((order.payout_cents - order.shipping_cents) / 100).toFixed(2)}. Buyer-paid postage: ${(order.shipping_cents / 100).toFixed(2)}. You buy the label; actual net is payout minus label cost.

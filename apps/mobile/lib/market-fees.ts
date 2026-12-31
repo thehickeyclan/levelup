@@ -1,9 +1,8 @@
 /**
  * Platform fee on item price only — never on shipping. Seller pays via payout deduction.
  *
- * Strategy: Guild Market should stay at least 20% cheaper than an eBay-style
- * seller take rate on every sale. Trade fees are where we can monetize more
- * aggressively without making sellers feel taxed like a generic marketplace.
+ * The legacy schedule is frozen for existing contracts and trades.
+ * New cash-only proposals use the explicit flat-seven version below.
  */
 
 export const MARKET_EBAY_STYLE_SELLER_FEE_RATE = 0.1325;
@@ -23,6 +22,26 @@ export function calcMarketFees(priceCents: number) {
   return { feeCents, payoutCents: priceCents - feeCents, rate };
 }
 
+// Immutable version tied to the original offer record; never change this formula.
+// No seller processing surcharge; shipping/tax never enter this item-only function.
+export const NEW_SALE_MINIMUM_CENTS = 2500;
+export const NEW_SALE_FEE_VERSION = 'guild-sale-flat7-v1' as const;
+export type SaleFeeVersion = typeof NEW_SALE_FEE_VERSION | 'legacy-tier';
+export function calcNewMarketSaleFees(priceCents: number) {
+  if (!Number.isSafeInteger(priceCents) || priceCents < NEW_SALE_MINIMUM_CENTS || priceCents > 2147483647)
+    throw Error('Enter a shoe price of at least $25.');
+  const feeCents = Math.floor((priceCents * 7 + 50) / 100);
+  return { feeCents, payoutCents: priceCents - feeCents, rate: 0.07 };
+}
+export function calcVersionedMarketFees(priceCents: number, version: SaleFeeVersion) {
+  return version === NEW_SALE_FEE_VERSION ? calcNewMarketSaleFees(priceCents) : calcMarketFees(priceCents);
+}
+// Existing unchanged prices can be edited without repricing active inventory.
+export function newSaleListingMinimumError(tenant:string, existing:{status:unknown;listing_type:unknown;price_cents:unknown}, next:{status:unknown;listing_type:unknown;price_cents:unknown}) {
+  if (tenant!=='guild'||next.status!=='active'||next.listing_type!=='sell') return null;
+  if (existing.status==='active'&&existing.listing_type==='sell'&&existing.price_cents===next.price_cents) return null;
+  return typeof next.price_cents==='number'&&Number.isSafeInteger(next.price_cents)&&next.price_cents>=NEW_SALE_MINIMUM_CENTS&&next.price_cents<=2147483647 ? null : 'Enter a shoe price of at least $25.';
+}
 export const MARKET_TRADE_FEE_CENTS = 499;
 export const MARKET_TRADE_BOOT_FEE_RATE = 0.03;
 

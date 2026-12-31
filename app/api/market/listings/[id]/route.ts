@@ -1,6 +1,6 @@
 import { activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { privateOfferCount } from '@/lib/market/private-offer-count';
-import { listingAmountError } from '@/lib/market/fees';
+import { listingAmountError, newSaleListingMinimumError } from '@/lib/market/fees';
 import { correctCombatCopy } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient, createAdminClientIfAvailable } from '@/lib/supabase/admin';
@@ -441,6 +441,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     updates.shipping_cents,
   );
   if (amountError) return NextResponse.json({ error: amountError }, { status: 400 });
+  const newMinimumError=newSaleListingMinimumError(tenant.slug,{status:existing.status,listing_type:prevType,price_cents:prevPrice},{status:updates.status??existing.status,listing_type:nextType,price_cents:nextPrice});
+  if(newMinimumError)return NextResponse.json({error:newMinimumError},{status:400});
+
 
   if (updates.accepts_offers !== undefined || nextType !== prevType || updates.price_cents !== undefined) {
     // Type change without an explicit flag → use sell/collection defaults (on).

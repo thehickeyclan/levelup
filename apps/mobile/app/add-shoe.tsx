@@ -10,7 +10,7 @@ import {
   shoeNext,
 } from '@/lib/shoe-wizard';
 import { dollars } from '@/lib/market-stories';
-import { calcMarketFees } from '@/lib/market-fees';
+import { calcNewMarketSaleFees, NEW_SALE_MINIMUM_CENTS } from '@/lib/market-fees';
 import { VaultChoices } from '@/components/vault-choices';
 import { vaultSettings, saleCents, type VaultMode } from '@/lib/vault';
 import { photoTip } from '@/lib/market-stories';
@@ -575,8 +575,8 @@ export default function AddShoeScreen() {
       setError('Enter a valid shoe size.');
       return;
     }
-    if (listingType === 'sell' && !saleCents(price)) {
-      setError('Enter a price of at least $1.');
+    if (listingType === 'sell' && (saleCents(price)??0)<NEW_SALE_MINIMUM_CENTS) {
+      setError('Enter a price of at least $25.');
       return;
     }
 
@@ -658,8 +658,8 @@ export default function AddShoeScreen() {
       return setStep('options');
     }
     if (step === 'options') {
-      if (listingType === 'sell' && !saleCents(price))
-        return setError('Enter a price of at least $1 or choose Accept offers.');
+      if (listingType === 'sell' && (saleCents(price)??0)<NEW_SALE_MINIMUM_CENTS)
+        return setError('Enter a price of at least $25 or choose Accept offers.');
       return setStep('review');
     }
     void publish();
@@ -677,7 +677,7 @@ export default function AddShoeScreen() {
   const stepIndex = steps.indexOf(step);
   const currentMode = listingType === 'collection' ? (acceptsOffers ? 'offers' : 'vault') : listingType;
   const sellerFeePreview =
-    listingType === 'sell' && saleCents(price) ? calcMarketFees(saleCents(price)!) : null;
+    listingType === 'sell' && (saleCents(price)??0)>=NEW_SALE_MINIMUM_CENTS ? calcNewMarketSaleFees(saleCents(price)!) : null;
   useEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
   }, [step]);
@@ -1041,7 +1041,7 @@ export default function AddShoeScreen() {
 function SellerFeePreview({
   preview,
 }: {
-  preview: ReturnType<typeof calcMarketFees> | null;
+  preview: ReturnType<typeof calcNewMarketSaleFees> | null;
 }) {
   if (!preview) return null;
   return (
@@ -1051,7 +1051,7 @@ function SellerFeePreview({
         <Text style={styles.feeAmount}>${(preview.payoutCents / 100).toFixed(2)}</Text>
       </View>
       <Text style={styles.feeCopy}>
-        Platform fee ${(preview.feeCents / 100).toFixed(2)} · Postage quoted separately. Actual net depends on label cost.
+        7% Platform fee (processing included) ${(preview.feeCents / 100).toFixed(2)} · Postage quoted separately. Actual net depends on label cost.
       </Text>
     </View>
   );

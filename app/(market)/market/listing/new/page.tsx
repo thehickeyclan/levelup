@@ -1,6 +1,6 @@
 'use client';
 import { separateShippingNotice } from '@/apps/mobile/lib/separate-shipping';
-import { calcMarketFees } from '@/lib/market/fees';
+import { calcNewMarketSaleFees, NEW_SALE_MINIMUM_CENTS } from '@/lib/market/fees';
 
 import * as Dialog from '@radix-ui/react-dialog';
 import {
@@ -419,8 +419,8 @@ export default function NewListingPage() {
       return go(3);
     }
     if (step === 3) {
-      if (isPricedListing && !amount)
-        return setError('Enter a price of at least $1 or choose Accept offers.');
+      if (isPricedListing && (!amount || amount<NEW_SALE_MINIMUM_CENTS))
+        return setError('Enter a price of at least $25 or choose Accept offers.');
       return go(4);
     }
     setBusy(true);
@@ -524,8 +524,8 @@ export default function NewListingPage() {
   }
   const publish = async () => {
     if (step !== 4 || submitting.current) return;
-    if (isPricedListing && !saleCents(form.price_cents)) {
-      setError('Enter a price of at least $1 or choose Accept offers.');
+    if (isPricedListing && (saleCents(form.price_cents)??0)<NEW_SALE_MINIMUM_CENTS) {
+      setError('Enter a price of at least $25 or choose Accept offers.');
       return;
     }
     setError(null);
@@ -925,7 +925,7 @@ export default function NewListingPage() {
                           </label>
                         </div>
                         <p className="gp-note">{separateShippingNotice}</p>
-                        {amount != null && <p className="gp-note">Estimated item proceeds {dollars(calcMarketFees(amount).payoutCents)} before postage purchase.</p>}
+                        {amount != null && amount>=NEW_SALE_MINIMUM_CENTS && <p className="gp-note">7% Platform fee (processing included) −{dollars(calcNewMarketSaleFees(amount).feeCents)} · Estimated item proceeds {dollars(calcNewMarketSaleFees(amount).payoutCents)} before postage purchase.</p>}
                         <label className="gp-check">
                           <input
                             type="checkbox"

@@ -22,3 +22,11 @@ export function marketSellerPayout(order: Record<string, unknown>): number | nul
   const due = payoutCents + shipping;
   return stored === payoutCents || stored === due ? due : null;
 }
+
+// Display only persisted order economics. No recomputation or write to an existing order.
+export function historicalOrderFee(order:Record<string,unknown>) {
+ const fee=order.platform_fee_cents,price=order.amount_cents;
+ if(typeof fee!=='number'||!Number.isSafeInteger(fee)||fee<0||typeof price!=='number'||!Number.isSafeInteger(price)||price<100||fee>price)return null;
+ const legacy=calcMarketFees(price);
+ return {cents:fee,rate:legacy.feeCents===fee?legacy.rate:null};
+}

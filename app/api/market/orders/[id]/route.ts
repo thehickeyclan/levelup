@@ -1,4 +1,4 @@
-import { marketSellerPayout } from '@/lib/market/fees';
+import { marketSellerPayout, historicalOrderFee } from '@/lib/market/fees';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { requireMarketUser } from '@/lib/market/auth';
@@ -96,6 +96,7 @@ function serializeOrder(
     label_image_url: role === 'seller' && addr ? labelSignedUrl : null,
     // Seller-only payout visibility: amount, and whether the Guild has sent it yet.
     payout_cents: role === 'seller' ? marketSellerPayout(order) : null,
+    platform_fee: role === 'seller' ? historicalOrderFee(order) : null,
     payout_paid_at: role === 'seller' ? ((order.seller_paid_at as string) ?? null) : null,
     payout_method: role === 'seller' ? ((order.seller_payout_method as string) ?? null) : null,
     payout_status:

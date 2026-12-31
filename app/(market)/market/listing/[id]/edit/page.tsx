@@ -1,6 +1,7 @@
 'use client';
 
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
+import {NEW_SALE_MINIMUM_CENTS,calcNewMarketSaleFees,newSaleListingMinimumError} from '@/apps/mobile/lib/market-fees';
 import { saleCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -94,6 +95,7 @@ export default function EditListingPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [status, setStatus] = useState<string>('active');
+  const originalSale = useRef<{status:unknown;listing_type:unknown;price_cents:unknown}|null>(null);
   const [images, setImages] = useState<ListingImage[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<string | null>(null);
@@ -174,6 +176,7 @@ export default function EditListingPage() {
         }
 
         setStatus(listingStatus);
+        originalSale.current={status:listingStatus,listing_type:l.listing_type,price_cents:l.price_cents};
         setModeBlockedReason(
           data.viewer?.can_change_mode === false ? data.viewer.mode_blocked_reason ?? null : null
         );
@@ -644,6 +647,8 @@ export default function EditListingPage() {
       setError('Enter a price of at least $1 or choose Accept offers.');
       return;
     }
+    const minimum=originalSale.current&&newSaleListingMinimumError('guild',originalSale.current,{status:publishArchived||status==='draft'?'active':status,listing_type:form.listing_type,price_cents:saleCents(form.price_cents)});
+    if(minimum){setError(minimum);return;}
     setError(null);
     let expectedPhotoCount = images.length;
     if (status === 'active' && expectedPhotoCount === 0) {
@@ -1091,7 +1096,8 @@ export default function EditListingPage() {
               value={form.price_cents}
               onChange={(e) => setForm({ ...form, price_cents: e.target.value })}
             />
-            <p className="mt-1 text-xs text-muted-foreground">Existing postage terms are unchanged.</p>
+            <p className="mt-1 text-xs text-muted-foreground">Existing offers and postage terms are unchanged. New cash sales: $25 minimum.</p>
+            {(saleCents(form.price_cents)??0)>=NEW_SALE_MINIMUM_CENTS && <p className="mt-1 text-xs text-muted-foreground">New sale: 7% Platform fee (processing included) −${(calcNewMarketSaleFees(saleCents(form.price_cents)!).feeCents/100).toFixed(2)} · Item proceeds ${(calcNewMarketSaleFees(saleCents(form.price_cents)!).payoutCents/100).toFixed(2)}</p>}
           </div>
           {([
             ['accepts_offers', 'Accept offers', 'Buyers can offer less than your asking price.'],

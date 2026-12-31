@@ -30,6 +30,8 @@ type Item = {
   quote_required?: boolean;
   thread_id?: string;
   payout?: number;
+  fee_cents?: number;
+  fee_version?: string;
   trade_pair?: string | null;
   order_id?: string;
   trade_id?: string;
@@ -152,6 +154,7 @@ export default function MarketActivityScreen() {
             </Text>
           </View>
         </Pressable>
+        {item.kind==='offer_in'&&item.quote_required&&item.payout!=null&&item.fee_cents!=null&&!item.trade_pair&&<Text style={styles.cardLine}>Platform fee {item.fee_version==='guild-sale-flat7-v1'?'(7%, processing included) ':''}−${(item.fee_cents/100).toFixed(2)} · Item proceeds ${(item.payout/100).toFixed(2)}</Text>}
         {item.quote_required && item.thread_id && <Pressable style={styles.actionFull} onPress={()=>openItem(item)}><Text style={styles.actionOutlineText}>Review private proposal</Text></Pressable>}
         {!!item.trade_pair && (
           <Pressable

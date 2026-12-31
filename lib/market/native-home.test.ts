@@ -49,17 +49,20 @@ describe('native Market home', () => {
   });
   it('retains navigation actions in the actual native source and explicit story discovery', () => {
     const market = source('app/(tabs)/market.tsx');
-    for (const route of ['/my-market', '/collect', '/market-activity', '/(tabs)/inbox?filter=market', '/(tabs)/find', '/shoe-scan']) expect(market).toContain(route);
+    for (const route of ['/my-market', '/collect', '/market-activity', '/(tabs)/inbox?filter=market', '/shoe-scan', '/market-offers']) expect(market).toContain(route);
     expect(market).toContain('Fresh drops');
     expect(market).toContain('accessibilityLabel="Search wrestling shoes"');
-    expect(market).toContain('accessibilityState={{ selected: filter === id }}');
-    expect(market).toContain('minHeight: 46');
+    expect(market).toContain('accessibilityState={{selected:filter===id}}');
+    expect(market).toContain('visible={brandPicker}');
+    expect(market).not.toContain('contentContainerStyle={styles.pills}');
+    expect(market).toContain('minHeight: 44');
     expect(market).toContain('Watch ');
     expect(market).toContain('stock.refresh()');
     const tabs = source('app/(tabs)/_layout.tsx');
     expect(tabs).toContain('{!isCoachView && marketTab}');
     expect(tabs).toContain('{isCoachView && marketTab}');
     expect(tabs).toContain('My training, family Home tab');
+    expect(tabs).toContain('Training tab');
     expect(tabs).toContain('showFloatingCart');
   });
 });

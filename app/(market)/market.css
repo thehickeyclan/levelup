@@ -848,3 +848,11 @@
 .gm-offer-panel>div>div{max-width:100%;padding:4px}
 .gp-info>div>button:has(.lucide-lock-keyhole){min-height:44px;width:100%}
 .gm-offer-panel button:disabled{opacity:.5}
+@media (max-width: 767px) {
+  .gm-top { padding: 10px 0 6px; }
+  .gm-top h1 { font-size: 25px; }
+  .gm-search { margin-top: 0; padding: 0 10px; }
+  .gm-feedhead { margin: 6px 0 8px; }
+  .gm-feedhead h2 { font-size: 18px; }
+  .gm-search input { width: 0; }
+}

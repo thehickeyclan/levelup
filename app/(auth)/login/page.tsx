@@ -1,6 +1,6 @@
 'use client';
 
-import { localReturn, signupFor } from '@/lib/auth/guest-navigation';
+import { localReturn, signupFor, isMarketReturn } from '@/lib/auth/guest-navigation';
 
 import { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -105,7 +105,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="container mx-auto px-4 py-16 flex items-center justify-center min-h-screen">
+    <div className={`guild-auth-page ${isMarketReturn(loginRedirect) ? "theme-market" : ""} flex items-start justify-center min-h-[70vh] px-4 py-8 md:py-12`}>
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-foreground font-serif">Welcome Back to The Guild</CardTitle>
@@ -156,7 +156,7 @@ export default function LoginPage() {
                 name="password"
                 render={({ field }) => (
                   <FormItem>
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <FormLabel className="mb-0">Password</FormLabel>
                       <Link
                         href="/forgot-password"

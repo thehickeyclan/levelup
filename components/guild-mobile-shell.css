@@ -1,0 +1,26 @@
+/* One clearance calculation for the fixed navigation and every scroll endpoint.
+   Includes its border, 56px touch row and iOS/Instagram home indicator inset. */
+:root {
+  --guild-nav-clearance: calc(57px + env(safe-area-inset-bottom, 0px));
+}
+@media (max-width: 767px) {
+  .guild-app-nav {
+    min-height: var(--guild-nav-clearance);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+  .guild-hub-content { padding-bottom: calc(var(--guild-nav-clearance) + 12px); }
+  footer.guild-hub-footer { padding-bottom: calc(3rem + var(--guild-nav-clearance)); }
+  /* Browser keyboard/focus and anchor navigation also respect the bar. */
+  html:has(.guild-app-nav) {
+    scroll-padding-top: calc(57px + env(safe-area-inset-top, 0px));
+    scroll-padding-bottom: calc(var(--guild-nav-clearance) + 12px);
+  }
+}
+@media (max-width: 767px) and (max-height: 700px) {
+  section .guild-home-hero { padding-top: 12px; padding-bottom: 12px; gap: 10px; }
+  .guild-home-hero .guild-home-title { font-size: clamp(2rem, 8.5vw, 2.5rem); line-height: 1.1; }
+  .guild-home-hero .guild-home-intro { font-size: 0.875rem; line-height: 1.25rem; }
+  .guild-home-hero .guild-home-actions { gap: 8px; }
+}

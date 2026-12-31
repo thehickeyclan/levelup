@@ -184,3 +184,8 @@ Before this change, robots and sitemap returned 404 and the sampled listing HTML
 
 ### Owner cockpit — candidate
 Scope: owner-only Market reporting UI and bounded aggregate reader, route authorization and tests. No pricing, payments, inventory edits, alias changes, coaching, or native changes. Production verification pending hosting checks; owner configuration must be present. Prior-period traffic and reconciled revenue unavailable, not zero.
+
+### Mobile web Home and Market appearance — release candidate (December 30)
+- Web-only source from the independently reviewed mobile appearance candidate. Warm light by default on Home and Market, browser-local dark option, contextual navigation, real components for listing, offer, Vault, checkout and account flows. Training/admin theme remains unchanged.
+- Actual isolated browser fixture used synthetic accounts/orders and authorized shoe photos; no writes. Checkout reflows at 200% text at 320/375/390/430 CSS px; 320px sign-in corrected, Showcase selector verified through URL. Hosted SSR/build and production checks pending. Native source remains in its separate draft, not included.
+- No attribution, migrations, billing or payment logic in this release.

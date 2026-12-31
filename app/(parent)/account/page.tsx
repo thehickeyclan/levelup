@@ -1,3 +1,4 @@
+import { MarketAppearanceControl } from '@/components/market/market-appearance-control';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -42,6 +43,7 @@ export default async function AccountPage() {
           </p>
         </div>
         <div className="px-4 space-y-3">
+          <MarketAppearanceControl />
           <div className="bg-zinc-900/50 border border-zinc-800/50 rounded-xl overflow-hidden divide-y divide-zinc-800/50">
             <AccountPhoneCard initialPhone={userPhone ?? null} compact />
             <AccountZipCard initialZip={userZip} compact />
@@ -162,6 +164,7 @@ export default async function AccountPage() {
         </div>
       </div>
 
+      <div className="px-4 mb-6"><MarketAppearanceControl /></div>
       {/* Quick Stats */}
       <div className="px-4 mb-6">
         <div className="grid grid-cols-3 gap-3">

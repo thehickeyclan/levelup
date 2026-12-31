@@ -1,0 +1,170 @@
+/* Market is intentionally light unless this browser has explicitly chosen dark.
+   Keep the legacy dark application tokens outside these route scopes. */
+.guild-home-theme {
+  --market-hero-gradient: radial-gradient(ellipse at top left,#271e10,transparent 60%);
+  background: #000;
+  color: #fafafa;
+}
+.guild-home-section { background: var(--market-hero-gradient); }
+.guild-appearance-setting { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; padding:12px; border:1px solid hsl(var(--border)); border-radius:12px; }
+.guild-appearance-options { display:flex; gap:4px; padding:3px; border-radius:10px; background:hsl(var(--muted)); }
+.guild-appearance-options button,.guild-appearance-icon { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:44px; min-width:44px; font-size:13px; font-weight:650; border-radius:8px; padding:0 10px; }
+.guild-appearance-options button[aria-pressed="true"] { background:#dbb570; color:#17140f; }
+.guild-appearance-icon { border:1px solid hsl(var(--border)); }
+.guild-appearance-icon:focus-visible,.guild-appearance-options button:focus-visible { outline:2px solid #9a6d27; outline-offset:2px; }
+
+/* The direct scope works at first paint; body scope also covers Radix portals and
+   browser overscroll. Giveaways and photo-only viewers keep their contrast. */
+html:not([data-guild-appearance="dark"]) :is(.theme-market,.guild-home-theme,.guild-market-chrome),
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme),
+html:not([data-guild-appearance="dark"]) .theme-market .gm-store {
+  --background: 40 30% 97%;
+  --foreground: 30 10% 10%;
+  --card: 0 0% 100%;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: 36 19% 93%;
+  --secondary-foreground: var(--foreground);
+  --muted: 36 18% 92%;
+  --muted-foreground: 32 8% 34%;
+  --accent: 40 57% 64%;
+  --accent-foreground: 30 10% 10%;
+  --destructive: 0 65% 37%;
+  --border: 35 14% 77%;
+  --input: 35 14% 58%;
+  --ring: 37 55% 37%;
+  --market-ink: #191714;
+  --market-muted: #5e5951;
+  --market-gold-ink: #76521d;
+  --market-soft-gold: #f2e8d4;
+  --market-surface: #fff;
+  --market-paper: #faf8f4;
+  --market-edge: #d9d2c6;
+  --market-hero-gradient: radial-gradient(ellipse at top left,#f4e9d5,transparent 58%);
+  color-scheme: light;
+  background-color: var(--market-paper);
+  color: var(--market-ink);
+}
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme) :is([role="dialog"],[role="listbox"],[role="menu"]):not(.gm-story,.gp-zoom) {
+  color:var(--market-ink);
+}
+html:not([data-guild-appearance="dark"]) :is(.guild-market-chrome) { background:#fff; border-color:var(--market-edge); }
+html:not([data-guild-appearance="dark"]) .guild-market-chrome .bg-primary { background:#fff; }
+html:not([data-guild-appearance="dark"]) :is(.guild-market-chrome,.guild-home-theme,.theme-market) :is(.text-white,.text-white\/90,.text-white\/80) { color:var(--market-ink); }
+html:not([data-guild-appearance="dark"]) :is(.guild-market-chrome,.guild-home-theme,.theme-market) :is(.text-white\/70,.text-white\/65,.text-white\/60,.text-zinc-400,.text-zinc-300,.text-zinc-200,.text-neutral-300,.text-neutral-200) { color:var(--market-muted); }
+html:not([data-guild-appearance="dark"]) :is(.guild-market-chrome,.guild-home-theme,.theme-market) :is(.text-accent,.text-accent-light,.hover\:text-accent:hover,.hover\:text-accent-light:hover,.aria-\[current\=location\]\:text-accent-light[aria-current="location"]) { color:var(--market-gold-ink); }
+html:not([data-guild-appearance="dark"]) :is(.guild-home-theme,.guild-market-chrome) .text-\[\#dbb570\] { color:var(--market-gold-ink); }
+html:not([data-guild-appearance="dark"]) :is(.guild-home-theme,.theme-market,.guild-market-chrome) :is(.border-white\/15,.border-white\/20,.border-white\/25,.border-white\/30) { border-color:var(--market-edge); }
+html:not([data-guild-appearance="dark"]) :is(.guild-home-theme,.theme-market,.guild-market-chrome) .hover\:text-white:hover { color:var(--market-ink); }
+html:not([data-guild-appearance="dark"]) .guild-market-chrome [aria-current="page"] { color:var(--market-gold-ink); }
+html:not([data-guild-appearance="dark"]) .guild-market-chrome .text-zinc-300 { color:var(--market-muted); }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.bg-white\/10,.bg-white\/\[0\.04\]) { background:#f0ede7; }
+html:not([data-guild-appearance="dark"]) .theme-market .bg-black:not(.gm-story *, .gp-zoom *) { background:var(--market-surface); }
+html:not([data-guild-appearance="dark"]) .guild-home-theme [aria-label="Featured wrestling shoes"] .bg-white { box-shadow:inset 0 0 0 1px #e1dcd4; }
+
+/* Browse, listings, Vault, offers and order review. The photo zoom and stories
+   remain dark photographic viewing surfaces (white controls on dark backdrops). */
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gm-kicker,.gm-watch,.gm-filters button.text-accent,.gm-filters button .text-accent,.gv-notice,.gp-price,.gp-summary button,.gp-top button[aria-pressed="true"]) { color:var(--market-gold-ink); }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gm-feedhead small,.gm-info p,.gv-hint,.gv-info p,.gv-empty,.gp-meta,.gp-price span,.gp-guide p,.gp-note,.gp-summary p) { color:var(--market-muted); }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gm-search,.gm-cover,.gv-photo,.gp-rail,.gp-guide,.gp-summary) { background:#fff; border-color:var(--market-edge); }
+html:not([data-guild-appearance="dark"]) .theme-market .gm-cover { box-shadow:0 0 0 1px #ded8ce; }
+html:not([data-guild-appearance="dark"]) .theme-market .gm-ring img { border-color:var(--market-paper); }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gm-search,.gm-search input,.gp-info h1,.gp-editor h1,.gv-empty h2) { color:var(--market-ink); }
+html:not([data-guild-appearance="dark"]) .theme-market .gm-search input { background:transparent; }
+html:not([data-guild-appearance="dark"]) .theme-market .gm-search input::placeholder { color:var(--market-muted); opacity:1; }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gm-info span,.gm-promo,.gv-status,.gp-options button[aria-pressed="true"]) { background:var(--market-soft-gold); color:var(--market-gold-ink); border-color:#c9ae80; }
+html:not([data-guild-appearance="dark"]) .theme-market .gm-promo strong { color:var(--market-gold-ink); }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gv-secondary,.gv-strip button) { background:#eeeae3; color:var(--market-ink); border:1px solid var(--market-edge); }
+html:not([data-guild-appearance="dark"]) .theme-market .gv-strip [aria-pressed="true"] { background:#28231b; color:white; }
+html:not([data-guild-appearance="dark"]) .theme-market .gp-bar { background:#faf8f4f5; }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gp-bar :is(a,button),.gp-upload button,.gp-options button,.gp-info>details,.gp-editor details) { border-color:var(--market-edge); }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gp-bar :is(a,button):first-child,.gp-upload button:first-child) { border-color:#dfbb78; }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gp-editor input:not([type=checkbox],[type=file]),.gp-editor textarea,.gp-editor select,.gv-price) { background:white; color:var(--market-ink); border:1px solid #9e9689; }
+html:not([data-guild-appearance="dark"]) .theme-market .market-link { color:var(--market-gold-ink); }
+html:not([data-guild-appearance="dark"]) .theme-market .market-action { background:#dbb570; color:#17140f; }
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gv-danger,.gp-editor [role=alert]) { color:#a42626; }
+/* Native dialog elements and Radix portals have no photo content except the explicit story viewer. */
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme) :is(.gm-sheet:not(.gm-story),.gv-panel,.gp-editor.gw-modal) { background:var(--market-surface); color:var(--market-ink); border-color:var(--market-edge); }
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme) :is(.gm-sheet:not(.gm-story),.gp-editor.gw-modal) :is(.gm-prompt p,.gm-prompt small,.gv-panel p:not([role=alert]),.gp-note,.gp-guide p) { color:var(--market-muted); }
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme) :is(.gm-sheet:not(.gm-story),.gp-editor.gw-modal) :is(.gm-prompt > a,.gm-notice,.gv-price,.gv-panel input[readonly],.gm-close,.gw-gallery img) { background:var(--market-paper); border-color:var(--market-edge); color:var(--market-ink); }
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme) :is(.gm-sheet:not(.gm-story),.gp-editor.gw-modal) :is(.gv-panel h2,.gp-editor h1) { color:var(--market-ink); }
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme) :is(.gm-sheet:not(.gm-story),.gp-editor.gw-modal,[role="dialog"]) :is(.text-accent,.text-accent-light,.gm-kicker,.gv-notice) { color:var(--market-gold-ink); }
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme) :is(.gm-sheet:not(.gm-story),.gp-editor.gw-modal) :is(input:not([type=checkbox],[type=file]),select,textarea) { color:var(--market-ink); background:white; border-color:#9e9689; }
+html:not([data-guild-appearance="dark"]) body:has(.theme-market,.guild-home-theme) :is(.gm-sheet:not(.gm-story),.gp-editor.gw-modal) :is(.gv-danger,[role=alert]) { color:#a42626; }
+/* Photo overlay labels retain intentionally dark backgrounds regardless of mode. */
+html:not([data-guild-appearance="dark"]) .theme-market :is(.gm-story,.gp-zoom,.gv-round,.gp-prev,.gp-next,.gp-count,.gp-close) { color:white; }
+
+/* Reflow at increased text size, not an overflow:hidden mask. Keep controls
+   readable and reachable when rem text doubles on a narrow browser. */
+.guild-featured-heading { flex-wrap:wrap; gap:8px; min-width:0; }
+.guild-featured-heading h2 { min-width:0; overflow-wrap:anywhere; }
+.guild-featured-arrows { flex-shrink:0; gap:8px; }
+.guild-featured-arrows button { width:44px; height:44px; flex-shrink:0; }
+.guild-home-actions a { min-width:0; padding:4px 6px; text-align:center; overflow-wrap:anywhere; }
+.guild-home-actions a svg { flex-shrink:0; }
+.guild-home-theme :is(section,section > div) { min-width:0; }
+.guild-home-theme > a { padding:8px; text-align:center; overflow-wrap:anywhere; }
+.guild-appearance-setting > div { min-width:0; overflow-wrap:anywhere; }
+.guild-appearance-options { flex-wrap:wrap; max-width:100%; }
+.guild-appearance-options button { font-size:.8125rem; }
+.guild-market-chrome[role="dialog"] { max-height:calc(100dvh - env(safe-area-inset-top,0px)); overflow-y:auto; }
+@media (max-width:767px) {
+  .guild-market-chrome .guild-guest-header-layout {
+    grid-template-columns:minmax(0,1fr) minmax(44px,.7fr) minmax(0,1fr);
+    grid-template-rows:minmax(56px,auto);
+    column-gap:8px;
+  }
+  .guild-market-chrome .guild-guest-header-layout > a {
+    min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; text-align:center;
+    padding-inline:4px;
+  }
+  .guild-market-chrome .guild-guest-header-layout > a:first-child {
+    width:auto; flex-wrap:wrap; justify-content:flex-start; text-align:left; padding-inline:0;
+  }
+  .guild-market-chrome .guild-guest-header-layout > a:first-child img { width:36px; height:36px; flex-shrink:0; }
+  .guild-market-chrome .guild-guest-header-layout > a:first-child span { min-width:0; }
+}
+@media (max-width:767px) {
+  /* Guest links are children of a display:contents nav, not direct DOM siblings. */
+  .guild-market-chrome .guild-guest-header-layout nav[aria-label="Main"] > a {
+    min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere;
+    text-align:center; padding-inline:4px; grid-template-columns:minmax(0,1fr);
+  }
+  .guild-market-chrome .guild-guest-header-layout nav[aria-label="Main"] > a span {
+    min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere;
+  }
+}
+
+/* Focused transaction/auth headers use one compact, reflowing mobile row.
+   Auth labels wrap at spaces only, never into individual letters. */
+@media (max-width:767px) {
+  header .guild-guest-header-layout.guild-guest-compact {
+    grid-template-columns:minmax(36px,1fr) auto auto;
+    grid-template-rows:minmax(56px,auto);
+    column-gap:6px;
+  }
+  header .guild-guest-header-layout.guild-guest-compact > a:first-child {
+    min-width:0; max-width:100%; white-space:normal;
+    flex-wrap:wrap; text-align:left; overflow-wrap:normal;
+  }
+  header .guild-guest-header-layout.guild-guest-compact > a:first-child span {
+    min-width:0; overflow-wrap:normal; word-break:normal;
+  }
+  header .guild-guest-header-layout.guild-guest-compact .guild-guest-auth,
+  header .guild-guest-header-layout.guild-guest-compact .guild-guest-auth span {
+    min-width:0; white-space:normal; overflow-wrap:normal; word-break:normal;
+    padding-inline:4px; text-align:center; max-width:100%;
+  }
+  header .guild-guest-header-layout.guild-guest-compact .guild-guest-auth:last-child {padding-inline:9px;}
+  .gm-filter-row {flex-wrap:wrap; gap:6px;}
+  .gm-mode-row {flex:1 1 auto; gap:4px;}
+  .gm-mode-row button:not(.hidden) {flex:1 1 0; min-width:max-content; padding-inline:6px; font-size:0.75rem;}
+  .gm-filter-open {min-width:64px;}
+  .theme-market .gv-strip {flex-wrap:wrap; overflow:visible;}
+  .theme-market .gv-strip button {max-width:100%; white-space:normal; overflow-wrap:normal;}
+  .gm-filter-field {flex-wrap:wrap;}
+  .gm-filter-field select {flex:1 1 60%; min-width:0; max-width:100%;}
+}
+.guild-auth-page :is(input,select) {min-width:0; max-width:100%;}
+html:not([data-guild-appearance="dark"]) .theme-market.guild-auth-page :is(input,select) {background:white;color:var(--market-ink);border-color:#9e9689;}

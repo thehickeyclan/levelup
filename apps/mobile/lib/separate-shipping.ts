@@ -2,7 +2,11 @@ import {NEW_SALE_FEE_VERSION,type SaleFeeVersion} from './market-fees';
 /** Quote-first rollout: old offer acceptance only recognizes pending; new negotiations use
  * the existing countered status and this server-owned marker. No order or inventory hold. */
 export const separateShippingNotice = 'Shipping is separate. You’ll see the shipping cost before you pay.';
-export const shippingQuoteUnavailable = 'Checkout is temporarily unavailable while shipping quotes are being set up. You can still make an offer or message the seller.';
+export const shippingQuoteUnavailable = 'Checkout is temporarily unavailable while shipping quotes are being set up.';
+/** Only advertise a cash offer when the same listing UI can actually open one. */
+export function shippingAvailabilityCopy(canMakeCashOffer: boolean) {
+  return shippingQuoteUnavailable + (canMakeCashOffer ? ' You can still make an offer.' : '');
+}
 export const nonbindingOfferNotice = 'Private price proposal — not binding. Shipping and applicable tax must be confirmed before you can pay.';
 export const quoteMarker = 'GUILD_QUOTE_REQUIRED_V1';
 // Distinct server-owned suffix; V1 is immutable. Existing notes cannot acquire V2 by

@@ -23,3 +23,9 @@ export function pendingPayoutStatus(): string {
 export function checkoutPaymentGuidance(expired: boolean): string | null {
   return expired ? null : 'Review the total, then enter your U.S. shipping address and payment details on Stripe. Under 18? Ask a parent to help.';
 }
+
+export function pendingOrderGuidance(role: 'buyer' | 'seller', trade: boolean, deadline: string | null | undefined, now: number, checking: boolean) {
+  if (checking) return 'Checking your payment with Stripe…';
+  if (!payable(deadline,now)) return role === 'seller' ? 'Payment window ended. Do not ship. Refresh to check the latest status.' : 'Payment window ended. Refresh to check the latest status.';
+  return role === 'seller' ? 'Wait for payment before shipping.' : trade ? 'Both trade fees come first.' : 'Review the total and pay securely with Stripe.';
+}

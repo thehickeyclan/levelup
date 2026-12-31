@@ -1,0 +1,32 @@
+name: Isolated Guild counter PostgreSQL
+on:
+  push:
+    branches: [test/guild-counter-postgres]
+    paths: ['.github/workflows/guild-counter-postgres.yml']
+permissions:
+  contents: read
+jobs:
+  disposable-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: guild_counter_test_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U fixture -d guild_counter_test_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute independent connections against disposable database
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGUSER: fixture
+          PGPASSWORD: fixture-only
+          PGDATABASE: guild_counter_test_ci
+        run: bash supabase/scripts/counter-fixture/run.sh

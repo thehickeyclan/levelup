@@ -1,3 +1,5 @@
+import {NEW_SALE_FEE_VERSION,NEW_SALE_MINIMUM_CENTS} from '@/apps/mobile/lib/market-fees';
+import {offerFeeVersion} from '@/apps/mobile/lib/separate-shipping';
 import { proposalKey } from '@/lib/market/proposal-key';
 import { activeNegotiation, quoteRequired } from '@/apps/mobile/lib/separate-shipping';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -468,6 +470,7 @@ export async function sendGuildMessage(
       if (old.data.body !== trimmed) throw Error('Proposal changed. Start a new proposal.');
       return { ...old.data, delivery_channel:'in_app',sms_recipients:0 } as GuildMessageRow & {delivery_channel: 'in_app';sms_recipients:number};
     }
+    if (offerFeeVersion(offer.status,offer.message,offer.offer_type)===NEW_SALE_FEE_VERSION && Number(proposal.amountCents)<NEW_SALE_MINIMUM_CENTS) throw Error('Enter a valid item price.');
     if (listing.status !== 'active' || !activeNegotiation(offer.status,offer.message) || !(Date.parse(offer.expires_at)>Date.now()))
       throw Error('This offer is no longer available.');
   }

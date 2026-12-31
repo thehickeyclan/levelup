@@ -1,3 +1,4 @@
+import {NEW_SALE_MINIMUM_CENTS} from './market-fees';
 import { canTrade, dollars, type StoryShoe } from './market-stories';
 
 export const vaultChoices = [
@@ -65,6 +66,7 @@ export function vaultPatch(
 ) {
   const cents = mode === 'sell' ? saleCents(price) : null;
   if (mode === 'sell' && !cents) throw new Error('Enter a price of at least $1.');
+  if(mode==='sell'&&(cents??0)<NEW_SALE_MINIMUM_CENTS&&!(current.listing_type==='sell'&&current.price_cents===cents))throw Error('Enter a shoe price of at least $25.');
   return {
     ...vaultSettings(mode, offers, trades),
     price_cents: cents,

@@ -1,5 +1,6 @@
+import {NEW_SALE_FEE_VERSION, NEW_SALE_MINIMUM_CENTS} from '@/apps/mobile/lib/market-fees';
 import { proposalKey } from '@/lib/market/proposal-key';
-import { newOfferNeedsQuote, quoteRequired, activeNegotiationFilter, quoteNote, displayQuoteNote, wasQuoteProposal, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
+import { newOfferNeedsQuote, quoteRequired, activeNegotiationFilter, quoteNote, displayQuoteNote, wasQuoteProposal, offerFeeVersion, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 import { sizeNote } from '@/lib/market/checkout-state';
 import { inventory } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     const offers = (data ?? []).map(o => {
       const pair = Array.isArray(o.market_listings) ? o.market_listings[0] : o.market_listings;
-      return { ...o, message:wasQuoteProposal(o.status,o.message)?displayQuoteNote(o.message):o.message, quote_required:wasQuoteProposal(o.status,o.message), market_listings: pair && (pair.seller_id === user!.id || ['active', 'sold', 'traded'].includes(pair.status)) ? o.market_listings : null };
+      return { ...o, message:wasQuoteProposal(o.status,o.message)?displayQuoteNote(o.message):o.message, quote_required:wasQuoteProposal(o.status,o.message), fee_version:offerFeeVersion(o.status,o.message,o.offer_type), market_listings: pair && (pair.seller_id === user!.id || ['active', 'sold', 'traded'].includes(pair.status)) ? o.market_listings : null };
     });
     return NextResponse.json({ offers }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
@@ -94,7 +95,7 @@ export async function GET(req: NextRequest) {
   const enriched = offers.map((o) => ({
     ...o,
     message:wasQuoteProposal(o.status,o.message)?displayQuoteNote(o.message):o.message,
-    quote_required:wasQuoteProposal(o.status,o.message),
+    quote_required:wasQuoteProposal(o.status,o.message), fee_version:offerFeeVersion(o.status,o.message,o.offer_type),
     buyer_label: buyerNames.get(o.buyer_id as string) ?? 'Buyer',
   }));
 
@@ -208,11 +209,14 @@ export async function POST(req: NextRequest) {
     if (quoteRequired(existingPending.status,existingPending.message)) {
       if (existingPending.offer_type !== offerType || existingPending.amount_cents !== amountCents || (existingPending.trade_listing_id ?? null) !== (tradeListingId ?? null) || displayQuoteNote(existingPending.message) !== sizeNote(rawBody.sizeUs == null ? null : Number(rawBody.sizeUs),message)) return NextResponse.json({error:"You already have a private proposal. Review it in Offers before replacing it.",offerId:existingPending.id,quoteRequired:true},{status:409});
       const threadId = await findOrCreateThread(admin, {threadType:'offer',tenantSlug:tenant.slug,participantIds:[user!.id,listing.seller_id],listingId,offerId:existingPending.id});
-      return NextResponse.json({success:true,offerId:existingPending.id,threadId,quoteRequired:true,existing:true});
+      return NextResponse.json({success:true,offerId:existingPending.id,threadId,quoteRequired:true,fee_version:offerFeeVersion(existingPending.status,existingPending.message,existingPending.offer_type),existing:true});
     }
     return NextResponse.json({ error: 'You already have a pending offer on this listing' }, { status: 409 });
   }
 
+  const feeVersion = requiresQuote && offerType==='cash' ? NEW_SALE_FEE_VERSION : 'legacy-tier';
+  if (feeVersion===NEW_SALE_FEE_VERSION && (amountCents??0)<NEW_SALE_MINIMUM_CENTS)
+    return NextResponse.json({error:'Minimum cash sale is $25.'},{status:400});
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
   const insertAmount = offerType === 'trade' ? null : (amountCents ?? null);
@@ -230,7 +234,7 @@ export async function POST(req: NextRequest) {
       );
   }
   const originalNote = sizeNote(size,message);
-  const insertMessage = requiresQuote ? quoteNote(originalNote) : originalNote;
+  const insertMessage = requiresQuote ? quoteNote(originalNote,feeVersion) : originalNote;
   if (originalNote && originalNote.length > 200)
     return NextResponse.json({ error: 'Shorten the note to leave room for the size.' }, { status: 400 });
 
@@ -302,5 +306,5 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ success: true, offerId: data.id,threadId,quoteRequired:requiresQuote }, { status: 201 });
+  return NextResponse.json({ success: true, offerId: data.id,threadId,quoteRequired:requiresQuote,fee_version:feeVersion }, { status: 201 });
 }

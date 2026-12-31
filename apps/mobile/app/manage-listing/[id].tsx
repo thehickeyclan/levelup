@@ -1,3 +1,4 @@
+import {NEW_SALE_MINIMUM_CENTS,calcNewMarketSaleFees,newSaleListingMinimumError} from '@/lib/market-fees';
 import { descriptionHint, descriptionExample } from '@/lib/shoe-wizard';
 import { VaultChoices } from '@/components/vault-choices';
 import { vaultSettings, saleCents, type VaultMode } from '@/lib/vault';
@@ -248,6 +249,8 @@ export default function ManageListingScreen() {
     if (!brand.trim() || !model.trim()) return setError('Enter the brand and model.');
     if (!Number.isFinite(numericSize) || numericSize <= 0) return setError('Enter a valid shoe size.');
     if (listingType === 'sell' && !saleCents(price)) return setError('Enter a price of at least $1.');
+    const minimum=newSaleListingMinimumError('guild',{status:listing.status,listing_type:listing.listing_type,price_cents:listing.price_cents},{status:nextStatus??listing.status,listing_type:listingType,price_cents:saleCents(price)});
+    if(minimum)return setError(minimum);
     setSaving(true);
     setError(null);
     try {
@@ -363,7 +366,8 @@ export default function ManageListingScreen() {
       {listingType === 'sell' ? (
         <>
           <Field label="Item price" value={price} onChangeText={setPrice} placeholder="75" keyboardType="decimal-pad" prefix="$" />
-          <Text style={styles.label}>Existing postage terms are unchanged.</Text>
+          <Text style={styles.label}>Existing offers and postage terms are unchanged. New cash sales: $25 minimum.</Text>
+          {(saleCents(price)??0)>=NEW_SALE_MINIMUM_CENTS && <Text style={styles.label}>New sale: 7% Platform fee (processing included) −${(calcNewMarketSaleFees(saleCents(price)!).feeCents/100).toFixed(2)} · Item proceeds ${(calcNewMarketSaleFees(saleCents(price)!).payoutCents/100).toFixed(2)}</Text>}
           <Toggle title="Accept offers" meta="Let members bid below ask." on={acceptsOffers} onPress={() => setAcceptsOffers((value) => !value)} />
           <Toggle title="Also open to trade" meta="Show this pair to members browsing trades." on={openToTrade} onPress={() => setOpenToTrade((value) => !value)} />
         </>

@@ -1,5 +1,6 @@
+import {offerFeeVersion} from '@/apps/mobile/lib/separate-shipping';
 import { quoteRequired, activeNegotiation, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
-import { calcMarketFees } from '@/lib/market/fees';
+import { calcVersionedMarketFees } from '@/lib/market/fees';
 import { offerSize } from '@/lib/market/checkout-state';
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -41,6 +42,8 @@ export type ActivityItem = {
   line: string;
   status: string;
   payout?: number;
+  fee_cents?: number;
+  fee_version?: string;
   quote_required?: boolean;
   thread_id?: string;
   trade_pair?: string | null;
@@ -197,7 +200,8 @@ export async function GET() {
       key: `offer_in:${o.id}`,
       kind: 'offer_in',
       trade_pair: o.trade_listing_id as string | null,
-      payout: o.amount_cents ? calcMarketFees(Number(o.amount_cents)).payoutCents : undefined,
+      payout: o.amount_cents ? calcVersionedMarketFees(Number(o.amount_cents),offerFeeVersion(o.status,o.message,o.offer_type)).payoutCents : undefined,
+      ...(o.amount_cents ? {fee_cents:calcVersionedMarketFees(Number(o.amount_cents),offerFeeVersion(o.status,o.message,o.offer_type)).feeCents,fee_version:offerFeeVersion(o.status,o.message,o.offer_type)} : {}),
       title: listingTitle(listing),
       image_url: listingImage(listing),
       line: live && requiresQuote ? `${buyer} proposed ${amount??'trade'} · ${nonbindingOfferNotice}` : live

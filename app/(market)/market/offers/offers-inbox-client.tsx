@@ -16,7 +16,7 @@ import {
   ImageIcon,
 } from 'lucide-react';
 import { confirmedProposal, reconcileProposals, type ConfirmedProposal } from '@/lib/market/proposal-history';
-import { calcMarketFees } from '@/lib/market/fees';
+import { calcVersionedMarketFees, NEW_SALE_FEE_VERSION, NEW_SALE_MINIMUM_CENTS } from '@/lib/market/fees';
 import { encodeCounterProposal } from '@/apps/mobile/lib/market-counter-proposal';
 import { MessageThread } from '@/components/guild/message-thread';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
@@ -182,6 +182,7 @@ function Card({
         ) : null}
       </div>
       {o.quoteRequired && <p>{separateShippingNotice} {nonbindingOfferNotice}</p>}
+      {o.quoteRequired && incoming && o.type==='cash' && <p>Platform fee ({Math.round(fee.rate*100)}%{o.feeVersion===NEW_SALE_FEE_VERSION?', processing included':''}) −{dollars(fee.feeCents)} · Item proceeds {dollars(fee.payoutCents)}</p>}
       {o.message && <p className="go-note">{o.message}</p>}
       <ProposalStatus o={o} pending={pending} message={act('message')} />
       {pending && incoming && (
@@ -321,11 +322,12 @@ function OfferPanel({
   const [details, setDetails] = useState('');
   const lock = useRef(false);
   const expired = offerStatus(o, now) !== 'pending';
-  const cents = saleCents(price);
+  const enteredCents = saleCents(price);
+  const cents = o.type==='cash'&&o.feeVersion===NEW_SALE_FEE_VERSION&&(enteredCents??0)<NEW_SALE_MINIMUM_CENTS?null:enteredCents;
   const [note,setNote] = useState('');
   const [retryOnly,setRetryOnly] = useState(false);
   const requestId = useRef<string | null>(null);
-  const priceFees = cents ? calcMarketFees(cents) : null;
+  const priceFees = cents ? calcVersionedMarketFees(cents,o.type==='cash'&&o.feeVersion===NEW_SALE_FEE_VERSION?NEW_SALE_FEE_VERSION:'legacy-tier') : null;
   async function sendCounter() {
     if (lock.current || !cents || !o.thread || (o.type !== 'cash' && !(o.type==='cash_and_trade'&&o.quoteRequired)) || expired) return;
     try { encodeCounterProposal(cents,note); } catch(e) { setError((e as Error).message); return; }
@@ -421,13 +423,14 @@ function OfferPanel({
             <label>{o.type==='cash_and_trade'?'Cash adjustment ($)':'Item price ($)'}
               <input className="gv-price" inputMode="decimal" placeholder="0.00" value={price}
                 disabled={busy||retryOnly} onChange={(e)=>setPrice(e.target.value)} />
+              {o.type==='cash'&&o.feeVersion===NEW_SALE_FEE_VERSION&&<small>Minimum $25</small>}
             </label>
             <label>Personal note (optional)
               <textarea rows={2} maxLength={500} placeholder="Add a short note…" value={note}
                 disabled={busy||retryOnly} onChange={(e)=>setNote(e.target.value)} />
             </label>
             {priceFees && o.type==='cash' && <div className="go-breakdown">
-              <div className="go-row">Platform fee <span>−{dollars(priceFees.feeCents)}</span></div>
+              <div className="go-row">Platform fee ({Math.round(priceFees.rate*100)}%{o.feeVersion===NEW_SALE_FEE_VERSION?', processing included':''}) <span>−{dollars(priceFees.feeCents)}</span></div>
               <div className="go-row">Estimated item proceeds <strong>{dollars(priceFees.payoutCents)}</strong></div>
               <p>{separateShippingNotice}</p><div className="go-row">Buyer-paid shipping <span>Calculated separately</span></div>
             </div>}

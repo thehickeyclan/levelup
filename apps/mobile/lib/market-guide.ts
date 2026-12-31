@@ -1,5 +1,5 @@
 import { sellerFees, tradeFees } from './market-terms';
-import { calcMarketFees, calcMarketTradeFees } from './market-fees';
+import { calcNewMarketSaleFees, calcMarketTradeFees } from './market-fees';
 import { dollars, canBuy, takesOffers, canTrade, type StoryShoe } from './market-stories';
 export const protection = [
   ['Secure payments', 'Pay through Guild checkout. Never send money in a message.'],
@@ -14,7 +14,7 @@ export const marketHelp = [
   [
     'buying',
     'Buying',
-    'Pick a size and tap Buy Now, or send an offer. An offer leaves the pair available until accepted. Review the item price, separate postage if collected, and exact total before you pay.',
+    'Pick a size and tap Buy Now, or send an offer. An offer leaves the pair available until accepted. New cash proposals are nonbinding. Shipping is separate; review shipping, applicable tax and exact total before you pay. New checkout is temporarily unavailable. Existing offers and orders retain their terms.',
   ],
   [
     'selling',
@@ -34,7 +34,7 @@ export const marketHelp = [
   [
     'shipping',
     'Shipping',
-    'Wait for payment in Orders. Postage is currently set by the seller, not automatically quoted by a carrier. Buy your own postage through Pirate Ship or your preferred service; a Guild prepaid label is not included. After drop-off, add the carrier and tracking number. Keep your receipt.',
+    'Wait for payment in Orders. For new sales shipping is separate; quotes are being set up, not automatically quoted by a carrier. Existing orders preserve their original postage. Buy your own postage through Pirate Ship or your preferred service; a Guild prepaid label is not included. After drop-off, add the carrier and tracking number. Keep your receipt.',
   ],
   ['fees', 'Fees', sellerFees + ' ' + tradeFees],
   [
@@ -66,9 +66,9 @@ export function dealOptions(pair: StoryShoe) {
   };
 }
 export function earnings(price: number, shipping = 0) {
-  const { rate, feeCents, payoutCents } = calcMarketFees(price);
+  const { rate, feeCents, payoutCents } = calcNewMarketSaleFees(price);
   return (
-    'Guild fee (' +
+    'Platform fee (' +
     Math.round(rate * 100) +
     '%) −' +
     dollars(feeCents) +

@@ -3,8 +3,8 @@ import { NextRequest } from 'next/server';
 import { POST as offer } from '@/app/api/market/offers/route';
 import { POST as respond } from '@/app/api/market/offers/[id]/respond/route';
 import { PATCH as withdraw } from '@/app/api/market/offers/[id]/route';
-import { quoteRequired, displayQuoteNote, wasQuoteProposal } from '@/apps/mobile/lib/separate-shipping';
-import { canAccept, offerStatus, type Offer } from './offer-inbox';
+import { quoteRequired, displayQuoteNote, wasQuoteProposal, offerFeeVersion,quoteNote } from '@/apps/mobile/lib/separate-shipping';
+import { canAccept, offerStatus,terms,type Offer } from './offer-inbox';
 const f=vi.hoisted(()=>({row:null as any,actor:'buyer',reserve:vi.fn(),notify:vi.fn(),thread:vi.fn(async()=> 'thread'),sms:vi.fn(),writes:[] as any[],tenant:'guild'}));
 vi.mock('@/lib/market/auth',()=>({requireMarketUser:async()=>({tenant:{slug:f.tenant},user:{id:f.actor},supabase:{from:db}})}));
 vi.mock('@/lib/supabase/admin',()=>({createAdminClient:()=>({from:db})}));
@@ -29,6 +29,7 @@ it.each(['cash','cash_and_trade'])('durable private %s, no acceptance, no order'
  const body={listingId,offerType,amountCents:40000,message:'Synthetic note',...(offerType==='cash_and_trade'?{tradeListingId:tradeId}:{})};
  const r=await offer(req(body));expect(r.status).toBe(201);expect(await r.json()).toMatchObject({offerId:'offer',threadId:'thread',quoteRequired:true});
  expect(f.row).toMatchObject({amount_cents:40000,status:'countered',buyer_id:'buyer',tenant_slug:'guild'});
+ expect(offerFeeVersion(f.row.status,f.row.message,f.row.offer_type)).toBe(offerType==='cash'?'guild-sale-flat7-v1':'legacy-tier');
  expect(quoteRequired(f.row.status,f.row.message)).toBe(true);expect(displayQuoteNote(f.row.message)).toBe('Synthetic note');
  expect(f.thread).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({participantIds:['buyer','seller'],offerId:'offer',tenantSlug:'guild'}));
  const retry=await offer(req(body));expect(retry.status).toBe(200);expect(f.writes).toHaveLength(1);expect(f.notify).toHaveBeenCalledTimes(1);
@@ -41,4 +42,21 @@ it('legacy pending is distinct; marked live and elapsed states never allow accep
  const o={status:'countered',quoteRequired:true,expires:new Date(Date.now()+60000).toISOString(),direction:'received',pair:{status:'active'}} as Offer;
  expect(offerStatus(o,Date.now())).toBe('pending');expect(canAccept(o,Date.now())).toBe(false);
  expect(offerStatus(o,Date.now()+120000)).toBe('expired');expect(quoteRequired('pending','GUILD_QUOTE_REQUIRED_V1')).toBe(false);
+});
+
+it('new cash $24.99 rejected, $25 accepted; old client cannot spoof fee policy',async()=>{
+ const body={listingId,offerType:'cash',amountCents:2499,message:'Test',fee_version:'legacy-tier'};
+ expect((await offer(req(body))).status).toBe(400);expect(f.row).toBeNull();expect(f.notify).not.toHaveBeenCalled();
+ const result=await offer(req({...body,amountCents:2500}));expect(result.status).toBe(201);expect(await result.json()).toMatchObject({fee_version:'guild-sale-flat7-v1'});
+ expect(offerFeeVersion(f.row.status,f.row.message,f.row.offer_type)).toBe('guild-sale-flat7-v1');
+});
+it('retry of existing V1 proposal below $25 keeps original terms without rewrite',async()=>{
+ f.row={id:'offer',listing_id:listingId,buyer_id:'buyer',tenant_slug:'guild',status:'countered',offer_type:'cash',amount_cents:2000,message:quoteNote('Old note'),expires_at:new Date(Date.now()+60000).toISOString()};
+ const result=await offer(req({listingId,offerType:'cash',amountCents:2000,message:'Old note'}));
+ expect(result.status).toBe(200);expect(await result.json()).toMatchObject({fee_version:'legacy-tier',existing:true});
+ expect(f.writes).toHaveLength(0);expect(f.notify).not.toHaveBeenCalled();
+});
+it('cash-plus-trade keeps $1 minimum and existing rates',async()=>{
+ const result=await offer(req({listingId,offerType:'cash_and_trade',tradeListingId:tradeId,amountCents:100}));
+ expect(result.status).toBe(201);expect(await result.json()).toMatchObject({fee_version:'legacy-tier'});
 });

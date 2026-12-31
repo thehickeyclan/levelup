@@ -2,7 +2,7 @@ import { separateShippingNotice, nonbindingOfferNotice } from '@/lib/separate-sh
 import { selectInStock } from '@/lib/market-intent';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { calcMarketFees } from '@/lib/market-fees';
+import { calcMarketFees, NEW_SALE_MINIMUM_CENTS } from '@/lib/market-fees';
 import { totals } from '@/lib/market-guide';
 import { dollars, safetyTip } from '@/lib/market-stories';
 import { useEffect, useMemo, useState } from 'react';
@@ -151,7 +151,7 @@ export default function MakeOfferScreen() {
     !submitting &&
     (!sizes.length || !!size) &&
     listing &&
-    (!needsCash || (canCash && amountCents >= 100)) &&
+    (!needsCash || (canCash && amountCents >= (needsTrade?100:NEW_SALE_MINIMUM_CENTS))) &&
     (!needsTrade || (canTrade && Boolean(tradeListingId)));
 
   async function submitOffer() {
@@ -430,7 +430,7 @@ export default function MakeOfferScreen() {
             {needsCash &&
               needsTrade &&
               amountCents > 0 &&
-              'Seller fee ' + dollars(calcMarketFees(amountCents).feeCents) + '. '}
+              'Seller platform fee ' + dollars(calcMarketFees(amountCents).feeCents) + '. '}
             {!needsCash && `Estimated total ${dollars(cost.total)}. Offer expires in 24 hours. Pay after acceptance.`}
           </Text>
           <Pressable onPress={() => router.push('/market-help?topic=fees')}>

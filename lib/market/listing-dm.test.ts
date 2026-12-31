@@ -1,3 +1,4 @@
+import { flatSevenQuoteMarker } from '@/apps/mobile/lib/separate-shipping';
 import { confirmedProposal, reconcileProposals, proposalHistory } from './proposal-history';
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -304,6 +305,20 @@ describe('nonbinding cash counter proposal', () => {
     expect(saved).toHaveLength(1);expect(saved[0].body).toContain('$215.00');
     expect(saved[0].body).toContain(type==='cash_and_trade'?'Cash adjustment for the same offered pair':'Item price only');
     expect(rows.market_offers).toEqual(original);expect(createNotification).toHaveBeenCalledTimes(1);expect(sendSms).not.toHaveBeenCalled();
+  });
+  it('new 7% counter enforces $25 but legacy and mixed counter terms remain intact',async()=>{
+    const rows=setup();Object.assign(rows.market_offers[0],{status:'countered',message:flatSevenQuoteMarker,offer_type:'cash'});
+    const original=structuredClone(rows.market_offers);
+    expect((await post('offer-thread',{...input,amountCents:2499})).status).not.toBe(200);
+    expect(rows.guild_messages.filter(x=>x.id===requestId)).toHaveLength(0);
+    expect((await post('offer-thread',{...input,amountCents:2500})).status).toBe(200);
+    expect((await post('offer-thread',{...input,amountCents:2500})).status).toBe(200);
+    expect(rows.guild_messages.filter(x=>x.id===requestId)).toHaveLength(1);
+    expect(rows.market_offers).toEqual(original);
+    const legacy=setup();Object.assign(legacy.market_offers[0],{status:'countered',message:'GUILD_QUOTE_REQUIRED_V1',offer_type:'cash'});
+    expect((await post('offer-thread',{...input,amountCents:2000})).status).toBe(200);
+    const mixed=setup();Object.assign(mixed.market_offers[0],{status:'countered',message:'GUILD_QUOTE_REQUIRED_V1',offer_type:'cash_and_trade'});
+    expect((await post('offer-thread',{...input,amountCents:100})).status).toBe(200);
   });
   it('rejects public threads, wrong participant, buyer-as-seller, blocked, expired, wrong tenant and invalid quote-like inputs',async()=>{
     const rows=setup();

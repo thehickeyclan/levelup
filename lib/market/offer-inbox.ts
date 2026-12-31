@@ -1,6 +1,6 @@
 import { quoteRequired } from '@/apps/mobile/lib/separate-shipping';
 import { dollars, shoeName, sizeLabel, wearLabel, type StoryShoe } from '@/apps/mobile/lib/market-stories';
-import { calcMarketFees, calcMarketTradeFees } from './fees';
+import { calcVersionedMarketFees, calcMarketTradeFees, type SaleFeeVersion, NEW_SALE_FEE_VERSION } from './fees';
 
 export type Direction = 'received' | 'sent';
 export type InboxTab = Direction | 'history';
@@ -20,6 +20,7 @@ export type Offer = {
   amount: number | null;
   message: string | null;
   quoteRequired?: boolean;
+  feeVersion?: SaleFeeVersion;
   thread: string | null;
   buyer: string | null;
   status: string;
@@ -76,7 +77,7 @@ export function canAccept(o: Offer, now: number) {
 }
 export function terms(o: Offer) {
   const cash = o.type === 'trade' ? 0 : (o.amount ?? 0);
-  const { feeCents, payoutCents } = calcMarketFees(cash);
+  const { feeCents, payoutCents, rate } = calcVersionedMarketFees(cash,o.type==='cash'&&o.feeVersion===NEW_SALE_FEE_VERSION?NEW_SALE_FEE_VERSION:'legacy-tier');
   const tradeFee =
     o.type === 'cash'
       ? 0
@@ -84,7 +85,7 @@ export function terms(o: Offer) {
           bootAmountCents: cash,
           paysBootFee: o.direction === 'sent',
         }).totalFeeCents;
-  return { cash, feeCents, payoutCents, tradeFee, net: payoutCents - tradeFee };
+  return { cash, feeCents, payoutCents, rate, tradeFee, net: payoutCents - tradeFee };
 }
 export function counterDraft(o: Offer, cents: number | null) {
   if (o.type === 'trade') return 'Would you trade a different pair for my ' + shoeName(o.pair) + '?';

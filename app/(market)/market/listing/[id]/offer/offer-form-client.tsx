@@ -1,7 +1,7 @@
 'use client';
 import { separateShippingNotice, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 
-import { calcMarketFees } from '@/apps/mobile/lib/market-fees';
+import { calcMarketFees, NEW_SALE_MINIMUM_CENTS } from '@/apps/mobile/lib/market-fees';
 import { totals } from '@/apps/mobile/lib/market-guide';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -131,8 +131,8 @@ export function OfferFormClient({
     const errs: Record<string, string> = {};
     if (showCash) {
       const n = Number(amount);
-      if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(Math.round(n * 100)) || n < 1) {
-        errs.amount = 'Enter at least $1';
+      if (!/^\d+(?:\.\d{1,2})?$/.test(amount) || !Number.isSafeInteger(Math.round(n * 100)) || n < (showTrade?1:NEW_SALE_MINIMUM_CENTS/100)) {
+        errs.amount = showTrade?'Enter at least $1':'Minimum cash sale $25';
       }
     }
     if (showTrade && !tradeListingId) {
@@ -329,7 +329,7 @@ export function OfferFormClient({
             {fieldErrors.amount ? (
               <p className="text-xs text-destructive mt-1">{fieldErrors.amount}</p>
             ) : (
-              <p className="text-xs text-muted-foreground mt-1">Minimum $1</p>
+              <p className="text-xs text-muted-foreground mt-1">Minimum {showTrade?'$1':'$25'}</p>
             )}
           </div>
         ) : null}

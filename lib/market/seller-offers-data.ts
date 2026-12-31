@@ -1,4 +1,4 @@
-import { wasQuoteProposal, displayQuoteNote, activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
+import { wasQuoteProposal, offerFeeVersion, displayQuoteNote, activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { offerSize } from './checkout-state';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatSellerDisplayName } from './seller';
@@ -205,6 +205,7 @@ export async function fetchInbox(
           amount: row.amount_cents,
           message: wasQuoteProposal(row.status,row.message)?displayQuoteNote(row.message):row.message,
           quoteRequired:wasQuoteProposal(row.status,row.message),
+          feeVersion:offerFeeVersion(row.status,row.message,row.offer_type),
           thread: thread?.id ?? null,
           ...((row.offer_type === 'cash' || (row.offer_type==='cash_and_trade'&&wasQuoteProposal(row.status,row.message))) && thread && reader ? {
             proposals: proposalsUnavailable ? [] : proposalHistory(messages, thread.id, listing.seller_id, row.buyer_id, row.created_at),

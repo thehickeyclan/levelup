@@ -55,6 +55,7 @@ type OrderDetail = {
   can_review_counterparty?: boolean;
   thread_id?: string | null;
   payout_cents?: number | null;
+  platform_fee?: {cents:number;rate:number|null}|null;
   payout_paid_at?: string | null;
   payout_method?: string | null;
   payout_status?: 'paid' | 'ready' | 'pending' | 'na' | null;
@@ -431,6 +432,7 @@ export default function OrderDetailScreen() {
               <>
                 <Text style={styles.label}>Payout before label cost</Text>
                 <Text style={styles.payoutAmount}>${(order.payout_cents / 100).toFixed(2)}</Text>
+                {order.platform_fee&&<Text style={styles.payoutNote}>Platform fee{order.platform_fee.rate==null?'':' ('+Math.round(order.platform_fee.rate*100)+'%)'}: −{formatMoney(order.platform_fee.cents)} · Original order terms</Text>}
                 {order.payout_status !== 'paid' && (
                   <Text style={styles.payoutNote}>
                     Item proceeds {formatMoney(order.payout_cents - (order.shipping_cents ?? 0))}. Buyer-paid postage {formatMoney(order.shipping_cents ?? 0)}. You buy the label; actual net is payout minus label cost.

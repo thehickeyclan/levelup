@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { encodeCounterProposal, proposalDeliveryCopy } from '@/apps/mobile/lib/market-counter-proposal';
 import { verifyListingDM } from '@/lib/market/listing-dm';
 import { createNotification } from '@/lib/notifications';
 import { formatSellerDisplayName, sellerFallbackDisplayName } from '@/lib/market/seller';
@@ -401,9 +402,11 @@ export async function sendGuildMessage(
     link?: string;
     listingTitle?: string;
     deliveryChannel?: GuildMessageDeliveryChannel;
+    counterProposal?: { offerId: string; requestId: string; amountCents: unknown; note: unknown };
   }
 ): Promise<GuildMessageRow & { delivery_channel: GuildMessageDeliveryChannel; sms_recipients: number }> {
-  const trimmed = opts.body.trim();
+  const proposal = opts.counterProposal;
+  const trimmed = proposal ? encodeCounterProposal(proposal.amountCents, proposal.note) : opts.body.trim();
   if (!trimmed || trimmed.length > 1000) {
     throw new Error('Message must be 1–1000 characters');
   }
@@ -420,6 +423,40 @@ export async function sendGuildMessage(
   const isPublic = Boolean(thread.is_public);
   if (!isPublic && !participants.includes(opts.senderId)) {
     throw new Error('Forbidden');
+  }
+
+  // Only the actual seller of a pending cash offer can create this private proposal.
+  // It never modifies market_offers, reserves inventory, or authorizes payment.
+  if (proposal) {
+    const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+    if (thread.tenant_slug !== opts.tenantSlug || thread.thread_type !== 'offer' || isPublic ||
+        thread.offer_id !== proposal.offerId || participants.length !== 2 ||
+        !uuid.test(proposal.requestId) || !uuid.test(proposal.offerId) ||
+        opts.deliveryChannel !== 'in_app' || opts.link) throw Error('Forbidden');
+    const { data: offer, error } = await admin.from('market_offers')
+      .select('id,buyer_id,listing_id,status,expires_at,offer_type,market_listings!listing_id!inner(id,tenant_slug,seller_id,status)')
+      .eq('tenant_slug', opts.tenantSlug!).eq('market_listings.tenant_slug', opts.tenantSlug!)
+      .eq('id', proposal.offerId).maybeSingle();
+    const listing = Array.isArray(offer?.market_listings) ? offer.market_listings[0] : offer?.market_listings;
+    if (error || !offer || !listing || listing.tenant_slug !== opts.tenantSlug ||
+        listing.id !== offer.listing_id || thread.listing_id !== offer.listing_id ||
+        listing.seller_id !== opts.senderId || offer.buyer_id === opts.senderId ||
+        !participants.includes(offer.buyer_id) || offer.offer_type !== 'cash')
+      throw Error('Forbidden');
+    const checks = await Promise.all([
+      admin.from('guild_message_blocks').select('blocker_id').eq('blocker_id',opts.senderId).eq('blocked_id',offer.buyer_id).maybeSingle(),
+      admin.from('guild_message_blocks').select('blocker_id').eq('blocker_id',offer.buyer_id).eq('blocked_id',opts.senderId).maybeSingle(),
+    ]);
+    if (checks.some(x => x.error || x.data)) throw Error('Messaging is unavailable for this conversation');
+    const old = await supabase.from('guild_messages').select('id,thread_id,sender_id,body,read_by,created_at')
+      .eq('id',proposal.requestId).eq('thread_id',opts.threadId).eq('sender_id',opts.senderId).maybeSingle();
+    if (old.error) throw Error('Could not verify previous proposal.');
+    if (old.data) {
+      if (old.data.body !== trimmed) throw Error('Proposal changed. Start a new proposal.');
+      return { ...old.data, delivery_channel:'in_app',sms_recipients:0 } as GuildMessageRow & {delivery_channel: 'in_app';sms_recipients:number};
+    }
+    if (listing.status !== 'active' || offer.status !== 'pending' || !(Date.parse(offer.expires_at)>Date.now()))
+      throw Error('This offer is no longer available.');
   }
 
   const dm = thread.thread_type === 'listing_dm';
@@ -441,6 +478,7 @@ export async function sendGuildMessage(
   const { data: inserted, error } = await (dm ? admin : supabase)
     .from('guild_messages')
     .insert({
+      ...(proposal ? { id: proposal.requestId } : {}),
       thread_id: opts.threadId,
       sender_id: opts.senderId,
       body: trimmed,
@@ -448,7 +486,13 @@ export async function sendGuildMessage(
     .select('id, thread_id, sender_id, body, read_by, created_at')
     .single();
 
-  if (error || !inserted) throw new Error(error?.message || 'Could not send message');
+  if (proposal && error?.code === '23505') {
+    const prior = await supabase.from('guild_messages').select('id,thread_id,sender_id,body,read_by,created_at')
+      .eq('id',proposal.requestId).eq('thread_id',opts.threadId).eq('sender_id',opts.senderId).maybeSingle();
+    if (!prior.error && prior.data?.body === trimmed)
+      return { ...prior.data, delivery_channel:'in_app',sms_recipients:0 } as GuildMessageRow & {delivery_channel: 'in_app';sms_recipients:number};
+  }
+  if (error || !inserted) throw new Error(proposal ? 'Could not confirm proposal. Retry without editing.' : error?.message || 'Could not send message');
 
   const mergedParticipants = uniqueParticipants([...participants, opts.senderId]);
   if (mergedParticipants.length !== participants.length) {
@@ -459,16 +503,17 @@ export async function sendGuildMessage(
   }
 
   const deliveryChannel = opts.deliveryChannel ?? 'in_app';
-  const smsRecipients = await notifyGuildMessageRecipients(admin, {
+  const notification = notifyGuildMessageRecipients(admin, {
     threadId: opts.threadId,
     threadType: thread.thread_type as GuildThreadType,
     senderId: opts.senderId,
-    body: dm ? 'You have a private message about a pair of shoes.' : trimmed,
+    body: proposal ? proposalDeliveryCopy : dm ? 'You have a private message about a pair of shoes.' : trimmed,
     participantIds: mergedParticipants,
     link: opts.link,
     listingTitle: opts.listingTitle,
     deliveryChannel,
   });
+  const smsRecipients = proposal ? await notification.catch(() => 0) : await notification;
 
   return {
     id: inserted.id as string,

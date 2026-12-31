@@ -295,6 +295,16 @@ describe('nonbinding cash counter proposal', () => {
     expect((await post()).status).toBe(200);
     expect(rows.guild_messages.filter(m=>m.id===requestId)).toHaveLength(1);
   });
+  it.each(['cash','cash_and_trade'])('counters quote-required %s privately with one saved message',async(type)=>{
+    const rows=setup();Object.assign(rows.market_offers[0],{status:'countered',message:'GUILD_QUOTE_REQUIRED_V1',offer_type:type});
+    const original=structuredClone(rows.market_offers);
+    expect((await post()).status).toBe(200);
+    expect((await post()).status).toBe(200);
+    const saved=rows.guild_messages.filter(x=>x.id===requestId);
+    expect(saved).toHaveLength(1);expect(saved[0].body).toContain('$215.00');
+    expect(saved[0].body).toContain(type==='cash_and_trade'?'Cash adjustment for the same offered pair':'Item price only');
+    expect(rows.market_offers).toEqual(original);expect(createNotification).toHaveBeenCalledTimes(1);expect(sendSms).not.toHaveBeenCalled();
+  });
   it('rejects public threads, wrong participant, buyer-as-seller, blocked, expired, wrong tenant and invalid quote-like inputs',async()=>{
     const rows=setup();
     expect((await post('public')).status).toBe(403);

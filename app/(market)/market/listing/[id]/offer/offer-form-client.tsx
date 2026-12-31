@@ -1,5 +1,5 @@
 'use client';
-import { separateShippingNotice, shippingQuoteUnavailable } from '@/apps/mobile/lib/separate-shipping';
+import { separateShippingNotice, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 
 import { calcMarketFees } from '@/apps/mobile/lib/market-fees';
 import { totals } from '@/apps/mobile/lib/market-guide';
@@ -47,6 +47,7 @@ export type PendingOfferSummary = {
   amount_cents: number | null;
   status: string;
   thread_id: string | null;
+  quoteRequired?: boolean;
 };
 
 export function OfferFormClient({
@@ -146,10 +147,9 @@ export function OfferFormClient({
     listing.shippingCents || 0,
     showTrade,
   );
-  const canSubmit = !showCash && !listing.soldOut && (!listing.sizes?.length || !!size) && !submitting && Object.keys(validation).length === 0;
+  const canSubmit = !listing.soldOut && (!listing.sizes?.length || !!size) && !submitting && Object.keys(validation).length === 0;
 
   const submit = async () => {
-    if (showCash) {setError(shippingQuoteUnavailable);return;}
     setFieldErrors(validation);
     if (Object.keys(validation).length) return;
 
@@ -216,7 +216,7 @@ export function OfferFormClient({
                 ${(pendingOffer.amount_cents / 100).toFixed(2)}
               </p>
             ) : null}
-            <p className="text-xs text-muted-foreground capitalize">Status: {pendingOffer.status}</p>
+            {pendingOffer.quoteRequired && <p>{separateShippingNotice} {nonbindingOfferNotice}</p>}<p className="text-xs text-muted-foreground capitalize">Status: {pendingOffer.status}</p>
           </div>
 
           {pendingOffer.thread_id ? (
@@ -430,7 +430,7 @@ export function OfferFormClient({
         <div className="rounded-xl p-3 bg-card text-sm space-y-1" aria-live="polite">
           {showCash && (
             <p>
-              {shippingQuoteUnavailable}
+              {nonbindingOfferNotice}
             </p>
           )}
           {showTrade && (

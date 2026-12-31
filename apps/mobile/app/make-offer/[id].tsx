@@ -1,4 +1,4 @@
-import { separateShippingNotice, shippingQuoteUnavailable } from '@/lib/separate-shipping';
+import { separateShippingNotice, nonbindingOfferNotice } from '@/lib/separate-shipping';
 import { selectInStock } from '@/lib/market-intent';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
@@ -145,7 +145,6 @@ export default function MakeOfferScreen() {
   const selected = ownListings.find((p) => p.id === tradeListingId);
   const cost = totals(needsCash ? amountCents : 0, listing?.shipping_cents || 0, needsTrade);
   const canSubmit =
-    !needsCash &&
     !soldOut &&
     !listing?.reserved &&
     listing?.status === 'active' &&
@@ -425,7 +424,7 @@ export default function MakeOfferScreen() {
           )}
           <Text style={[styles.listingMeta, { marginVertical: 12 }]}>
             {needsCash &&
-              separateShippingNotice + ' ' + shippingQuoteUnavailable + ' '}
+              separateShippingNotice + ' ' + nonbindingOfferNotice + ' '}
             {needsTrade &&
               'Your trade fee ' + dollars(cost.fee) + '. Seller trade fee $4.99. Each pays postage. '}
             {needsCash &&

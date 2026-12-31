@@ -1,3 +1,4 @@
+import { quoteRequired } from '@/apps/mobile/lib/separate-shipping';
 import { dollars, shoeName, sizeLabel, wearLabel, type StoryShoe } from '@/apps/mobile/lib/market-stories';
 import { calcMarketFees, calcMarketTradeFees } from './fees';
 
@@ -18,6 +19,7 @@ export type Offer = {
   type: 'trade' | 'cash' | 'cash_and_trade';
   amount: number | null;
   message: string | null;
+  quoteRequired?: boolean;
   thread: string | null;
   buyer: string | null;
   status: string;
@@ -30,7 +32,8 @@ export type Offer = {
 };
 export { dollars, shoeName, sizeLabel, wearLabel };
 export function offerStatus(o: Offer, now: number) {
-  if (o.status !== 'pending') return o.status;
+  if (o.status !== 'pending' && !o.quoteRequired && !quoteRequired(o.status,o.message)) return o.status;
+  if (o.status!=='pending' && o.status!=='countered') return o.status;
   return Date.parse(o.expires) > now ? 'pending' : 'expired';
 }
 export function remaining(expires: string, now: number) {
@@ -63,6 +66,7 @@ export function inboxSections(offers: Offer[], now: number) {
 }
 export function canAccept(o: Offer, now: number) {
   return (
+    !o.quoteRequired && !quoteRequired(o.status,o.message) &&
     o.direction === 'received' &&
     offerStatus(o, now) === 'pending' &&
     o.pair.status === 'active' &&

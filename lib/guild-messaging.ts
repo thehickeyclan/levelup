@@ -1,3 +1,5 @@
+import { proposalKey } from '@/lib/market/proposal-key';
+import { activeNegotiation, quoteRequired } from '@/apps/mobile/lib/separate-shipping';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { encodeCounterProposal, proposalDeliveryCopy } from '@/apps/mobile/lib/market-counter-proposal';
 import { verifyListingDM } from '@/lib/market/listing-dm';
@@ -149,7 +151,7 @@ export async function findOrCreateThread(
       params.inquiryParentId,
       params.inquiryCoachId
     );
-  } else if (params.offerId) query = query.eq('offer_id', params.offerId);
+  } else if (params.offerId) query = query.eq('offer_id', params.offerId).eq('tenant_slug',params.tenantSlug).eq('is_public',false);
   else if (params.tradeId) query = query.eq('trade_id', params.tradeId);
   else if (params.orderId) query = query.eq('order_id', params.orderId);
   else if (params.sessionId) query = query.eq('session_id', params.sessionId);
@@ -160,10 +162,12 @@ export async function findOrCreateThread(
     if (!params.isPublic || !params.listingId) throw new Error('Public listing required');
     query = query.eq('tenant_slug', params.tenantSlug).eq('is_public', true);
   }
-  const { data: existingRows, error: existingError } = await query.limit(1);
+  const { data: existingRows, error: existingError } = await query.limit(params.threadType==='offer'?2:1);
+  if (params.threadType==='offer' && (existingRows?.length??0)>1) throw Error('Ambiguous private offer thread');
   if (existingError) throw new Error(existingError.message);
   const existing = existingRows?.[0];
   if (existing?.id) {
+    if (params.threadType === 'offer' && (existing.participant_ids.length !== participants.length || !participants.every(id => existing.participant_ids.includes(id)))) throw Error('Forbidden');
     const merged = uniqueParticipants([
       ...((existing.participant_ids as string[]) ?? []),
       ...participants,
@@ -176,9 +180,11 @@ export async function findOrCreateThread(
     return existing.id as string;
   }
 
+  const threadKey = params.threadType==='offer' && params.offerId ? proposalKey('thread',params.tenantSlug,params.offerId) : undefined;
   const { data: created, error } = await supabase
     .from('guild_threads')
     .insert({
+      ...(threadKey?{id:threadKey}:{}),
       thread_type: params.threadType,
       tenant_slug: params.tenantSlug,
       participant_ids: participants,
@@ -194,6 +200,12 @@ export async function findOrCreateThread(
     .select('id')
     .single();
 
+  if (error?.code==='23505' && threadKey) {
+    const retry=await supabase.from('guild_threads').select('id,participant_ids').eq('id',threadKey).eq('tenant_slug',params.tenantSlug).eq('thread_type','offer').eq('offer_id',params.offerId!).eq('listing_id',params.listingId!).eq('is_public',false).maybeSingle();
+    const found=retry.data;
+    if (!retry.error && found && Array.isArray(found.participant_ids) && found.participant_ids.length===participants.length && participants.every(i=>found.participant_ids.includes(i))) return found.id;
+    throw Error('Could not verify private offer thread');
+  }
   if (error || !created) throw new Error(error?.message || 'Could not create thread');
   return created.id as string;
 }
@@ -406,7 +418,7 @@ export async function sendGuildMessage(
   }
 ): Promise<GuildMessageRow & { delivery_channel: GuildMessageDeliveryChannel; sms_recipients: number }> {
   const proposal = opts.counterProposal;
-  const trimmed = proposal ? encodeCounterProposal(proposal.amountCents, proposal.note) : opts.body.trim();
+  let trimmed = proposal ? encodeCounterProposal(proposal.amountCents, proposal.note) : opts.body.trim();
   if (!trimmed || trimmed.length > 1000) {
     throw new Error('Message must be 1–1000 characters');
   }
@@ -434,15 +446,16 @@ export async function sendGuildMessage(
         !uuid.test(proposal.requestId) || !uuid.test(proposal.offerId) ||
         opts.deliveryChannel !== 'in_app' || opts.link) throw Error('Forbidden');
     const { data: offer, error } = await admin.from('market_offers')
-      .select('id,buyer_id,listing_id,status,expires_at,offer_type,market_listings!listing_id!inner(id,tenant_slug,seller_id,status)')
+      .select('id,buyer_id,listing_id,status,message,expires_at,offer_type,market_listings!listing_id!inner(id,tenant_slug,seller_id,status)')
       .eq('tenant_slug', opts.tenantSlug!).eq('market_listings.tenant_slug', opts.tenantSlug!)
       .eq('id', proposal.offerId).maybeSingle();
     const listing = Array.isArray(offer?.market_listings) ? offer.market_listings[0] : offer?.market_listings;
     if (error || !offer || !listing || listing.tenant_slug !== opts.tenantSlug ||
         listing.id !== offer.listing_id || thread.listing_id !== offer.listing_id ||
         listing.seller_id !== opts.senderId || offer.buyer_id === opts.senderId ||
-        !participants.includes(offer.buyer_id) || offer.offer_type !== 'cash')
+        !participants.includes(offer.buyer_id) || (offer.offer_type !== 'cash' && !(offer.offer_type==='cash_and_trade' && quoteRequired(offer.status,offer.message))))
       throw Error('Forbidden');
+    if (offer.offer_type==='cash_and_trade') trimmed=encodeCounterProposal(proposal.amountCents,proposal.note,true);
     const checks = await Promise.all([
       admin.from('guild_message_blocks').select('blocker_id').eq('blocker_id',opts.senderId).eq('blocked_id',offer.buyer_id).maybeSingle(),
       admin.from('guild_message_blocks').select('blocker_id').eq('blocker_id',offer.buyer_id).eq('blocked_id',opts.senderId).maybeSingle(),
@@ -455,7 +468,7 @@ export async function sendGuildMessage(
       if (old.data.body !== trimmed) throw Error('Proposal changed. Start a new proposal.');
       return { ...old.data, delivery_channel:'in_app',sms_recipients:0 } as GuildMessageRow & {delivery_channel: 'in_app';sms_recipients:number};
     }
-    if (listing.status !== 'active' || offer.status !== 'pending' || !(Date.parse(offer.expires_at)>Date.now()))
+    if (listing.status !== 'active' || !activeNegotiation(offer.status,offer.message) || !(Date.parse(offer.expires_at)>Date.now()))
       throw Error('This offer is no longer available.');
   }
 

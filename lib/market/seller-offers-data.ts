@@ -1,3 +1,4 @@
+import { wasQuoteProposal, displayQuoteNote, activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { offerSize } from './checkout-state';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatSellerDisplayName } from './seller';
@@ -70,7 +71,7 @@ export async function pendingOfferCount(db: SupabaseClient, tenant: string, user
     .eq('tenant_slug', tenant)
     .eq('market_listings.tenant_slug', tenant)
     .eq('market_listings.seller_id', userId)
-    .eq('status', 'pending')
+    .or(activeNegotiationFilter)
     .gt('expires_at', new Date().toISOString());
   return count ?? 0;
 }
@@ -156,7 +157,7 @@ export async function fetchInbox(
         const thread = exactOfferThread((threads.data ?? []) as OfferThread[], tenant, row.id, row.listing_id, row.buyer_id, one<Listing>(row.market_listings)!.seller_id);
         if (thread) linkedThreads.set(row.id, thread);
       }
-      const cashThreads = rows.filter(row => row.offer_type === 'cash').flatMap(row => {
+      const cashThreads = rows.filter(row => row.offer_type === 'cash' || (row.offer_type==='cash_and_trade'&&wasQuoteProposal(row.status,row.message))).flatMap(row => {
         const thread = linkedThreads.get(row.id); return thread ? [thread.id] : [];
       });
       // Only the signed-in participant's RLS-scoped client reads exact, validated offer threads.
@@ -202,9 +203,10 @@ export async function fetchInbox(
               : null,
           type: row.offer_type,
           amount: row.amount_cents,
-          message: row.message,
+          message: wasQuoteProposal(row.status,row.message)?displayQuoteNote(row.message):row.message,
+          quoteRequired:wasQuoteProposal(row.status,row.message),
           thread: thread?.id ?? null,
-          ...(row.offer_type === 'cash' && thread && reader ? {
+          ...((row.offer_type === 'cash' || (row.offer_type==='cash_and_trade'&&wasQuoteProposal(row.status,row.message))) && thread && reader ? {
             proposals: proposalsUnavailable ? [] : proposalHistory(messages, thread.id, listing.seller_id, row.buyer_id, row.created_at),
             proposalsUnavailable,
           } : {}),

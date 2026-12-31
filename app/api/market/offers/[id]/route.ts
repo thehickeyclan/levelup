@@ -1,3 +1,4 @@
+import { quoteRequired } from '@/apps/mobile/lib/separate-shipping';
 import { POST as respond } from './respond/route';
 import { dollars } from '@/apps/mobile/lib/market-stories';
 import { NextRequest, NextResponse } from 'next/server';
@@ -24,7 +25,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const { data: offer, error: offerErr } = await admin
     .from('market_offers')
     .select(
-      'id, buyer_id, listing_id, status, offer_type, amount_cents, expires_at, market_listings!listing_id!inner(tenant_slug, seller_id, title, brand, model)'
+      'id, buyer_id, listing_id, status, offer_type, amount_cents, message, expires_at, market_listings!listing_id!inner(tenant_slug, seller_id, title, brand, model)'
     )
     .eq('tenant_slug', tenant.slug)
     .eq('market_listings.tenant_slug', tenant.slug)
@@ -49,6 +50,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'Offer not found' }, { status: 404 });
   }
   if (offer.buyer_id !== user!.id) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  if (offer.status!=='pending' && !quoteRequired(offer.status,offer.message)) return NextResponse.json({error:'Offer already handled'},{status:409});
   const listingLabel = [listing.brand, listing.model].filter(Boolean).join(' ') || listing.title;
   const withdraw = (status: string) =>
     admin
@@ -57,7 +59,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       .eq('tenant_slug', tenant.slug)
       .eq('buyer_id', user!.id)
       .eq('id', id)
-      .eq('status', 'pending')
+      .eq('status', offer.status)
       .select('id')
       .maybeSingle();
   const result = await withdraw('withdrawn');

@@ -1,3 +1,4 @@
+import { quoteRequired, activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { offerReturn } from '@/lib/market/checkout-state';
 import { requestedSize } from '@/apps/mobile/lib/market-intent';
 import { fetchListingSizes } from '@/lib/market/listing-sizes';
@@ -126,17 +127,18 @@ export default async function ListingOfferPage({
 
   const admin = createAdminClient(tenant.slug);
 
-  const { data: pendingOffer } = await admin
+  const { data: existingOffer } = await admin
     .from('market_offers')
-    .select('id, offer_type, amount_cents, status, created_at')
+    .select('id, offer_type, amount_cents, status, message, created_at,expires_at')
     .eq('listing_id', listingId)
     .eq('tenant_slug', tenant.slug)
     .eq('buyer_id', user.id)
-    .in('status', ['pending', 'accepted'])
+    .or('status.eq.accepted,'+activeNegotiationFilter)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
 
+  const pendingOffer = existingOffer && quoteRequired(existingOffer.status,existingOffer.message) && Date.parse(existingOffer.expires_at)<=Date.now() ? null : existingOffer;
   let threadId: string | null = null;
   if (pendingOffer) {
     const { data: thread } = await admin
@@ -177,7 +179,8 @@ export default async function ListingOfferPage({
               id: pendingOffer.id as string,
               offer_type: pendingOffer.offer_type as string,
               amount_cents: pendingOffer.amount_cents as number | null,
-              status: pendingOffer.status as string,
+              status: quoteRequired(pendingOffer.status,pendingOffer.message)?(Date.parse(pendingOffer.expires_at)>Date.now()?'quote required':'expired'):pendingOffer.status as string,
+              quoteRequired:quoteRequired(pendingOffer.status,pendingOffer.message),
               thread_id: threadId,
             }
           : null

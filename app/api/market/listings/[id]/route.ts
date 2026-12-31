@@ -1,3 +1,4 @@
+import { activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { privateOfferCount } from '@/lib/market/private-offer-count';
 import { listingAmountError } from '@/lib/market/fees';
 import { correctCombatCopy } from '@/lib/market/sole-construction';
@@ -575,7 +576,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     .from('market_offers')
     .select('id', { count: 'exact', head: true })
     .eq('listing_id', id)
-    .eq('status', 'pending');
+    .or(activeNegotiationFilter);
 
   if (pendingOfferCount && pendingOfferCount > 0) {
     return NextResponse.json(

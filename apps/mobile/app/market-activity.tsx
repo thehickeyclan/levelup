@@ -27,6 +27,8 @@ type Item = {
   amount_cents: number | null;
   listing_id: string | null;
   offer_id?: string;
+  quote_required?: boolean;
+  thread_id?: string;
   payout?: number;
   trade_pair?: string | null;
   order_id?: string;
@@ -125,6 +127,7 @@ export default function MarketActivityScreen() {
   }
 
   function openItem(item: Item) {
+    if (item.quote_required && item.thread_id) return router.push(`/thread/${item.thread_id}`);
     if (item.kind === 'trade' && item.trade_id) return router.push(`/market-trade/${item.trade_id}`);
     if (item.kind === 'order' && item.order_id) return router.push(`/order/${item.order_id}`);
     if (item.listing_id) return router.push(`/listing/${item.listing_id}`);
@@ -149,6 +152,7 @@ export default function MarketActivityScreen() {
             </Text>
           </View>
         </Pressable>
+        {item.quote_required && item.thread_id && <Pressable style={styles.actionFull} onPress={()=>openItem(item)}><Text style={styles.actionOutlineText}>Review private proposal</Text></Pressable>}
         {!!item.trade_pair && (
           <Pressable
             style={styles.actionFull}

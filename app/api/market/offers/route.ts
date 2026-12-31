@@ -1,4 +1,5 @@
-import { blocksNewCashOffer, shippingQuoteUnavailable } from '@/apps/mobile/lib/separate-shipping';
+import { proposalKey } from '@/lib/market/proposal-key';
+import { newOfferNeedsQuote, quoteRequired, activeNegotiationFilter, quoteNote, displayQuoteNote, wasQuoteProposal, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 import { sizeNote } from '@/lib/market/checkout-state';
 import { inventory } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     const offers = (data ?? []).map(o => {
       const pair = Array.isArray(o.market_listings) ? o.market_listings[0] : o.market_listings;
-      return { ...o, market_listings: pair && (pair.seller_id === user!.id || ['active', 'sold', 'traded'].includes(pair.status)) ? o.market_listings : null };
+      return { ...o, message:wasQuoteProposal(o.status,o.message)?displayQuoteNote(o.message):o.message, quote_required:wasQuoteProposal(o.status,o.message), market_listings: pair && (pair.seller_id === user!.id || ['active', 'sold', 'traded'].includes(pair.status)) ? o.market_listings : null };
     });
     return NextResponse.json({ offers }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
@@ -79,7 +80,7 @@ export async function GET(req: NextRequest) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   const offers = data ?? [];
-  const pendingCount = offers.filter((o) => o.status === 'pending').length;
+  const pendingCount = offers.filter((o) => (o.status === 'pending'||quoteRequired(o.status,o.message)) && Date.parse(o.expires_at)>Date.now()).length;
 
   const buyerIds = [...new Set(offers.map((o) => o.buyer_id as string))];
   const buyerNames = new Map<string, string>();
@@ -92,6 +93,8 @@ export async function GET(req: NextRequest) {
 
   const enriched = offers.map((o) => ({
     ...o,
+    message:wasQuoteProposal(o.status,o.message)?displayQuoteNote(o.message):o.message,
+    quote_required:wasQuoteProposal(o.status,o.message),
     buyer_label: buyerNames.get(o.buyer_id as string) ?? 'Buyer',
   }));
 
@@ -122,7 +125,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { listingId, offerType, amountCents, tradeListingId, message } = parsed.data;
-  if (blocksNewCashOffer(tenant.slug, offerType)) return NextResponse.json({error: shippingQuoteUnavailable},{status:409});
+  const requiresQuote = newOfferNeedsQuote(tenant.slug, offerType);
 
   const { data: listing } = await supabase
     .from('market_listings')
@@ -146,6 +149,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Cannot offer on your own listing' }, { status: 403 });
   }
 
+  if (requiresQuote) {
+    const checks = await Promise.all([
+      admin.from('guild_message_blocks').select('blocker_id').eq('blocker_id',user!.id).eq('blocked_id',listing.seller_id).maybeSingle(),
+      admin.from('guild_message_blocks').select('blocker_id').eq('blocker_id',listing.seller_id).eq('blocked_id',user!.id).maybeSingle(),
+    ]);
+    if (checks.some(r=>r.error||r.data)) return NextResponse.json({error:'Private negotiation is unavailable.'},{status:403});
+  }
   const cashOffer = offerType === 'cash' || offerType === 'cash_and_trade';
   const tradeOffer = offerType === 'trade' || offerType === 'cash_and_trade';
 
@@ -182,18 +192,24 @@ export async function POST(req: NextRequest) {
     .eq('tenant_slug', tenant.slug)
     .eq('buyer_id', user!.id)
     .eq('listing_id', listingId)
-    .eq('status', 'pending')
+    .or(activeNegotiationFilter)
     .lt('expires_at', new Date().toISOString());
   const { data: existingPending } = await admin
     .from('market_offers')
-    .select('id')
+    .select('id, status, message, amount_cents, trade_listing_id, offer_type')
     .eq('tenant_slug', tenant.slug)
     .eq('listing_id', listingId)
     .eq('buyer_id', user!.id)
-    .eq('status', 'pending')
-    .maybeSingle();
+    .or(activeNegotiationFilter)
+    .gt('expires_at',new Date().toISOString())
+    .limit(1).maybeSingle();
 
   if (existingPending) {
+    if (quoteRequired(existingPending.status,existingPending.message)) {
+      if (existingPending.offer_type !== offerType || existingPending.amount_cents !== amountCents || (existingPending.trade_listing_id ?? null) !== (tradeListingId ?? null) || displayQuoteNote(existingPending.message) !== sizeNote(rawBody.sizeUs == null ? null : Number(rawBody.sizeUs),message)) return NextResponse.json({error:"You already have a private proposal. Review it in Offers before replacing it.",offerId:existingPending.id,quoteRequired:true},{status:409});
+      const threadId = await findOrCreateThread(admin, {threadType:'offer',tenantSlug:tenant.slug,participantIds:[user!.id,listing.seller_id],listingId,offerId:existingPending.id});
+      return NextResponse.json({success:true,offerId:existingPending.id,threadId,quoteRequired:true,existing:true});
+    }
     return NextResponse.json({ error: 'You already have a pending offer on this listing' }, { status: 409 });
   }
 
@@ -213,13 +229,23 @@ export async function POST(req: NextRequest) {
         { status: 409 },
       );
   }
-  const insertMessage = sizeNote(size, message);
-  if (insertMessage && insertMessage.length > 200)
+  const originalNote = sizeNote(size,message);
+  const insertMessage = requiresQuote ? quoteNote(originalNote) : originalNote;
+  if (originalNote && originalNote.length > 200)
     return NextResponse.json({ error: 'Shorten the note to leave room for the size.' }, { status: 400 });
 
+  // Concurrent new proposals for the same buyer/listing use the same ID until
+  // the prior negotiation ends. The existing PK rejects duplicate inserts.
+  let id: string|undefined;
+  if (requiresQuote) {
+    const previous = await admin.from('market_offers').select('id').eq('tenant_slug',tenant.slug).eq('buyer_id',user!.id).eq('listing_id',listingId).in('status',['accepted','declined','expired','withdrawn']).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(1).maybeSingle();
+    if (previous.error) return NextResponse.json({error:'Could not verify negotiation history. Please retry.'},{status:503});
+    id=proposalKey('offer',tenant.slug,user!.id,listingId,previous.data?.id??'first');
+  }
   const { data, error } = await admin
     .from('market_offers')
     .insert({
+      ...(id?{id}:{}),
       tenant_slug: tenant.slug,
       listing_id: listingId,
       buyer_id: user!.id,
@@ -227,14 +253,16 @@ export async function POST(req: NextRequest) {
       amount_cents: insertAmount,
       trade_listing_id: insertTradeId,
       message: insertMessage,
+      status: requiresQuote ? 'countered' : 'pending',
       expires_at: expiresAt,
     })
     .select('id')
     .single();
 
+  if (error?.code==='23505'&&requiresQuote) return NextResponse.json({error:'A proposal was saved concurrently. Retry or open Offers.'},{status:409});
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  await findOrCreateThread(admin, {
+  const threadId = await findOrCreateThread(admin, {
     threadType: 'offer',
     tenantSlug: tenant.slug,
     participantIds: [user!.id, listing.seller_id as string],
@@ -253,8 +281,8 @@ export async function POST(req: NextRequest) {
   await createNotification(admin, {
     user_id: listing.seller_id,
     type: 'market_vault_offer',
-    title: 'New offer on your listing',
-    body: `${buyerName} made an offer on ${listingTitle}`,
+    title: requiresQuote ? 'New private price proposal' : 'New offer on your listing',
+    body: requiresQuote ? nonbindingOfferNotice : `${buyerName} made an offer on ${listingTitle}`,
     data: {
       listingId,
       offerId: data.id,
@@ -274,5 +302,5 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  return NextResponse.json({ success: true, offerId: data.id }, { status: 201 });
+  return NextResponse.json({ success: true, offerId: data.id,threadId,quoteRequired:requiresQuote }, { status: 201 });
 }

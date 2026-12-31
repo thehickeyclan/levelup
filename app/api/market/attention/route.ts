@@ -1,3 +1,4 @@
+import { activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
@@ -57,7 +58,7 @@ export async function GET() {
         )
         .eq('tenant_slug', tenant.slug)
         .eq('market_listings.tenant_slug', tenant.slug)
-        .eq('status', 'pending')
+        .or(activeNegotiationFilter)
         .eq('market_listings.seller_id', user.id)
         .gt('expires_at', nowIso)
         .order('created_at', { ascending: false })

@@ -1,5 +1,5 @@
 'use client';
-import { separateShippingNotice } from '@/apps/mobile/lib/separate-shipping';
+import { separateShippingNotice, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -124,7 +124,7 @@ function ProposalStatus({o, pending, message}: {o: Offer; pending: boolean; mess
     <div className="go-row"><b>{latest.price}</b><time dateTime={latest.sentAt}>{proposalTime(latest.sentAt)}</time></div>
     {latest.repliedAt && <p>Buyer replied {proposalTime(latest.repliedAt)}.</p>}
     {o.proposalsUnavailable && <p>Earlier history unavailable. Check private messages.</p>}
-    <p>Item price only. This is not an acceptance. No separate proposal deadline; original offer terms stay unchanged.</p>
+    <p>{o.type==='cash_and_trade'?'Cash adjustment for the same offered pair.':'Item price only.'} This is not an acceptance. No separate proposal deadline; original offer terms stay unchanged.</p>
     {Number.isFinite(Date.parse(o.expires)) && <p>Original offer expiry: {proposalTime(o.expires)}.</p>}
     {o.proposals!.length > 1 && <details><summary>Earlier proposals ({o.proposals!.length-1})</summary>
       {o.proposals!.slice(1).map(p => <div className="go-row" key={p.id}><b>{p.price}</b><time dateTime={p.sentAt}>{proposalTime(p.sentAt)}</time>{p.repliedAt && <p>Buyer replied {proposalTime(p.repliedAt)}</p>}</div>)}
@@ -173,7 +173,7 @@ function Card({
               timeZone: 'America/New_York',
             })}
           </time>
-        ) : pending && incoming && o.type === 'cash' ? (
+        ) : o.quoteRequired ? (<span>Private proposal · Shipping quote required</span>) : pending && incoming && o.type === 'cash' ? (
           <span>
             Item proceeds <b>{dollars(fee.payoutCents)}</b> · {o.pair.shipping_cents > 0 ? "+" + dollars(o.pair.shipping_cents) + " buyer-paid postage" : "No postage collected (original terms)"}
           </span>
@@ -181,18 +181,19 @@ function Card({
           <span>{incoming ? 'You receive cash' : 'You add cash'}</span>
         ) : null}
       </div>
+      {o.quoteRequired && <p>{separateShippingNotice} {nonbindingOfferNotice}</p>}
       {o.message && <p className="go-note">{o.message}</p>}
       <ProposalStatus o={o} pending={pending} message={act('message')} />
       {pending && incoming && (
         <>
-          {!canAccept(o, now) && <p>This pair is unavailable. Refresh before accepting.</p>}
+          {!o.quoteRequired && !canAccept(o, now) && <p>This pair is unavailable. Refresh before accepting.</p>}
           <div className="go-actions">
-            <button className="go-main" onClick={act('accept')} disabled={!canAccept(o, now)}>
+            {!o.quoteRequired && <button className="go-main" onClick={act('accept')} disabled={!canAccept(o, now)}>
               {o.proposals?.length ? 'Accept original offer' : 'Accept'}
-            </button>
+            </button>}
             {o.thread && (
-              <button className="go-alt" onClick={act(o.type==='cash'?'counter':'message')}>
-                {o.type==='cash'?(o.proposals?.length?'New proposal':'Counter'):'Discuss trade'}
+              <button className="go-alt" onClick={act((o.type==='cash'||(o.type==='cash_and_trade'&&o.quoteRequired))?'counter':'message')}>
+                {(o.type==='cash'||(o.type==='cash_and_trade'&&o.quoteRequired))?(o.proposals?.length?'New proposal':'Counter'):'Discuss trade'}
               </button>
             )}
             <button className="go-alt" onClick={act('decline')}>
@@ -326,7 +327,7 @@ function OfferPanel({
   const requestId = useRef<string | null>(null);
   const priceFees = cents ? calcMarketFees(cents) : null;
   async function sendCounter() {
-    if (lock.current || !cents || !o.thread || o.type !== 'cash' || expired) return;
+    if (lock.current || !cents || !o.thread || (o.type !== 'cash' && !(o.type==='cash_and_trade'&&o.quoteRequired)) || expired) return;
     try { encodeCounterProposal(cents,note); } catch(e) { setError((e as Error).message); return; }
     lock.current=true; setBusy(true); setError(''); setRetryOnly(true);
     requestId.current ??= crypto.randomUUID();
@@ -410,14 +411,14 @@ function OfferPanel({
             <p>Keep payments and messages in Guild. Don’t share your number or address.</p>
             {o.thread && (
               <MessageThread threadId={o.thread} currentUserId={userId} maxHeight="36dvh"
-                counterProposals={o.type==='cash'} placeholder="Write a private message…" />
+                counterProposals={o.type==='cash'||(o.type==='cash_and_trade'&&!!o.quoteRequired)} placeholder="Write a private message…" />
             )}
           </>
         ) : action === 'counter' ? (
           <>
             <PairView o={o} />
             <p>Current offer · {amount(o)}</p>
-            <label>Item price ($)
+            <label>{o.type==='cash_and_trade'?'Cash adjustment ($)':'Item price ($)'}
               <input className="gv-price" inputMode="decimal" placeholder="0.00" value={price}
                 disabled={busy||retryOnly} onChange={(e)=>setPrice(e.target.value)} />
             </label>
@@ -425,7 +426,7 @@ function OfferPanel({
               <textarea rows={2} maxLength={500} placeholder="Add a short note…" value={note}
                 disabled={busy||retryOnly} onChange={(e)=>setNote(e.target.value)} />
             </label>
-            {priceFees && <div className="go-breakdown">
+            {priceFees && o.type==='cash' && <div className="go-breakdown">
               <div className="go-row">Platform fee <span>−{dollars(priceFees.feeCents)}</span></div>
               <div className="go-row">Estimated item proceeds <strong>{dollars(priceFees.payoutCents)}</strong></div>
               <p>{separateShippingNotice}</p><div className="go-row">Buyer-paid shipping <span>Calculated separately</span></div>

@@ -1,3 +1,4 @@
+import { activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { cancelPending, orderFields, type HeldOrder } from '@/lib/market/reservation';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -121,7 +122,7 @@ export async function GET(req: NextRequest) {
       .from('market_offers')
       .select('id')
       .eq('tenant_slug', slug)
-      .eq('status', 'pending')
+      .or(activeNegotiationFilter)
       .lt('expires_at', new Date().toISOString())
       .order('id')
       .limit(100);
@@ -131,7 +132,7 @@ export async function GET(req: NextRequest) {
         .from('market_offers')
         .update({ status: 'expired' })
         .eq('tenant_slug', slug)
-        .eq('status', 'pending')
+        .or(activeNegotiationFilter)
         .in(
           'id',
           expiredOffers.map((o) => o.id)

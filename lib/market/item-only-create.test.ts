@@ -3,7 +3,6 @@ import { NextRequest } from 'next/server';
 import { POST as create } from '@/app/api/market/listings/route';
 import { PATCH as edit } from '@/app/api/market/listings/[id]/route';
 import { POST as checkout } from '@/app/api/market/checkout/route';
-import { POST as offer } from '@/app/api/market/offers/route';
 import { listingSummary } from '@/apps/mobile/lib/shoe-wizard';
 const f=vi.hoisted(()=>({row:{} as Record<string,unknown>,insert:vi.fn(),write:vi.fn(),reserve:vi.fn(),stripe:vi.fn(),notify:vi.fn(),tenant:'guild'}));
 vi.mock('@/lib/market/auth',()=>({requireMarketUser:async()=>({tenant:{slug:f.tenant},user:{id:'synthetic-seller'},role:'parent',supabase:{from:db}})}));
@@ -37,7 +36,4 @@ it.each([undefined,1000,800,0])('creates synthetic Marsteller without a quote ev
 it('rejects new checkout before any reserve or Stripe initialization',async()=>{
  const r=await checkout(req({listingId:'synthetic-pair',totalCents:40000}));expect(r.status).toBe(409);
  expect((await r.json()).error).toContain('shipping quotes');expect(f.reserve).not.toHaveBeenCalled();expect(f.stripe).not.toHaveBeenCalled();expect(f.write).not.toHaveBeenCalled();
-});
-it.each(['cash','cash_and_trade'])('rejects new %s offer without writing or sending',async(offerType)=>{
- const r=await offer(req({listingId:'00000000-0000-4000-8000-000000000001',offerType,amountCents:40000,tradeListingId:offerType==='cash_and_trade'?'00000000-0000-4000-8000-000000000002':undefined}));expect(r.status).toBe(409);expect(f.insert).not.toHaveBeenCalled();expect(f.notify).not.toHaveBeenCalled();
 });

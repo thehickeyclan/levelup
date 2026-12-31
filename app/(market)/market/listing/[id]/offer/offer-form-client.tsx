@@ -1,4 +1,5 @@
 'use client';
+import { separateShippingNotice, shippingQuoteUnavailable } from '@/apps/mobile/lib/separate-shipping';
 
 import { calcMarketFees } from '@/apps/mobile/lib/market-fees';
 import { totals } from '@/apps/mobile/lib/market-guide';
@@ -145,9 +146,10 @@ export function OfferFormClient({
     listing.shippingCents || 0,
     showTrade,
   );
-  const canSubmit = !listing.soldOut && (!listing.sizes?.length || !!size) && !submitting && Object.keys(validation).length === 0;
+  const canSubmit = !showCash && !listing.soldOut && (!listing.sizes?.length || !!size) && !submitting && Object.keys(validation).length === 0;
 
   const submit = async () => {
+    if (showCash) {setError(shippingQuoteUnavailable);return;}
     setFieldErrors(validation);
     if (Object.keys(validation).length) return;
 
@@ -290,6 +292,7 @@ export function OfferFormClient({
             : 'No set price — the seller will review your offer'}
         </p>
 
+        {showCash && <p className="text-sm">{separateShippingNotice}</p>}
         {!!listing.sizes?.length && (listing.sizes.length > 1 || !size) && (
           <label className="block">
             US men’s size
@@ -427,7 +430,7 @@ export function OfferFormClient({
         <div className="rounded-xl p-3 bg-card text-sm space-y-1" aria-live="polite">
           {showCash && (
             <p>
-              {showTrade ? 'You add cash for the seller. ' : ''}Shipping {dollars(listing.shippingCents || 0)}
+              {shippingQuoteUnavailable}
             </p>
           )}
           {showTrade && (
@@ -442,10 +445,10 @@ export function OfferFormClient({
               <p>Buy your own postage separately.</p>
             </>
           )}
-          {(!showCash || !validation.amount) && (
+          {!showCash && (
             <p className="font-bold text-lg">You pay {dollars(estimate.total)}</p>
           )}
-          <p>Pay only if accepted. Offer expires in 24 hours.</p>
+          {!showCash && <p>Pay only if accepted. Offer expires in 24 hours.</p>}
           <a
             className="text-accent underline"
             href="/market/help?topic=fees#fees"

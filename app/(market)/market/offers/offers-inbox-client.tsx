@@ -546,6 +546,7 @@ export function OffersInboxClient({
   function done(message: string, redirect?: string) {
     setPanel(undefined);
     setNotice(message);
+    window.dispatchEvent(new Event('guild-market-counts-changed'));
     if (redirect) router.push(redirect);
     else router.refresh();
   }

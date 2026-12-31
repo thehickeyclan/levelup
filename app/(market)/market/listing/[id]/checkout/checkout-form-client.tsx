@@ -86,7 +86,7 @@ export function ListingCheckoutClient({ summary }: { summary: CheckoutSummary })
           Total <span>{money(total)}</span>
         </p>
       </div>
-      {summary.shippingCents === 0 && <p role="status">No separate postage is due under this order's original terms.</p>}
+      {summary.shippingCents === 0 && <p role="status">No separate postage is due under this order’s original terms.</p>}
       {!expired && <p>{checkoutPaymentGuidance(expired)}</p>}
       {error && (
         <p role="alert" className="text-destructive">

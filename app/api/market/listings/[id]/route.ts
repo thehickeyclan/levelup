@@ -376,7 +376,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     'condition',
     'condition_source',
     'price_cents',
-    'shipping_cents',
+    // Draft creation still uses the legacy publishing wizard. Once published,
+    // never let an edit (including old native clients) overwrite postage.
+    ...(existing.status === 'draft' ? ['shipping_cents'] : []),
     'listing_type',
     'open_to_trade',
     'open_to_boot',

@@ -1,7 +1,7 @@
 'use client';
 
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
-import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
+import { saleCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -141,7 +141,6 @@ export default function EditListingPage() {
     open_to_trade: false,
     accepts_offers: true,
     price_cents: '',
-    shipping_cents: '10',
     description: '',
     collector_notes: '',
     rarity: '' as MarketRarity | '',
@@ -208,8 +207,6 @@ export default function EditListingPage() {
             rawType === 'vault' || ((rawType === 'collection' || rawType === 'sell') && l.accepts_offers !== false),
           price_cents:
             l.price_cents != null ? String(Number(l.price_cents) / 100) : '',
-          shipping_cents:
-            l.shipping_cents != null ? String(Number(l.shipping_cents) / 100) : '10',
           description: String(l.description ?? ''),
           collector_notes: String(l.collector_notes ?? ''),
           rarity: normalizeMarketRarity(l.rarity as string | null) ?? '',
@@ -316,10 +313,6 @@ export default function EditListingPage() {
         form.listing_type === 'sell'
           ? Math.round(Number(form.price_cents || 0) * 100)
           : null,
-      shipping_cents:
-        form.listing_type === 'collection'
-          ? 0
-          : Math.round(Number(form.shipping_cents || 0) * 100),
       rarity: form.rarity || null,
       weight_class: form.weight_class.trim() || null,
       ...collectionPurchaseNotesToPayload(purchaseNotes),
@@ -647,10 +640,6 @@ export default function EditListingPage() {
   };
 
   const save = async (publishArchived = false) => {
-    if (isPricedListing && postageCents(form.shipping_cents) == null) {
-      setError('Enter separate postage in dollars, or 0 if no postage is collected.');
-      return;
-    }
     if (isPricedListing && !saleCents(form.price_cents)) {
       setError('Enter a price of at least $1 or choose Accept offers.');
       return;
@@ -730,7 +719,6 @@ export default function EditListingPage() {
       ...f,
       ...vaultSettings(mode, f.listing_type === 'sell' ? f.accepts_offers : false, f.open_to_trade),
       price_cents: listingType === 'sell' ? f.price_cents : '',
-      shipping_cents: listingType === 'collection' ? '0' : f.listing_type === 'collection' ? '10' : f.shipping_cents,
     }));
   };
 
@@ -1095,25 +1083,15 @@ export default function EditListingPage() {
 
       {isPricedListing ? (
         <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label>Price ($)</Label>
-              <Input
-                inputMode="decimal"
-                aria-label="Price ($)"
-                value={form.price_cents}
-                onChange={(e) => setForm({ ...form, price_cents: e.target.value })}
-              />
-            </div>
-            <div>
-              <Label>Shipping ($)</Label>
-              <Input
-                inputMode="decimal"
-                aria-label="Shipping ($)"
-                value={form.shipping_cents}
-                onChange={(e) => setForm({ ...form, shipping_cents: e.target.value })}
-              />
-            </div>
+          <div>
+            <Label>Item price ($)</Label>
+            <Input
+              inputMode="decimal"
+              aria-label="Item price ($)"
+              value={form.price_cents}
+              onChange={(e) => setForm({ ...form, price_cents: e.target.value })}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">Existing postage terms are unchanged.</p>
           </div>
           {([
             ['accepts_offers', 'Accept offers', 'Buyers can offer less than your asking price.'],

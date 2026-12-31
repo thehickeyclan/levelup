@@ -1,4 +1,5 @@
 'use client';
+import { separateShippingNotice } from '@/apps/mobile/lib/separate-shipping';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -240,6 +241,7 @@ function Confirmation({ offer: o }: { offer: Offer }) {
             <div className="go-row">
               Cash offer <strong>{dollars(cash)}</strong>
             </div>
+            <p>{separateShippingNotice} This existing offer keeps its original postage terms below.</p>
             <div className="go-row">
               Platform fee <span>−{dollars(feeCents)}</span>
             </div>
@@ -426,7 +428,7 @@ function OfferPanel({
             {priceFees && <div className="go-breakdown">
               <div className="go-row">Platform fee <span>−{dollars(priceFees.feeCents)}</span></div>
               <div className="go-row">Estimated item proceeds <strong>{dollars(priceFees.payoutCents)}</strong></div>
-              <div className="go-row">Buyer-paid shipping <span>Calculated separately</span></div>
+              <p>{separateShippingNotice}</p><div className="go-row">Buyer-paid shipping <span>Calculated separately</span></div>
             </div>}
             <p>This is a private price proposal, not an acceptance. Tracked shipping and applicable tax must be confirmed before a purchase. The original offer stays unchanged.</p>
             {error && <p role="alert">{error}</p>}

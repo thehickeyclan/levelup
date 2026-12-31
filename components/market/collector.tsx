@@ -70,6 +70,7 @@ export function Collector() {
     show('');
     try {
       await api('collector', body);
+      window.dispatchEvent(new Event('guild-market-counts-changed'));
       await refresh();
       switchTo('saved');
       b('');

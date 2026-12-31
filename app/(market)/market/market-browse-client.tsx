@@ -143,6 +143,7 @@ export function MarketBrowseClient({
       void fetch('/api/market/listings/' + listingId + '/follow', { method: hearted ? 'DELETE' : 'POST' })
         .then((res) => {
           if (!res.ok) throw Error();
+          window.dispatchEvent(new Event('guild-market-counts-changed'));
         })
         .catch(() => {
           apply(hearted);
@@ -365,7 +366,7 @@ export function MarketBrowseClient({
           </div>
         </div>
         {signedIn && (
-          <div className={staff ? '' : 'hidden md:block'}><MarketSubNav
+          <div><MarketSubNav compactOnMobile={!staff}
             pendingOffers={pendingOffers}
             browseCount={browsePairCount}
             myCollectionCount={myCollectionCount}

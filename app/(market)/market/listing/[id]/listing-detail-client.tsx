@@ -208,6 +208,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
         const d = await res.json();
         throw new Error(d.error || 'Failed');
       }
+      window.dispatchEvent(new Event('guild-market-counts-changed'));
       setData((prev) =>
         prev
           ? {

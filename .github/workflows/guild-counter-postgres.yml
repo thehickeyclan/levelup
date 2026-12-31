@@ -2,7 +2,7 @@ name: Isolated Guild counter PostgreSQL
 on:
   push:
     branches: [test/guild-counter-postgres]
-    paths: ['.github/workflows/guild-counter-postgres.yml']
+    paths: ['.github/workflows/guild-counter-postgres.yml', 'supabase/scripts/counter-fixture/**']
 permissions:
   contents: read
 jobs:

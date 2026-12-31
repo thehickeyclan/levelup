@@ -25,6 +25,8 @@ export async function sendTransactionalEmail(opts: {
   html: string;
   text?: string;
   replyTo?: string;
+  idempotencyKey?: string;
+  omitProviderDetails?: boolean;
 }): Promise<SendTransactionalResult> {
   const resend = getResend();
   if (!resend) {
@@ -43,16 +45,16 @@ export async function sendTransactionalEmail(opts: {
       html: opts.html,
       text: opts.text,
       replyTo: opts.replyTo,
-    });
+    }, opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined);
 
     if (error) {
-      console.error('[email] Resend API error:', error);
+      console.error('[email] Resend API error:', opts.omitProviderDetails ? 'provider rejected request' : error);
       return { ok: false, skipped: false, error: error.message };
     }
     return { ok: true };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    console.error('[email] send exception:', e);
+    console.error('[email] send exception:', opts.omitProviderDetails ? 'provider request failed' : e);
     return { ok: false, skipped: false, error: msg };
   }
 }

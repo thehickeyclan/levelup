@@ -1,3 +1,4 @@
+import { activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { privateOfferCount } from '@/lib/market/private-offer-count';
 import { listingAmountError } from '@/lib/market/fees';
 import { correctCombatCopy } from '@/lib/market/sole-construction';
@@ -376,9 +377,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     'condition',
     'condition_source',
     'price_cents',
-    // Draft creation still uses the legacy publishing wizard. Once published,
-    // never let an edit (including old native clients) overwrite postage.
-    ...(existing.status === 'draft' ? ['shipping_cents'] : []),
+    // Guild draft postage is unquoted; published values preserve original terms.
+    ...(tenant.slug !== 'guild' && existing.status === 'draft' ? ['shipping_cents'] : []),
     'listing_type',
     'open_to_trade',
     'open_to_boot',
@@ -401,6 +401,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   for (const key of allowed) {
     if (body[key] !== undefined) updates[key] = body[key];
   }
+
+  if (tenant.slug === 'guild' && existing.status === 'draft' && updates.status === 'active') updates.shipping_cents = 0;
 
   if (typeof updates.collector_notes === 'string') {
     updates.collector_notes = updates.collector_notes.trim() || null;
@@ -574,7 +576,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     .from('market_offers')
     .select('id', { count: 'exact', head: true })
     .eq('listing_id', id)
-    .eq('status', 'pending');
+    .or(activeNegotiationFilter);
 
   if (pendingOfferCount && pendingOfferCount > 0) {
     return NextResponse.json(

@@ -28,5 +28,5 @@ beforeEach(()=>{f.viewer='seller';f.status='active';f.locked=false;f.postage=100
 it.each([0,1000,1850])('retains historical postage %s even with old client payload',async(postage)=>{
   f.postage=postage;const r=await edit({price_cents:12000,shipping_cents:999});expect(r.status).toBe(200);expect(f.patch).not.toHaveProperty('shipping_cents');expect((await r.json()).listing.shipping_cents).toBe(postage);expect(f.patch.price_cents).toBe(12000);
 });
-it('preserves legacy draft wizard before the separate checkout release',async()=>{f.status='draft';expect((await edit({shipping_cents:850})).status).toBe(200);expect(f.patch.shipping_cents).toBe(850);});
+it('ignores old client postage when saving draft',async()=>{f.status='draft';expect((await edit({shipping_cents:850})).status).toBe(200);expect(f.patch).not.toHaveProperty('shipping_cents');});
 it('rejects unauthorized and reserved edits without writing',async()=>{f.viewer='other';expect((await edit({shipping_cents:0})).status).toBe(403);f.viewer='seller';f.locked=true;expect((await edit({shipping_cents:0})).status).toBe(409);expect(f.writes).toBe(0);});

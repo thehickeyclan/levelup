@@ -1,3 +1,4 @@
+import { separateShippingNotice, shippingQuoteUnavailable } from '@/lib/separate-shipping';
 import { requestedSize, selectInStock, sizeSuffix } from '@/lib/market-intent';
 import { Ionicons } from '@expo/vector-icons';
 import { descriptionHint } from '@/lib/shoe-wizard';
@@ -22,7 +23,6 @@ import {
   View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { promptSignIn } from '@/lib/guest';
@@ -103,7 +103,6 @@ export default function ListingDetailScreen() {
   const [askPublicly, setAskPublicly] = useState(false);
   const [question, setQuestion] = useState('');
   const [sendingQuestion, setSendingQuestion] = useState(false);
-  const [checkingOut, setCheckingOut] = useState(false);
   const [valueReference, setValueReference] = useState<ValueReference | null>(null);
   const [valueEvidence, setValueEvidence] = useState<ValueEvidence | null>(null);
   const [repriceHint, setRepriceHint] = useState<{ ratio: number; message: string } | null>(null);
@@ -237,28 +236,8 @@ export default function ListingDetailScreen() {
     }
   }
 
-  async function buyNow() {
-    if (!session) return promptSignIn(router, 'buy this pair', returnToPair);
-    if (checkingOut || (stock.length && !sizeUs)) return;
-    setCheckingOut(true);
-    setError(null);
-    try {
-      const result = await apiFetch<{ checkoutUrl?: string; orderRef?: string }>('/api/market/checkout', {
-        method: 'POST',
-        body: JSON.stringify({
-          listingId: id,
-          sizeUs: sizeUs ?? undefined,
-          totalCents: (listing?.price_cents ?? 0) + (listing?.shipping_cents ?? 0),
-        }),
-      });
-      if (!result.checkoutUrl) throw new Error('Could not start secure checkout');
-      await WebBrowser.openBrowserAsync(result.checkoutUrl);
-      router.push('/market-activity');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start checkout');
-    } finally {
-      setCheckingOut(false);
-    }
+  function buyNow() {
+    Alert.alert('Shipping & checkout', separateShippingNotice+' '+shippingQuoteUnavailable);
   }
 
   async function shareListing() {
@@ -406,8 +385,8 @@ export default function ListingDetailScreen() {
                     ? 'Collection only'
                     : 'Open to offers'}
         </Text>
-        {(canBuy || (canMakeOffer && takesOffers(pair))) && listing.shipping_cents ? (
-          <Text style={styles.shipping}>+ {dollars(listing.shipping_cents)} shipping</Text>
+        {(canBuy || (canMakeOffer && takesOffers(pair))) ? (
+          <Text style={styles.shipping}>{separateShippingNotice}</Text>
         ) : null}
       </View>
 
@@ -492,15 +471,9 @@ export default function ListingDetailScreen() {
                 <Pressable
                   style={[styles.actionButton, styles.actionButtonPrimary]}
                   onPress={() => void buyNow()}
-                  disabled={checkingOut || (stock.length > 0 && !sizeUs)}
+                  disabled={stock.length > 0 && !sizeUs}
                 >
-                  {checkingOut ? (
-                    <ActivityIndicator color={colors.black} />
-                  ) : (
-                    <Text style={styles.buttonText}>
-                      {stock.length && !sizeUs ? 'Choose size' : 'Buy Now'}
-                    </Text>
-                  )}
+                  <Text style={styles.buttonText}>{stock.length && !sizeUs ? 'Choose size' : 'Shipping & checkout'}</Text>
                 </Pressable>
               ) : null}
               {canMakeOffer ? (

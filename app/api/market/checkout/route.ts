@@ -1,3 +1,4 @@
+import { needsNewShippingQuote, shippingQuoteUnavailable } from '@/apps/mobile/lib/separate-shipping';
 import { verifyTradeFees } from '@/lib/market/verify-trade-fees';
 import { marketSellerPayout } from '@/lib/market/fees';
 import { resolvePayoutRecipientId, validOrderRecipient } from '@/lib/market/seller';
@@ -29,7 +30,6 @@ export async function POST(req: NextRequest) {
   if (typeof body?.listingId !== 'string' || !body.listingId.trim()) return fail('Choose a listing.', 400);
   const listingId = body.listingId.trim(),
     buyer = user!.id;
-  const stripe = getStripeInstance(tenant.slug);
   const origin = publicOriginForStripeRedirect((await headers()).get('host') || '', req);
   let order: HeldOrder | null = null;
   let created = false;
@@ -47,10 +47,12 @@ export async function POST(req: NextRequest) {
     order = data as HeldOrder | null;
     if (!order && body.orderId) return fail('This order is no longer payable.');
     if (!order) {
+      if (needsNewShippingQuote(tenant.slug, false)) return fail(shippingQuoteUnavailable, 409);
       order = await reserveOrder(admin, tenant.slug, listingId, buyer, parseListingSizeUs(body.sizeUs));
       if (!order) return fail('This pair or size is unavailable. Check Orders for an existing reservation.');
       created = true;
     }
+    const stripe = getStripeInstance(tenant.slug);
     const { data: listing } = await admin
       .from('market_listings')
       .select('title,seller_id,locked_buyer_id,locked_at,status,listing_type,price_cents,shipping_cents')

@@ -1,3 +1,4 @@
+import { quoteRequired, activeNegotiation, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 import { calcMarketFees } from '@/lib/market/fees';
 import { offerSize } from '@/lib/market/checkout-state';
 import { NextResponse } from 'next/server';
@@ -40,6 +41,8 @@ export type ActivityItem = {
   line: string;
   status: string;
   payout?: number;
+  quote_required?: boolean;
+  thread_id?: string;
   trade_pair?: string | null;
   amount_cents: number | null;
   listing_id: string | null;
@@ -167,6 +170,18 @@ export async function GET() {
   // the order is the live object from then on.
   const orderIds = new Set(orders.map((o) => o.id as string));
 
+  const proposalIds = [...incoming,...sent].filter(o=>quoteRequired(o.status,o.message)).map(o=>String(o.id));
+  const proposalThreads = new Map<string,string>();
+  if (proposalIds.length) {
+    const {data:threads} = await supabase.from('guild_threads').select('id,offer_id,listing_id,participant_ids').eq('tenant_slug',tenant.slug).eq('thread_type','offer').eq('is_public',false).in('offer_id',proposalIds).contains('participant_ids',[userId]);
+    for (const thread of threads??[]) {
+      const o = [...incoming,...sent].find(row=>row.id===thread.offer_id);
+      if (!o) continue;
+      const seller = firstEmbed(o.market_listings as ListingEmbed|ListingEmbed[])?.seller_id;
+      const buyer = o.buyer_id??userId;
+      if (seller && thread.listing_id===o.listing_id && Array.isArray(thread.participant_ids) && thread.participant_ids.length===2 && thread.participant_ids.includes(buyer) && thread.participant_ids.includes(seller)) proposalThreads.set(String(o.id),thread.id);
+    }
+  }
   const needs_you: ActivityItem[] = [];
   const waiting: ActivityItem[] = [];
   const done: ActivityItem[] = [];
@@ -174,7 +189,8 @@ export async function GET() {
   for (const o of incoming) {
     const listing = visiblePair(o.market_listings as ListingEmbed | ListingEmbed[]);
     const status = o.status as string;
-    const live = status === 'pending' && (!o.expires_at || new Date(o.expires_at as string) > new Date());
+    const requiresQuote=quoteRequired(status,o.message);
+    const live=activeNegotiation(status,o.message)&&(!o.expires_at||new Date(o.expires_at as string)>new Date());
     const buyer = buyerNames.get(o.buyer_id as string) ?? 'A buyer';
     const amount = dollars(o.amount_cents as number | null);
     const item: ActivityItem = {
@@ -184,19 +200,21 @@ export async function GET() {
       payout: o.amount_cents ? calcMarketFees(Number(o.amount_cents)).payoutCents : undefined,
       title: listingTitle(listing),
       image_url: listingImage(listing),
-      line: live
+      line: live && requiresQuote ? `${buyer} proposed ${amount??'trade'} · ${nonbindingOfferNotice}` : live
         ? `${buyer} offered ${o.trade_listing_id ? 'a pair' + (amount ? ' + ' + amount : '') : amount}${offerSize(o.message as string) ? ' · US ' + offerSize(o.message as string) : ''} — ${expiresIn(o.expires_at as string)}`
         : status === 'accepted'
           ? `You accepted ${buyer}'s ${amount ?? 'trade'} offer`
           : `${buyer}'s ${amount ?? 'trade'} offer ${status === 'pending' ? 'expired' : status}`,
-      status: live ? 'pending' : status === 'pending' ? 'expired' : status,
+      status: live ? 'pending' : activeNegotiation(status,o.message) ? 'expired' : status,
+      ...(requiresQuote?{quote_required:true,thread_id:proposalThreads.get(String(o.id))}:{}),
       amount_cents: (o.amount_cents as number | null) ?? null,
       listing_id: (o.listing_id as string | null) ?? null,
       offer_id: o.id as string,
       expires_at: (o.expires_at as string | null) ?? null,
       sort_at: o.created_at as string,
     };
-    if (live) needs_you.push(item);
+    if (live && requiresQuote) waiting.push(item);
+    else if (live) needs_you.push(item);
     else if (status === 'accepted' && !orderIds.has((o.accepted_order_id as string) ?? ''))
       waiting.push(item);
     else if (status !== 'accepted') done.push(item);
@@ -205,14 +223,16 @@ export async function GET() {
   for (const o of sent) {
     const listing = visiblePair(o.market_listings as ListingEmbed | ListingEmbed[]);
     const status = o.status as string;
-    const live = status === 'pending' && (!o.expires_at || new Date(o.expires_at as string) > new Date());
+    const requiresQuote=quoteRequired(status,o.message);
+    const live=activeNegotiation(status,o.message)&&(!o.expires_at||new Date(o.expires_at as string)>new Date());
     const amount = dollars(o.amount_cents as number | null);
     const acceptedOrderId = (o.accepted_order_id as string | null) ?? null;
     const payable = status === 'accepted' && acceptedOrderId && !orderIds.has(acceptedOrderId);
     const base: Omit<ActivityItem, 'kind' | 'line' | 'key'> = {
       title: listingTitle(listing),
       image_url: listingImage(listing),
-      status: live ? 'pending' : status === 'pending' ? 'expired' : status,
+      status: live ? 'pending' : activeNegotiation(status,o.message) ? 'expired' : status,
+      ...(requiresQuote?{quote_required:true,thread_id:proposalThreads.get(String(o.id))}:{}),
       amount_cents: (o.amount_cents as number | null) ?? null,
       listing_id: (o.listing_id as string | null) ?? null,
       offer_id: o.id as string,
@@ -232,7 +252,7 @@ export async function GET() {
         ...base,
         key: `offer_out:${o.id}`,
         kind: 'offer_out',
-        line: `You offered ${o.trade_listing_id ? 'a pair' + (amount ? ' + ' + amount : '') : amount}${offerSize(o.message as string) ? ' · US ' + offerSize(o.message as string) : ''} — ${expiresIn(o.expires_at as string)}`,
+        line: requiresQuote ? `You proposed ${amount??'trade'} · ${nonbindingOfferNotice}` : `You offered ${o.trade_listing_id ? 'a pair' + (amount ? ' + ' + amount : '') : amount}${offerSize(o.message as string) ? ' · US ' + offerSize(o.message as string) : ''} — ${expiresIn(o.expires_at as string)}`,
       });
     } else if (status !== 'accepted') {
       done.push({

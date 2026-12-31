@@ -15,13 +15,13 @@ describe('Shoe posting wizard', () => {
   });
   it('keeps sale, trade, offers and display-only terms distinct', () => {
     const summary = (mode: Parameters<typeof listingSummary>[0]) =>
-      listingSummary(mode, '79.50', '8', true, true);
-    expect(summary('sell')).toBe('$79.50 · $8 shipping · Offers welcome · Open to trades');
+      listingSummary(mode, '79.50', true, true);
+    expect(summary('sell')).toBe('$79.50 · Shipping is separate. You’ll see the shipping cost before you pay. · Offers welcome · Open to trades');
     expect(summary('trade')).toBe('Trade only');
-    expect(summary('offers')).toBe('Open to offers · No set price');
+    expect(summary('offers')).toBe('Open to offers · No set price · Shipping is separate. You’ll see the shipping cost before you pay.');
     expect(summary('vault')).toBe('Public Vault · No offers or trades');
-    expect(listingSummary('sell', '85', '0', false, false)).toBe('$85 · No separate postage collected');
-    expect(listingSummary('sell', '85', '', false, false)).toBe('');
+    expect(listingSummary('sell', '400', false, false)).toBe('$400 · Shipping is separate. You’ll see the shipping cost before you pay.');
+    expect(listingSummary('sell', '', false, false)).toBe('');
   });
   it('checks the exact cover, all photo IDs and order', () => {
     const a = { id: 'cover' },

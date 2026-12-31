@@ -1,4 +1,5 @@
 'use client';
+import { separateShippingNotice, shippingQuoteUnavailable } from '@/apps/mobile/lib/separate-shipping';
 
 import { useMarketBack } from '@/lib/market/browse-return';
 import { requestedSize, selectInStock, sizeSuffix } from '@/apps/mobile/lib/market-intent';
@@ -571,9 +572,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
               <div className="gp-price">
                 {status}
                 {isActive && !isTradeOnly && !isCollection && priceCents != null && (
-                  <span>
-                    {shippingCents > 0 ? ' + ' + dollars(shippingCents) + ' shipping' : 'Shipping not set separately'}
-                  </span>
+                  <span className="block">{separateShippingNotice}</span>
                 )}
               </div>
             )}
@@ -583,7 +582,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
             {isActive && !choices.buy && choices.cash && !l.reserved && (
               <p className="text-sm text-muted-foreground">
                 {openToTrade ? 'Trades welcome · ' : ''}
-                {shippingCents ? dollars(shippingCents) + ' shipping' : 'Shipping not set separately'}
+                {separateShippingNotice}
               </p>
             )}
             {isSeller && canEdit && isActive ? (
@@ -651,7 +650,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
                   (needsSizeSelection ? (
                     <a href="#size-choice">Choose size</a>
                   ) : (
-                    <Link href={checkoutHref}>Buy Now</Link>
+                    <Link href={checkoutHref}>Shipping & checkout</Link>
                   ))}
                 {choices.action &&
                   (viewerId ? (
@@ -663,6 +662,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
                   ))}
               </div>
             )}
+            {!isSeller && isActive && !l.reserved && (showBuyCta || showOffer) && <p className="text-sm text-muted-foreground">{shippingQuoteUnavailable}</p>}
             {!isSeller &&
               isActive &&
               !l.reserved &&

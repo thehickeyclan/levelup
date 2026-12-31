@@ -1,4 +1,6 @@
 'use client';
+import { separateShippingNotice } from '@/apps/mobile/lib/separate-shipping';
+import { calcMarketFees } from '@/lib/market/fees';
 
 import * as Dialog from '@radix-ui/react-dialog';
 import {
@@ -11,7 +13,7 @@ import {
   samePhotoOrder,
 } from '@/apps/mobile/lib/shoe-wizard';
 import { VaultChoices } from '@/components/market/listing-type-quick-actions';
-import { saleCents, postageCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
+import { saleCents, vaultSettings, type VaultMode } from '@/apps/mobile/lib/vault';
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -54,7 +56,6 @@ import {
   formatMarketShoeSizeDual,
 } from '@/lib/market/listing-sizes';
 import { ShoeSizeSelect } from '@/components/market/shoe-size-select';
-import { earnings } from '@/apps/mobile/lib/market-guide';
 
 import { DISCLOSURE_TAGS } from '@/lib/market/disclosure-tags';
 import { dollars } from '@/apps/mobile/lib/market-stories';
@@ -101,7 +102,6 @@ export default function NewListingPage() {
   const [suggestedTags, setSuggestedTags] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [wearNotes, setWearNotes] = useState<string[]>([]);
-  const [suggestion, setSuggestion] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const identified = useRef('');
@@ -129,7 +129,6 @@ export default function NewListingPage() {
     open_to_trade: false,
     accepts_offers: typeParam === 'offers' || initialListingType === 'sell',
     price_cents: '',
-    shipping_cents: '10',
     description: '',
     rarity: '' as MarketRarity | '',
     weight_class: '',
@@ -207,8 +206,6 @@ export default function NewListingPage() {
       ...f,
       ...vaultSettings(mode, f.listing_type === 'sell' ? f.accepts_offers : true, f.open_to_trade),
       price_cents: listingType === 'sell' ? f.price_cents : '',
-      shipping_cents:
-        listingType === 'collection' ? '0' : f.listing_type === 'collection' ? '10' : f.shipping_cents,
     }));
   };
   const primarySize = isBnibInventory
@@ -424,7 +421,6 @@ export default function NewListingPage() {
     if (step === 3) {
       if (isPricedListing && !amount)
         return setError('Enter a price of at least $1 or choose Accept offers.');
-      if (!shippingValid) return setError('Enter separate postage, or 0 if no postage is collected.');
       return go(4);
     }
     setBusy(true);
@@ -493,28 +489,6 @@ export default function NewListingPage() {
       setBusy(false);
     }
   }
-  // A change to a sale's condition or size invalidates the private estimate.
-  const priceKey =
-    step === 3 && isPricedListing && (!isUsed || form.condition)
-      ? JSON.stringify({ listingId, ...draftPayload(), description: undefined, price_cents: undefined })
-      : '';
-  useEffect(() => {
-    setSuggestion(null);
-    if (!priceKey) return;
-    const controller = new AbortController();
-    void fetch('/api/market/ai/price', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: priceKey,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!controller.signal.aborted) setSuggestion(data?.price?.suggested_mid_cents || null);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [priceKey]);
   const saveSizeInventory = async (listingId: string) => {
     if (!supportsMultiSizeInventory(form.wear_state)) return;
     const res = await fetch(`/api/market/listings/${listingId}/sizes`, {
@@ -550,10 +524,6 @@ export default function NewListingPage() {
   }
   const publish = async () => {
     if (step !== 4 || submitting.current) return;
-    if (isPricedListing && postageCents(form.shipping_cents) == null) {
-      setError('Enter separate postage in dollars, or 0 if no postage is collected.');
-      return;
-    }
     if (isPricedListing && !saleCents(form.price_cents)) {
       setError('Enter a price of at least $1 or choose Accept offers.');
       return;
@@ -596,9 +566,6 @@ export default function NewListingPage() {
         await saveSizeInventory(id);
       }
       const priceNum = form.listing_type === 'sell' ? Math.round(Number(form.price_cents || 0) * 100) : null;
-      const shipNum =
-        form.listing_type === 'collection' ? 0 : Math.round(Number(form.shipping_cents || 0) * 100);
-
       const res = await fetch(`/api/market/listings/${id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -606,7 +573,6 @@ export default function NewListingPage() {
           ...draftPayload(),
           description,
           price_cents: priceNum,
-          shipping_cents: shipNum,
           status: 'active',
         }),
       });
@@ -641,7 +607,6 @@ export default function NewListingPage() {
 
   const locked = busy || uploading || posted;
   const amount = saleCents(form.price_cents);
-  const shippingValid = !isPricedListing || postageCents(form.shipping_cents) != null;
   const toggle = (values: string[], key: string) =>
     values.includes(key) ? values.filter((v) => v !== key) : [...values, key];
   const changeIdentity = (patch: Partial<typeof form>) => {
@@ -657,7 +622,6 @@ export default function NewListingPage() {
   const preview = listingSummary(
     selectedMode,
     form.price_cents,
-    form.shipping_cents,
     form.accepts_offers,
     form.open_to_trade,
   );
@@ -951,7 +915,7 @@ export default function NewListingPage() {
                       <div>
                         <div className="gp-fields">
                           <label>
-                            Price ($)
+                            Item price ($)
                             <input
                               inputMode="decimal"
                               placeholder="Your price"
@@ -959,31 +923,9 @@ export default function NewListingPage() {
                               onChange={(e) => setForm({ ...form, price_cents: e.target.value })}
                             />
                           </label>
-                          <label>
-                            Shipping ($)
-                            <input
-                              inputMode="decimal"
-                              value={form.shipping_cents}
-                              onChange={(e) => setForm({ ...form, shipping_cents: e.target.value })}
-                            />
-                          </label>
                         </div>
-                        {suggestion != null && suggestion > 0 && (
-                          <button
-                            className="min-h-11 text-accent"
-                            onClick={() => setForm({ ...form, price_cents: String(suggestion / 100) })}
-                          >
-                            Use suggested price · {dollars(suggestion)}
-                          </button>
-                        )}
-                        {amount != null && (
-                          <p className="gp-note">
-                            {earnings(amount, postageCents(form.shipping_cents) || 0)}
-                          </p>
-                        )}
-                        {!shippingValid && (
-                          <p role="alert">Enter separate postage in dollars, or 0 if no postage is collected.</p>
-                        )}
+                        <p className="gp-note">{separateShippingNotice}</p>
+                        {amount != null && <p className="gp-note">Estimated item proceeds {dollars(calcMarketFees(amount).payoutCents)} before postage purchase.</p>}
                         <label className="gp-check">
                           <input
                             type="checkbox"

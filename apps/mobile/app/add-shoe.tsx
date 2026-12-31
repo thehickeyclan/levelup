@@ -1,4 +1,4 @@
-import { earnings } from '@/lib/market-guide';
+import { separateShippingNotice } from '@/lib/separate-shipping';
 import {
   descriptionHint,
   descriptionExample,
@@ -12,7 +12,7 @@ import {
 import { dollars } from '@/lib/market-stories';
 import { calcMarketFees } from '@/lib/market-fees';
 import { VaultChoices } from '@/components/vault-choices';
-import { vaultSettings, saleCents, postageCents, type VaultMode } from '@/lib/vault';
+import { vaultSettings, saleCents, type VaultMode } from '@/lib/vault';
 import { photoTip } from '@/lib/market-stories';
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentProps } from 'react';
@@ -122,8 +122,6 @@ export default function AddShoeScreen() {
   // Who graded the pair: the AI photo read, or the seller overriding it.
   const [conditionSource, setConditionSource] = useState<'seller' | null>(null);
   const [openToTrade, setOpenToTrade] = useState(false);
-  const [shipping, setShipping] = useState('');
-  const shippingCents = postageCents(shipping);
   const [price, setPrice] = useState('');
   const [description, setDescription] = useState('');
   const [aiSellerNote, setAiSellerNote] = useState('');
@@ -142,7 +140,6 @@ export default function AddShoeScreen() {
 
   const [uploadedImages, setUploadedImages] = useState<UploadedListingImage[]>([]);
   const [cleanBackground, setCleanBackground] = useState(true);
-  const [valueEstimate, setValueEstimate] = useState<number | null>(null);
   const [aiMessage, setAiMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [identifying, setIdentifying] = useState(false);
@@ -200,7 +197,6 @@ export default function AddShoeScreen() {
     setTagSize(null);
     setAiGuess(null);
     setAiMessage(null);
-    setValueEstimate(null);
     setColorwayCheck(null);
     setSuggestedGrade('');
     setSuggestedTags([]);
@@ -335,11 +331,6 @@ export default function AddShoeScreen() {
       condition: wearState === 'used' ? condition : wearState ? 'new' : condition,
       wear_state: wearState ?? 'used',
       listing_type: listingType,
-      ...(listingType === 'sell'
-        ? { shipping_cents: shippingCents ?? 0 }
-        : listingType === 'collection'
-          ? { shipping_cents: 0 }
-          : {}),
       price_cents:
         listingType === 'sell' && Number.isFinite(numericPrice) && numericPrice > 0
           ? Math.round(numericPrice * 100)
@@ -535,8 +526,6 @@ export default function AddShoeScreen() {
       setSuggestedGrade(
         wear === 'used' && grade && ['good', 'like_new', 'fair'].includes(grade) ? grade : '',
       );
-      const mid = draft.price?.price?.suggested_mid_cents;
-      setValueEstimate(typeof mid === 'number' && mid > 0 ? mid : null);
       const suggestions = (draft.condition?.analysis?.suggested_disclosures || []).filter(
         (code) => DISCLOSURE_TAGS.some((t) => t.code === code) && !dismissedDisclosuresRef.current.has(code),
       );
@@ -584,10 +573,6 @@ export default function AddShoeScreen() {
       !Number.isInteger(numericSize * 2)
     ) {
       setError('Enter a valid shoe size.');
-      return;
-    }
-    if (listingType === 'sell' && shippingCents == null) {
-      setError('Enter separate postage in dollars, or 0 if no postage is collected.');
       return;
     }
     if (listingType === 'sell' && !saleCents(price)) {
@@ -660,8 +645,7 @@ export default function AddShoeScreen() {
       const key = JSON.stringify([lastPhotos.current, brand, model, colorway, size, wearState, aiSellerNote]);
       if (lastDetails.current === key) return setStep('condition');
       setSuggestedGrade('');
-      setValueEstimate(null);
-      setSuggestedTags([]);
+        setSuggestedTags([]);
       setColorwayCheck(null);
       void runListingDraft().then((ok) => {
         if (ok) lastDetails.current = key;
@@ -676,8 +660,6 @@ export default function AddShoeScreen() {
     if (step === 'options') {
       if (listingType === 'sell' && !saleCents(price))
         return setError('Enter a price of at least $1 or choose Accept offers.');
-      if (listingType === 'sell' && shippingCents == null)
-        return setError('Enter separate postage, or 0 if no postage is collected.');
       return setStep('review');
     }
     void publish();
@@ -953,32 +935,15 @@ export default function AddShoeScreen() {
               {listingType === 'sell' ? (
                 <>
                   <Field
-                    label="PRICE"
+                    label="ITEM PRICE"
                     value={price}
                     onChangeText={setPrice}
                     placeholder="75"
                     keyboardType="decimal-pad"
                     prefix="$"
                   />
-                  <Field
-                    label="SHIPPING"
-                    value={shipping}
-                    onChangeText={setShipping}
-                    placeholder="0"
-                    keyboardType="decimal-pad"
-                    prefix="$"
-                  />
-                  {saleCents(price) && (
-                    <Text style={styles.label}>
-                      {earnings(saleCents(price)!, postageCents(shipping) || 0)}
-                    </Text>
-                  )}
-                  {!!valueEstimate && condition === suggestedGrade && (
-                    <Pressable style={styles.nav} onPress={() => setPrice(String(valueEstimate / 100))}>
-                      <Text style={styles.kicker}>Use suggested price · {dollars(valueEstimate)}</Text>
-                    </Pressable>
-                  )}
-                  <SellerFeePreview preview={sellerFeePreview} shipping={shippingCents} />
+                  <Text style={styles.label}>{separateShippingNotice}</Text>
+                  <SellerFeePreview preview={sellerFeePreview} />
                   <Pressable style={styles.toggleRow} onPress={() => setAcceptsOffers((value) => !value)}>
                     <View style={[styles.toggleDot, acceptsOffers && styles.toggleDotOn]} />
                     <View style={{ flex: 1 }}>
@@ -1037,7 +1002,7 @@ export default function AddShoeScreen() {
                   .join(' · ')}
               </Text>
               <Text style={[styles.kicker, { marginTop: 12 }]}>
-                {listingSummary(currentMode, price, shipping, acceptsOffers, openToTrade)}
+                {listingSummary(currentMode, price, acceptsOffers, openToTrade)}
               </Text>
               {!!disclosureTags.length && (
                 <Text style={styles.sub}>{disclosureTags.map(disclosureLabel).join(' · ')}</Text>
@@ -1075,20 +1040,18 @@ export default function AddShoeScreen() {
 
 function SellerFeePreview({
   preview,
-  shipping,
 }: {
   preview: ReturnType<typeof calcMarketFees> | null;
-  shipping: number | null;
 }) {
-  if (!preview || shipping == null) return null;
+  if (!preview) return null;
   return (
     <View style={styles.feeBox}>
       <View style={styles.feeRow}>
-        <Text style={styles.feeTitle}>Payout before postage cost</Text>
-        <Text style={styles.feeAmount}>${((preview.payoutCents + shipping) / 100).toFixed(2)}</Text>
+        <Text style={styles.feeTitle}>Item proceeds</Text>
+        <Text style={styles.feeAmount}>${(preview.payoutCents / 100).toFixed(2)}</Text>
       </View>
       <Text style={styles.feeCopy}>
-        Platform fee ${(preview.feeCents / 100).toFixed(2)} · Buyer-paid postage ${(shipping / 100).toFixed(2)}. You buy the label; actual net is payout minus label cost.
+        Platform fee ${(preview.feeCents / 100).toFixed(2)} · Postage quoted separately. Actual net depends on label cost.
       </Text>
     </View>
   );

@@ -1,4 +1,5 @@
 'use client';
+import { separateShippingNotice, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 
 import { calcMarketFees } from '@/apps/mobile/lib/market-fees';
 import { totals } from '@/apps/mobile/lib/market-guide';
@@ -46,6 +47,7 @@ export type PendingOfferSummary = {
   amount_cents: number | null;
   status: string;
   thread_id: string | null;
+  quoteRequired?: boolean;
 };
 
 export function OfferFormClient({
@@ -214,7 +216,7 @@ export function OfferFormClient({
                 ${(pendingOffer.amount_cents / 100).toFixed(2)}
               </p>
             ) : null}
-            <p className="text-xs text-muted-foreground capitalize">Status: {pendingOffer.status}</p>
+            {pendingOffer.quoteRequired && <p>{separateShippingNotice} {nonbindingOfferNotice}</p>}<p className="text-xs text-muted-foreground capitalize">Status: {pendingOffer.status}</p>
           </div>
 
           {pendingOffer.thread_id ? (
@@ -290,6 +292,7 @@ export function OfferFormClient({
             : 'No set price — the seller will review your offer'}
         </p>
 
+        {showCash && <p className="text-sm">{separateShippingNotice}</p>}
         {!!listing.sizes?.length && (listing.sizes.length > 1 || !size) && (
           <label className="block">
             US men’s size
@@ -427,7 +430,7 @@ export function OfferFormClient({
         <div className="rounded-xl p-3 bg-card text-sm space-y-1" aria-live="polite">
           {showCash && (
             <p>
-              {showTrade ? 'You add cash for the seller. ' : ''}Shipping {dollars(listing.shippingCents || 0)}
+              {nonbindingOfferNotice}
             </p>
           )}
           {showTrade && (
@@ -442,10 +445,10 @@ export function OfferFormClient({
               <p>Buy your own postage separately.</p>
             </>
           )}
-          {(!showCash || !validation.amount) && (
+          {!showCash && (
             <p className="font-bold text-lg">You pay {dollars(estimate.total)}</p>
           )}
-          <p>Pay only if accepted. Offer expires in 24 hours.</p>
+          {!showCash && <p>Pay only if accepted. Offer expires in 24 hours.</p>}
           <a
             className="text-accent underline"
             href="/market/help?topic=fees#fees"

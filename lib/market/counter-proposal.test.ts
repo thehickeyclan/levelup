@@ -7,6 +7,11 @@ describe('nonbinding counter proposal card',()=>{
     expect(body).toContain('Buyer-paid tracked shipping');
     expect(readCounterProposal(encodeCounterProposal(10000,''))).toEqual({price:'$100.00',note:''});
   });
+  it('identifies the cash adjustment on a mixed proposal without changing the trade pair',()=>{
+    const body=encodeCounterProposal(21500,'Thank you',true);
+    expect(body).toContain('Cash adjustment for the same offered pair');
+    expect(readCounterProposal(body)).toEqual({price:'$215.00',note:'Thank you'});
+  });
   it('never treats arbitrary chat as an accepted counter',()=>{
     expect(readCounterProposal('Would you do $215?')).toBeNull();
     expect(readCounterProposal('Counter proposal: $215.00\nFree shipping')).toBeNull();

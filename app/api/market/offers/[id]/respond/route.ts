@@ -1,3 +1,4 @@
+import { quoteRequired, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 import { eligibleTradePair } from '@/lib/market/seller';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -60,13 +61,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!listing || listing.seller_id !== user!.id) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
-  if (offer.status !== 'pending') {
+  const requiresQuote=quoteRequired(offer.status,offer.message);
+  if (requiresQuote && body.action==='accept') return NextResponse.json({error:nonbindingOfferNotice},{status:409});
+  if (offer.status !== 'pending' && !requiresQuote) {
     return NextResponse.json({ error: 'Offer already handled' }, { status: 400 });
   }
   // 48-hour offers are binding only while live — expired ones can't be accepted.
   const expiresAtRaw = (offer as { expires_at?: string | null }).expires_at;
   if (expiresAtRaw && new Date(expiresAtRaw).getTime() < Date.now()) {
-    await admin.from('market_offers').update({ status: 'expired' }).eq('id', offerId).eq('status', 'pending');
+    await admin.from('market_offers').update({ status: 'expired' }).eq('tenant_slug',tenant.slug).eq('id', offerId).eq('status', offer.status);
     return NextResponse.json(
       { error: 'This offer expired — ask the buyer to send a new one.' },
       { status: 400 }
@@ -81,7 +84,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .update({ status: 'declined' })
       .eq('id', offerId)
       .eq('tenant_slug', tenant.slug)
-      .eq('status', 'pending')
+      .eq('status', offer.status)
       .select('id')
       .maybeSingle();
     if (error || !declined)

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { zonedDeadline, payable, checkoutPaymentGuidance } from '@/apps/mobile/lib/market-order-presentation';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { BackLink } from '@/components/back-link';
 import { formatMarketShoeSizeDual } from '@/lib/market/listing-sizes';
@@ -19,14 +20,18 @@ export type CheckoutSummary = {
   imageUrl: string | null;
   amountCents: number;
   shippingCents: number;
+  deadline?: string | null;
 };
 
 export function ListingCheckoutClient({ summary }: { summary: CheckoutSummary }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const expired = !!summary.orderId && !payable(summary.deadline, now);
   const total = summary.amountCents + summary.shippingCents;
   const pay = async () => {
-    if (busy) return;
+    if (busy || (summary.orderId && !payable(summary.deadline, Date.now()))) return;
     setBusy(true);
     setError('');
     try {
@@ -53,11 +58,11 @@ export function ListingCheckoutClient({ summary }: { summary: CheckoutSummary })
     <main className="market-step">
       <BackLink fallbackHref={'/market/listing/' + summary.listingId} label="Back" />
       <h1>Review your order</h1>
-      <div className="market-panel flex items-center gap-4">
+      <div className="market-panel flex flex-wrap items-center gap-3">
         {summary.imageUrl && (
           <img className="w-24 h-24 object-contain rounded-xl" alt="" src={summary.imageUrl} />
         )}
-        <div>
+        <div className="min-w-0 flex-1 basis-32">
           <p className="text-accent font-semibold">{summary.brand}</p>
           <h2 className="font-bold text-xl">{summary.model || summary.title}</h2>
           <p>
@@ -71,26 +76,27 @@ export function ListingCheckoutClient({ summary }: { summary: CheckoutSummary })
         </div>
       </div>
       <div className="market-panel">
-        <p className="flex justify-between">
+        <p className="flex flex-wrap justify-between gap-2">
           Pair <span>{money(summary.amountCents)}</span>
         </p>
-        <p className="flex justify-between">
+        <p className="flex flex-wrap justify-between gap-2">
           Shipping <span>{money(summary.shippingCents)}</span>
         </p>
-        <p className="flex justify-between border-t border-border pt-3 font-bold text-xl">
+        <p className="flex flex-wrap justify-between gap-2 border-t border-border pt-3 font-bold text-xl">
           Total <span>{money(total)}</span>
         </p>
       </div>
-      {summary.shippingCents === 0 && <p role="status">No separate postage was collected on these original terms.</p>}
-      <p>Enter your U.S. shipping address and payment details on Stripe. Under 18? Ask a parent to help.</p>
+      {summary.shippingCents === 0 && <p role="status">No separate postage is due under this order's original terms.</p>}
+      {!expired && <p>{checkoutPaymentGuidance(expired)}</p>}
       {error && (
         <p role="alert" className="text-destructive">
           {error}
         </p>
       )}
-      <button className="market-action w-full" disabled={busy} onClick={pay}>
+      {summary.orderId && <p role="status">{expired ? 'Payment window ended. Check Orders for the latest status.' : 'Pay by ' + zonedDeadline(summary.deadline)}</p>}
+      {!expired && <button className="market-action w-full" disabled={busy} onClick={pay}>
         {busy ? 'Opening Stripe…' : 'Continue to Stripe · ' + money(total)}
-      </button>
+      </button>}
       <Link className="market-link" href="/market/orders">
         View my orders
       </Link>

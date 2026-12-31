@@ -325,10 +325,10 @@ function OrderDetails({ orderId }: { orderId: string }) {
       order.payout_cents != null &&
       order.payout_status !== 'na' ? (
         <div className="rounded-lg border border-border p-4 space-y-1">
-          <p className="text-sm font-medium">Your payout: ${(order.payout_cents / 100).toFixed(2)}</p>
-          {order.payout_status !== 'paid' && order.shipping_cents > 0 && (
+          <p className="text-sm font-medium">Payout before label cost: ${(order.payout_cents / 100).toFixed(2)}</p>
+          {order.payout_status !== 'paid' && (
             <p className="text-sm">
-              Includes ${(order.shipping_cents / 100).toFixed(2)} for postage. You buy the label.
+              Item proceeds: ${((order.payout_cents - order.shipping_cents) / 100).toFixed(2)}. Buyer-paid postage: ${(order.shipping_cents / 100).toFixed(2)}. You buy the label; actual net is payout minus label cost.
             </p>
           )}
           <p className="text-sm text-muted-foreground">{payoutStatusLine(order)}</p>

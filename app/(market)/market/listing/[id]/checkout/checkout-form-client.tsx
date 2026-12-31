@@ -75,12 +75,13 @@ export function ListingCheckoutClient({ summary }: { summary: CheckoutSummary })
           Pair <span>{money(summary.amountCents)}</span>
         </p>
         <p className="flex justify-between">
-          Shipping <span>{summary.shippingCents ? money(summary.shippingCents) : 'Included'}</span>
+          Shipping <span>{money(summary.shippingCents)}</span>
         </p>
         <p className="flex justify-between border-t border-border pt-3 font-bold text-xl">
           Total <span>{money(total)}</span>
         </p>
       </div>
+      {summary.shippingCents === 0 && <p role="status">No separate postage was collected on these original terms.</p>}
       <p>Enter your U.S. shipping address and payment details on Stripe. Under 18? Ask a parent to help.</p>
       {error && (
         <p role="alert" className="text-destructive">

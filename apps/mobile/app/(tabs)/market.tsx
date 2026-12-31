@@ -50,10 +50,10 @@ import {
 
 type Listing = StoryShoe & { title: string };
 const filters = [
-  ['all', 'Shop'],
+  ['all', 'All pairs'],
   ['sell', 'Buy now'],
   ['trade', 'Trade'],
-  ['offer', 'Offers'],
+  ['offer', 'Open to offers'],
   ['grails', 'Rare'],
   ['collection', 'Showcase'],
 ] as const;
@@ -61,7 +61,7 @@ type MarketFilter = (typeof filters)[number][0];
 
 export default function MarketScreen() {
   const router = useRouter();
-  const { session, isCoachView } = useAuth();
+  const { session } = useAuth();
   const [listings, setListings] = useState<Listing[]>([]);
   const [heartedIds, setHeartedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -75,7 +75,7 @@ export default function MarketScreen() {
   const serverBrand = atLimit ? brand : '';
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MarketFilter>('all');
-  const { count: responseCount, refresh: refreshAttention } = useMarketOfferCount();
+  const { counts, refresh: refreshAttention } = useMarketOfferCount();
 
   const load = useCallback(async () => {
     const version = ++loadVersion.current;
@@ -156,6 +156,7 @@ export default function MarketScreen() {
     update(!old);
     try {
       await apiFetch('/api/market/listings/' + id + '/follow', { method: old ? 'DELETE' : 'POST' });
+      void refreshAttention();
     } catch {
       update(old);
       Alert.alert('Could not update saved pairs', 'Try again.');
@@ -240,167 +241,48 @@ export default function MarketScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.title} accessibilityRole="header">Guild Market</Text>
               </View>
-              <Pressable style={styles.sell} accessibilityRole="button" accessibilityLabel="Add a pair" onPress={() => setPost(true)}>
-                <Text style={styles.onGold}>+ Add</Text>
+              <Pressable style={styles.sell} accessibilityRole="button" accessibilityLabel="Sell a pair" onPress={() => setPost(true)}>
+                <Text style={styles.onGold}>+ Sell</Text>
               </Pressable>
             </View>
-            <View style={styles.search}>
-              <Ionicons name="search" size={18} color={colors.textMuted} />
-              <TextInput
-                accessibilityLabel="Search wrestling shoes"
-                placeholder="Search shoes, brands or sizes"
-                style={styles.input}
-                placeholderTextColor={colors.textMuted}
-                returnKeyType="search"
-                clearButtonMode="while-editing"
-                value={query}
-                onChangeText={setQuery}
-              />
-              <Pressable
-                accessibilityLabel="Find by photo"
-                style={styles.icon}
-                onPress={() => (session ? router.push('/shoe-scan') : promptSignIn(router, 'scan a shoe'))}
-              >
-                <Ionicons name="camera-outline" size={23} color={colors.accent} />
-              </Pressable>
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.pills}
-              keyboardShouldPersistTaps="handled"
-            >
-              {filters.map(([id, label]) => (
-                <Pressable
-                  key={id}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: filter === id }}
-                  style={[styles.pill, filter === id && styles.active]}
-                  onPress={() => setFilter(id)}
-                >
-                  <Text style={filter === id ? styles.onGold : styles.short}>{label}</Text>
+            {session && <View style={styles.homeActions}>
+              {([
+                ['Offers', '/market-offers', counts.offers],
+                ['Inbox', '/(tabs)/inbox?filter=market', counts.inbox],
+                ['Vault', '/my-market', counts.vault],
+                ['Saved', '/collect', counts.saved],
+              ] as const).map(([label,route,count])=>(
+                <Pressable key={label} accessibilityRole="button"
+                  accessibilityLabel={label + ', ' + (count == null ? 'count unavailable' : count + (label==='Offers'?' awaiting your response':label==='Inbox'?' unread messages':' pairs'))}
+                  style={styles.homeAction} onPress={()=>router.push(route)}>
+                  <Text style={styles.short}>{label}</Text>
+                  {count !== 0 && <Text style={styles.numberBadge}>{count ?? '—'}</Text>}
                 </Pressable>
               ))}
-            </ScrollView>
-            <View style={styles.filterRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={brand ? 'Filter by brand, ' + brand : 'Filter by brand'}
-                onPress={() => {
-                  setBrandPicker(true);
-                  if (Date.now() - lastFeed.current >= 30000) void load();
-                }}
-                style={styles.brandButton}
-              >
-                <Text numberOfLines={1} style={[styles.short, { flexShrink: 1 }, !!brand && styles.chosen]}>
-                  {brand || 'Brand'}
-                </Text>
-                <Ionicons name="chevron-down" size={14} color={brand ? colors.accent : colors.text} />
-              </Pressable>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.sizes}
-              >
-                {['', ...sizes.map(String)].map((n) => (
-                  <Pressable
-                    key={n}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: size === n }}
-                    onPress={() => setSize(n === size ? '' : n)}
-                    style={styles.icon}
-                  >
-                    <Text style={[styles.short, n === size && styles.chosen]}>
-                      {n ? n + 'M' : 'All sizes'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </View>
-            <View style={styles.homeActions}>
-              {session && (
-                <Pressable accessibilityRole="button" accessibilityLabel={'Offers, ' + (responseCount == null ? 'count unavailable' : responseCount + ' awaiting your response')}
-                  onPress={() => router.push('/market-offers')} style={[styles.homeAction, {borderColor: colors.accent}]}>
-                  <Ionicons name="pricetag-outline" size={18} color={colors.accent} />
-                  <Text style={[styles.short, {color: colors.accent}]}>Offers · {responseCount ?? '—'}</Text>
-                </Pressable>
-              )}
-              <Pressable accessibilityRole="button" style={styles.homeAction}
-                onPress={() => session ? router.push('/my-market') : promptSignIn(router, 'open your Vault')}>
-                <Ionicons name="grid-outline" size={18} color={colors.accent} />
-                <Text style={styles.short}>My Vault</Text>
-              </Pressable>
-              {session && (
-                <Pressable accessibilityRole="button" style={styles.homeAction} onPress={() => router.push('/collect')}>
-                  <Ionicons name="heart-outline" size={18} color={colors.accent} />
-                  <Text style={styles.short}>Saved</Text>
-                </Pressable>
-              )}
-              <Pressable accessibilityRole="button" style={styles.homeAction}
-                onPress={() => router.push(session && isCoachView ? '/(tabs)' : '/(tabs)/find')}>
-                <Ionicons name={session && isCoachView ? 'home-outline' : 'barbell-outline'} size={18} color={colors.accent} />
-                <Text style={styles.short}>{session && isCoachView ? 'Home' : 'Training'}</Text>
+            </View>}
+            <View style={styles.searchRow}>
+              <View style={[styles.search,{flex:1,minWidth:0}]}>
+                <Ionicons name="search" size={18} color={colors.textMuted}/>
+                <TextInput accessibilityLabel="Search wrestling shoes" placeholder="Search shoes, brands or sizes"
+                  style={styles.input} placeholderTextColor={colors.textMuted} returnKeyType="search"
+                  clearButtonMode="while-editing" value={query} onChangeText={setQuery}/>
+              </View>
+              <Pressable style={styles.filterButton} accessibilityRole="button"
+                accessibilityLabel={brand||size||filter!=='all'||savedOnly?'Filters, active':'Filters'}
+                onPress={()=>{setBrandPicker(true);if(Date.now()-lastFeed.current>=30000)void load();}}>
+                <Ionicons name="options-outline" size={22} color={colors.text}/>
+                {(brand||size||filter!=='all'||savedOnly) ? <View style={styles.activeDot}/> : null}
               </Pressable>
             </View>
-            <View style={styles.utilityRow}>
-              {session && (
-                <>
-                  <Pressable accessibilityRole="button" onPress={() => router.push('/market-activity')} style={styles.icon}>
-                    <Text style={styles.short}>Orders &amp; activity</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/inbox?filter=market')} style={styles.icon}>
-                    <Text style={styles.short}>Inbox</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Show only favorite pairs"
-                    accessibilityState={{ selected: savedOnly }} onPress={() => setSavedOnly(!savedOnly)} style={styles.icon}>
-                    <Ionicons name={savedOnly ? 'heart' : 'heart-outline'} size={20} color={savedOnly ? '#bb2946' : colors.text} />
-                  </Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/bookings')} style={styles.icon}>
-                    <Text style={styles.short}>Sessions</Text>
-                  </Pressable>
-                </>
-              )}
-              <Pressable style={styles.icon} accessibilityRole="button" accessibilityLabel="Safer shopping"
-                onPress={() => Alert.alert('Before you deal', safetyTip + '\n\n' + dealGuide)}>
-                <Ionicons name="shield-checkmark-outline" size={21} color={colors.text} />
-              </Pressable>
-            </View>
-            {(query || brand || size || filter !== 'all' || savedOnly) ? (
-              <Pressable style={styles.clear} accessibilityRole="button"
-                onPress={() => { setFilter('all'); setBrand(''); setSize(''); setQuery(''); setSavedOnly(false); }}>
-                <Text style={styles.chosen}>Clear filters</Text>
-              </Pressable>
-            ) : null}
-            {reels.length > 0 && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.stories}
-              >
-                {reels.map((r) => (
-                  <Pressable
-                    key={r.key}
-                    style={styles.circle}
-                    accessibilityRole="button"
-                    accessibilityLabel={'Watch ' + r.label + ' stories'}
-                    onPress={() => open(r)}
-                  >
-                    <View style={styles.ring}>
-                      {r.cover ? <Image style={styles.round} source={{ uri: r.cover }} /> : <Ionicons name="play" size={22} color="#111" />}
-                    </View>
-                    <Text style={styles.caption}>{r.label}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            )}
             <View style={styles.row}>
-              <Text style={styles.heading}>
-                {savedOnly ? 'Saved pairs' : filter === 'collection' ? 'Showcase' : filter === 'all' && !query.trim() && !brand && !size ? 'Fresh drops' : filters.find((t) => t[0] === filter)?.[1] + ' pairs'} ·{' '}
+              <Text style={[styles.heading,{flex:1,minWidth:0}]}>
+                {savedOnly ? 'Saved pairs' : filter === 'collection' ? 'Showcase' : filter === 'all' && !query.trim() && !brand && !size ? 'Fresh drops' : filters.find((t) => t[0] === filter)?.[1]} ·{' '}
                 {filtered.length}{stock.more ? ' shown' : ''}
               </Text>
+              {session && <Pressable style={styles.icon} accessibilityRole="button" onPress={()=>router.push('/market-activity')}><Text style={styles.short}>Activity</Text></Pressable>}
               {reels[0] && (
                 <Pressable style={styles.icon} accessibilityRole="button" onPress={() => open(reels[0])}>
-                  <Text style={styles.chosen}>Watch stories →</Text>
+                  <Text style={styles.chosen}>Stories →</Text>
                 </Pressable>
               )}
             </View>
@@ -498,28 +380,37 @@ export default function MarketScreen() {
       >
         <ScrollView style={styles.screen} contentContainerStyle={styles.brandSheet}>
           <View style={styles.row}>
-            <Text style={styles.title}>Brand</Text>
-            <Pressable accessibilityRole="button" style={styles.icon} onPress={() => setBrandPicker(false)}>
-              <Text style={styles.chosen}>Close</Text>
+            <Text style={styles.title}>Filters</Text>
+            <Pressable accessibilityRole="button" style={styles.icon} onPress={()=>setBrandPicker(false)}>
+              <Text style={styles.chosen}>Done</Text>
             </Pressable>
           </View>
-          {['', ...brands].map((name) => (
-            <Pressable
-              key={name}
-              accessibilityRole="button"
-              accessibilityState={{ selected: brand === name }}
-              style={styles.row}
-              onPress={() => {
-                setBrand(name);
-                setBrandPicker(false);
-              }}
-            >
-              <Text style={[styles.short, brand === name && styles.chosen, styles.brandName]}>
-                {name || 'All brands'}
-              </Text>
-              {brand === name && <Ionicons name="checkmark" color={colors.accent} size={20} />}
-            </Pressable>
-          ))}
+          <Text style={styles.heading}>Availability</Text>
+          <View style={styles.sheetOptions}>
+            {filters.map(([id,label])=><Pressable key={id} accessibilityRole="button" accessibilityState={{selected:filter===id}}
+              style={[styles.pill,filter===id&&styles.active]} onPress={()=>setFilter(id)}><Text style={filter===id?styles.onGold:styles.short}>{label}</Text></Pressable>)}
+          </View>
+          <Text style={styles.heading}>Size</Text>
+          <View style={styles.sheetOptions}>
+            {['',...sizes.map(String)].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:size===n}}
+              style={[styles.pill,size===n&&styles.active]} onPress={()=>setSize(n===size?'':n)}><Text style={size===n?styles.onGold:styles.short}>{n?n+'M':'All sizes'}</Text></Pressable>)}
+          </View>
+          <Text style={styles.heading}>Brand</Text>
+          <View style={styles.sheetOptions}>
+            {['',...brands].map(name=><Pressable key={name} accessibilityRole="button" accessibilityState={{selected:brand===name}}
+              style={[styles.pill,brand===name&&styles.active]} onPress={()=>setBrand(name)}><Text style={brand===name?styles.onGold:styles.short}>{name||'All brands'}</Text></Pressable>)}
+          </View>
+          {session && <Pressable style={styles.option} accessibilityRole="checkbox" accessibilityState={{checked:savedOnly}} onPress={()=>setSavedOnly(!savedOnly)}><Text style={styles.short}>{savedOnly?'✓ ':''}Saved pairs only</Text></Pressable>}
+          <Pressable style={styles.option} accessibilityRole="button" onPress={()=>{setFilter('all');setBrand('');setSize('');setSavedOnly(false);}}><Text style={styles.chosen}>Clear filters</Text></Pressable>
+          <Pressable style={styles.sell} accessibilityRole="button" onPress={()=>setBrandPicker(false)}><Text style={[styles.onGold,{textAlign:'center'}]}>Show results</Text></Pressable>
+          <Pressable style={styles.option} accessibilityRole="button" onPress={()=>{setBrandPicker(false);session?router.push('/shoe-scan'):promptSignIn(router,'scan a shoe');}}><Text style={styles.heading}>Find by photo →</Text></Pressable>
+          <Pressable style={styles.option} accessibilityRole="button" onPress={()=>{setBrandPicker(false);Alert.alert('Before you deal',safetyTip+'\n\n'+dealGuide);}}><Text style={styles.heading}>Safer shopping →</Text></Pressable>
+          {reels.length>0 && <><Text style={styles.heading}>Shoe stories</Text><View style={styles.sheetOptions}>
+            {reels.map(r=><Pressable key={r.key} style={styles.circle} accessibilityRole="button" accessibilityLabel={'Watch '+r.label+' stories'} onPress={()=>{setBrandPicker(false);open(r);}}>
+              <View style={styles.ring}>{r.cover?<Image style={styles.round} source={{uri:r.cover}}/>:<Ionicons name="play" size={22} color="#111"/>}</View>
+              <Text style={styles.caption}>{r.label}</Text>
+            </Pressable>)}
+          </View></>}
         </ScrollView>
       </Modal>
       <Modal
@@ -572,8 +463,13 @@ const styles = StyleSheet.create({
   container: { paddingHorizontal: 15, paddingTop: 12, paddingBottom: 90 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 50 },
   columns: { gap: 12 },
-  homeActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
-  homeAction: { flexGrow: 1, flexBasis: 86, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 8, gap: 5 },
+  homeActions: { flexDirection: 'row', gap: 4, paddingVertical: 4 },
+  homeAction: { flex: 1, minWidth: 0, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, paddingVertical: 4, gap: 3 },
+  searchRow: {flexDirection:'row',alignItems:'center',gap:8,marginTop:6},
+  filterButton: {height:48,width:48,alignItems:'center',justifyContent:'center',borderRadius:14,borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface},
+  activeDot: {position:'absolute',top:5,right:5,width:8,height:8,borderRadius:4,backgroundColor:colors.accent},
+  numberBadge: {backgroundColor:'#dbb570',color:'#111',borderRadius:10,paddingHorizontal:4,fontSize:11,fontWeight:'700'},
+  sheetOptions: {flexDirection:'row',flexWrap:'wrap',gap:6,paddingVertical:8},
   utilityRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   clear: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center' },
   kicker: { ...typography.bodyBold, fontSize: 12, letterSpacing: 1.6, color: colors.accentLight },

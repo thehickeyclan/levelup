@@ -18,3 +18,17 @@ it('renders the actual compact nav with one prominent private Offers link, wrapp
   state.signedIn=false;html=render();expect(html).not.toContain('/market/offers');expect(html).not.toContain('awaiting your response');
   vi.unstubAllGlobals();
 });
+
+it('renders a single browse-only row, hides zero, keeps unknown distinct and never shows private counts for guests',()=>{
+  vi.stubGlobal('React',React);
+  const render=()=>renderToStaticMarkup(React.createElement(MarketSubNav,{browseOnly:true}));
+  state.signedIn=true;state.offers=3;
+  let html=render();
+  for(const path of ['/market/offers','/messages?filter=market','/market/my-listings','/market/collect']) expect(html.split('href="'+path+'"')).toHaveLength(2);
+  expect(html).toContain('3 offers awaiting your response');
+  expect(html).toContain('Saved, 0 pairs');expect(html).not.toContain('>0</span>');
+  expect(html).not.toContain('+ Add');expect(html).not.toContain('My training');expect(html).not.toContain('>Shop');
+  state.offers=null;expect(render()).toContain('Offers, count unavailable');expect(render()).toContain('>—</span>');
+  state.signedIn=false;html=render();expect(html).not.toContain('awaiting your response');expect(html).not.toContain('>—</span>');expect(html).not.toContain('>2</span>');
+  vi.unstubAllGlobals();
+});

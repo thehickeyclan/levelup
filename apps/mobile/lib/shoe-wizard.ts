@@ -1,5 +1,6 @@
+import {separateShippingNotice} from './separate-shipping';
 import { dollars } from './market-stories';
-import { saleCents, postageCents, type VaultMode } from './vault';
+import { saleCents, type VaultMode } from './vault';
 
 export const shoeSteps = [
   'Add photos',
@@ -12,19 +13,17 @@ export const shoeNext = ['Continue', 'Confirm pair', 'Continue', 'Preview listin
 export function listingSummary(
   mode: VaultMode,
   price: string,
-  shipping: string,
   offers: boolean,
   trades: boolean,
 ) {
   if (mode === 'vault') return 'Public Vault · No offers or trades';
-  if (mode === 'offers') return 'Open to offers · No set price';
+  if (mode === 'offers') return 'Open to offers · No set price · ' + separateShippingNotice;
   if (mode === 'trade') return 'Trade only';
   const amount = saleCents(price);
-  const postage = postageCents(shipping);
-  if (!amount || postage == null) return '';
+  if (!amount) return '';
   return [
     dollars(amount),
-    postage ? dollars(postage) + ' shipping' : 'No separate postage collected',
+    separateShippingNotice,
     offers && 'Offers welcome',
     trades && 'Open to trades',
   ]

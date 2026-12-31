@@ -121,7 +121,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
     listing: Record<string, unknown>;
     seller: { id: string; displayName: string; school?: string | null };
     sellerStats: MarketSellerStats | null;
-    pending_offer_count: number;
+    pending_offer_count?: number | null;
     value_reference?: ValueReference | null;
     value_evidence?: ValueEvidence | null;
     reprice_hint?: { ratio: number; message: string } | null;
@@ -284,7 +284,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
   const wearState = (l.wear_state as 'bnib' | 'new_no_box' | 'used') || 'used';
   const conditionBase = listingConditionDisplay(wearState, l.condition as string);
   const viewsCount = '—';
-  const offerCount = data.pending_offer_count ?? 0;
+  const offerCount = data.pending_offer_count ?? '—';
   const followerCount = data.follower_count ?? 0;
   const isSeller = Boolean(data.viewer?.isSeller);
   const canEdit = isSeller && (l.status === 'active' || l.status === 'draft' || l.status === 'archived');

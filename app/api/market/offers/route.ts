@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 
   // listing_id and trade_listing_id both FK to market_listings — must name which.
   const listingEmbed =
-    'market_listings!listing_id(id, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order))';
+    'market_listings!listing_id!inner(id, tenant_slug, seller_id, status, title, brand, model, market_listing_images(public_url, clean_public_url, use_clean, display_order))';
 
   if (mode === 'sent') {
     const { data, error } = await supabase
@@ -38,19 +38,25 @@ export async function GET(req: NextRequest) {
       ${listingEmbed}
       `,
       )
+      .eq('tenant_slug', tenant.slug)
       .eq('buyer_id', user!.id)
+      .eq('market_listings.tenant_slug', tenant.slug)
       .order('created_at', { ascending: false })
       .limit(50);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ offers: data ?? [] });
+    const offers = (data ?? []).map(o => {
+      const pair = Array.isArray(o.market_listings) ? o.market_listings[0] : o.market_listings;
+      return { ...o, market_listings: pair && (pair.seller_id === user!.id || ['active', 'sold', 'traded'].includes(pair.status)) ? o.market_listings : null };
+    });
+    return NextResponse.json({ offers }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
 
-  const { data: myListings } = await supabase.from('market_listings').select('id').eq('seller_id', user!.id);
+  const { data: myListings } = await supabase.from('market_listings').select('id').eq('tenant_slug', tenant.slug).eq('seller_id', user!.id);
 
   const listingIds = (myListings ?? []).map((l) => l.id);
   if (!listingIds.length) {
-    return NextResponse.json({ offers: [], pending_count: 0 });
+    return NextResponse.json({ offers: [], pending_count: 0 }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
 
   const { data, error } = await supabase
@@ -62,7 +68,10 @@ export async function GET(req: NextRequest) {
       ${listingEmbed}
     `,
     )
+    .eq('tenant_slug', tenant.slug)
     .in('listing_id', listingIds)
+    .eq('market_listings.tenant_slug', tenant.slug)
+    .eq('market_listings.seller_id', user!.id)
     .order('created_at', { ascending: false })
     .limit(50);
 
@@ -85,7 +94,7 @@ export async function GET(req: NextRequest) {
     buyer_label: buyerNames.get(o.buyer_id as string) ?? 'Buyer',
   }));
 
-  return NextResponse.json({ offers: enriched, pending_count: pendingCount });
+  return NextResponse.json({ offers: enriched, pending_count: pendingCount }, { headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 export async function POST(req: NextRequest) {

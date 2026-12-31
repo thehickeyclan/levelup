@@ -16,6 +16,8 @@ type ListingEmbed = {
   title?: string | null;
   brand?: string | null;
   model?: string | null;
+  status?: string | null;
+  seller_id?: string | null;
 } | null;
 
 function listingTitle(listing: ListingEmbed) {
@@ -53,6 +55,8 @@ export async function GET() {
         .select(
           'id, amount_cents, offer_type, created_at, market_listings!listing_id!inner(id, title, brand, model, seller_id)'
         )
+        .eq('tenant_slug', tenant.slug)
+        .eq('market_listings.tenant_slug', tenant.slug)
         .eq('status', 'pending')
         .eq('market_listings.seller_id', user.id)
         .gt('expires_at', nowIso)
@@ -61,8 +65,12 @@ export async function GET() {
       admin
         .from('market_offers')
         .select(
-          'id, amount_cents, accepted_order_id, created_at, market_listings!listing_id(id, title, brand, model), market_orders!accepted_order_id!inner(id, status)'
+          'id, amount_cents, accepted_order_id, created_at, market_listings!listing_id!inner(id, title, brand, model, status, seller_id), market_orders!accepted_order_id!inner(id, status)'
         )
+        .eq('tenant_slug', tenant.slug)
+        .eq('market_listings.tenant_slug', tenant.slug)
+        .eq('market_orders.tenant_slug', tenant.slug)
+        .eq('market_orders.buyer_id', user.id)
         .eq('buyer_id', user.id)
         .eq('status', 'accepted')
         .eq('market_orders.status', 'pending_payment')
@@ -83,7 +91,7 @@ export async function GET() {
       kind: 'pay' as const,
       offer_id: row.id as string,
       listing_id: embedded(row)?.id ?? null,
-      listing_title: listingTitle(embedded(row)),
+      listing_title: listingTitle((() => { const pair = embedded(row); return pair && (pair.seller_id === user.id || ['active', 'sold', 'traded'].includes(pair.status ?? '')) ? pair : null; })()),
       amount_cents: (row.amount_cents as number | null) ?? null,
     })),
     ...incoming.map((row) => ({
@@ -100,5 +108,5 @@ export async function GET() {
     awaiting_payment: pay.length,
     total: incoming.length + pay.length,
     items,
-  });
+  }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

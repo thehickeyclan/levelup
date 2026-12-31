@@ -1,3 +1,4 @@
+import { privateOfferCount } from '@/lib/market/private-offer-count';
 import { listingAmountError } from '@/lib/market/fees';
 import { correctCombatCopy } from '@/lib/market/sole-construction';
 import { NextRequest, NextResponse } from 'next/server';
@@ -171,11 +172,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     }
     const sellerStats = await fetchMarketSellerStats(supabase, sellerId);
 
-    const { count: pendingOfferCount } = await supabase
-      .from('market_offers')
-      .select('id', { count: 'exact', head: true })
-      .eq('listing_id', id)
-      .eq('status', 'pending');
+    const offerFields = await privateOfferCount(supabase, tenant.slug, { id, sellerId }, user?.id);
 
     // Legacy non-atomic writes under reader permissions were not a reliable
     // measure. Do not increment or show those counts as observed traffic.
@@ -316,7 +313,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       value_reference: valueReference,
       value_evidence: valueAssessment.evidence,
       reprice_hint: repriceHint,
-      pending_offer_count: pendingOfferCount ?? 0,
+      ...offerFields,
       following,
       follower_count: followerCount ?? 0,
       viewer: {
@@ -328,7 +325,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         mode_blocked_reason: modeConstraints?.blocked_reason ?? null,
         active_trade_id: modeConstraints?.active_trade_id ?? null,
       },
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (err) {
     console.error('GET listing:', err);
     return NextResponse.json({ error: 'Could not load listing' }, { status: 500 });

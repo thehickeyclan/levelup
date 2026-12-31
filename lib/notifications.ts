@@ -13,6 +13,8 @@ type InsertNotification = {
   coachId?: string | null;
   /** Skip device push (rare). Default false. */
   skipPush?: boolean;
+  /** Require a successful insert before logging or pushing this transaction. */
+  requireInsert?: boolean;
 };
 
 /**
@@ -23,13 +25,15 @@ export async function createNotification(
   admin: SupabaseClient,
   payload: InsertNotification
 ): Promise<void> {
-  await admin.from('notifications').insert({
+  const inserted = await admin.from('notifications').insert({
     user_id: payload.user_id,
     type: payload.type,
     title: payload.title,
     body: payload.body ?? null,
     data: payload.data ?? {},
   });
+
+  if (payload.requireInsert && inserted.error) throw new Error('Notification insert failed');
 
   void logMessage(admin, {
     channel: 'notification',

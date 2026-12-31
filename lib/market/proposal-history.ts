@@ -28,3 +28,21 @@ export function proposalHistory(messages: ProposalMessage[], threadId: string, s
   }
   return proposals.reverse();
 }
+
+export type ConfirmedProposal = ReturnType<typeof proposalHistory>[number] & { offerId: string; threadId: string; ownerId: string };
+/** Only project a confirmed persisted response for the exact seller and offer. */
+export function confirmedProposal(record: unknown, offer: { id: string; thread: string | null; created: string; direction: string }, seller: string, requestId: string): ConfirmedProposal | null {
+  if (!record || typeof record !== 'object' || offer.direction !== 'received' || !offer.thread) return null;
+  const m = record as ProposalMessage;
+  if (m.id !== requestId || m.thread_id !== offer.thread || m.sender_id !== seller || typeof m.body !== 'string' || typeof m.created_at !== 'string') return null;
+  const p = proposalHistory([m],offer.thread,seller,'',offer.created)[0];
+  return p ? {...p, offerId:offer.id, threadId:offer.thread, ownerId:seller} : null;
+}
+/** A stale router refresh must not hide a confirmed send. Authoritative history wins by ID, including buyer replies. */
+export function reconcileProposals<T extends { id: string; thread: string|null; direction: string; proposals?: ReturnType<typeof proposalHistory>; proposalsUnavailable?: boolean }>(offers:T[], confirmed:ConfirmedProposal[], viewer:string):T[] {
+  return offers.map(o => {
+    const additions = confirmed.filter(p=>p.ownerId===viewer && p.offerId===o.id && p.threadId===o.thread && o.direction==='received' && !o.proposals?.some(existing=>existing.id===p.id));
+    if (!additions.length) return o;
+    return {...o, proposals:[...(o.proposals??[]),...additions.map(({id,price,sentAt,repliedAt})=>({id,price,sentAt,repliedAt}))].sort((a,b)=>Date.parse(b.sentAt)-Date.parse(a.sentAt)||b.id.localeCompare(a.id))};
+  });
+}

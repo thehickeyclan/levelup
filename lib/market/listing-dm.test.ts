@@ -1,3 +1,4 @@
+import { confirmedProposal, reconcileProposals, proposalHistory } from './proposal-history';
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { validListingDMIdentity, isListingDM, openListingDM, verifyListingDM } from './listing-dm';
@@ -93,7 +94,7 @@ function fixture() {
         },
         insert(row: Record<string, unknown>) {
           if (name === 'guild_messages') {
-            const message = { ...row, id: row.id ?? String(data.length), read_by: [] };
+            const message = { ...row, id: row.id ?? String(data.length), read_by: [], created_at: new Date().toISOString() };
             data.push(message);
             data = [message];
             return this;
@@ -267,6 +268,32 @@ describe('nonbinding cash counter proposal', () => {
     expect(body).toContain('$215.00');expect(body).toContain('Thanks for the offer');expect(body).toContain('Buyer-paid tracked shipping');
     expect(rows.market_offers).toEqual(original);expect(createNotification).toHaveBeenCalledTimes(1);expect(sendSms).not.toHaveBeenCalled();
     expect((await post('offer-thread',{...input,amountCents:23000})).status).not.toBe(200);
+  });
+  it('projects the real handler response immediately on stale cards and reconciles against persisted history after reload', async()=>{
+    const rows=setup();
+    const offer={id:offerId,thread:'offer-thread',direction:'received',created:'2000-01-01T00:00:00Z',proposals:[] as ReturnType<typeof proposalHistory>};
+    const response=await post();
+    expect(response.status).toBe(200);
+    const {message}=await response.json();
+    const confirmed=confirmedProposal(message,offer,'seller',requestId)!;
+    expect(confirmed).toMatchObject({id:requestId,price:'$215.00',sentAt:message.created_at});
+    expect(confirmedProposal({...message,thread_id:'wrong'},offer,'seller',requestId)).toBeNull();
+    expect(confirmedProposal(message,{...offer,direction:'sent'},'seller',requestId)).toBeNull();
+    const stale=reconcileProposals([offer,{...offer,id:'other'}],[confirmed],'seller');
+    expect(stale[0].proposals).toEqual([{id:requestId,price:'$215.00',sentAt:message.created_at,repliedAt:null}]);
+    expect(stale[1].proposals).toEqual([]);
+    expect(reconcileProposals([offer],[confirmed],'a')).toEqual([offer]);
+    const persisted=proposalHistory(rows.guild_messages as Parameters<typeof proposalHistory>[0],'offer-thread','seller','a',offer.created);
+    expect(persisted).toEqual(stale[0].proposals);
+    const reloaded={...offer,proposals:persisted};
+    expect(reconcileProposals([reloaded],[confirmed],'seller')).toEqual([reloaded]);
+    expect(reconcileProposals([offer],[confirmed],'seller')).toEqual([stale[0]]);
+    expect(reconcileProposals([{...offer,proposalsUnavailable:true}],[confirmed],'seller')[0].proposals).toEqual(persisted);
+    expect(reconcileProposals([{...offer,thread:null}],[confirmed],'seller')[0].proposals).toEqual([]);
+    const replied={...reloaded,proposals:persisted.map(p=>({...p,repliedAt:'2026-12-31T12:00:00Z'}))};
+    expect(reconcileProposals([replied],[confirmed],'seller')).toEqual([replied]);
+    expect((await post()).status).toBe(200);
+    expect(rows.guild_messages.filter(m=>m.id===requestId)).toHaveLength(1);
   });
   it('rejects public threads, wrong participant, buyer-as-seller, blocked, expired, wrong tenant and invalid quote-like inputs',async()=>{
     const rows=setup();

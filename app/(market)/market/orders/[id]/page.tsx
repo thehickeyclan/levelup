@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { payable, zonedDeadline, pendingPayoutStatus } from '@/apps/mobile/lib/market-order-presentation';
+import { payable, zonedDeadline, pendingPayoutStatus, pendingOrderGuidance } from '@/apps/mobile/lib/market-order-presentation';
 import { BackLink } from '@/components/back-link';
 import { MessageThread } from '@/components/guild/message-thread';
 import { Button } from '@/components/ui/button';
@@ -290,15 +290,9 @@ function OrderDetails({ orderId }: { orderId: string }) {
       {order.status === 'pending_payment' && (
         <section className="market-panel">
           <p role="status">
-            {checking
-              ? 'Checking your payment with Stripe…'
-              : order.role === 'seller'
-                ? 'Wait for payment before shipping.'
-                : order.fee_trade
-                  ? 'Both trade fees come first.'
-                  : 'Review the total and pay securely with Stripe.'}
+            {pendingOrderGuidance(order.role, Boolean(order.fee_trade), order.deadline, now, checking)}
           </p>
-          {order.deadline && <p>{payable(order.deadline, now) ? 'Pay by ' + zonedDeadline(order.deadline) : 'Payment window ended. Refresh to check the latest status.'}</p>}
+          {payable(order.deadline, now) && <p>Pay by {zonedDeadline(order.deadline)}</p>}
           {checking ? null : order.fee_trade ? (
             <Link className="market-action" href={'/market/trade/' + order.fee_trade}>
               View trade

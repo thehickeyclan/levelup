@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   ImageIcon,
 } from 'lucide-react';
+import { confirmedProposal, reconcileProposals, type ConfirmedProposal } from '@/lib/market/proposal-history';
 import { calcMarketFees } from '@/lib/market/fees';
 import { encodeCounterProposal } from '@/apps/mobile/lib/market-counter-proposal';
 import { MessageThread } from '@/components/guild/message-thread';
@@ -114,13 +115,14 @@ function proposalTime(value: string) {
 }
 function ProposalStatus({o, pending, message}: {o: Offer; pending: boolean; message: () => void}) {
   const latest = o.proposals?.[0];
-  if (o.proposalsUnavailable) return <p className="go-note">Proposal history unavailable. Check private messages.</p>;
+  if (o.proposalsUnavailable && !latest) return <p className="go-note">Proposal history unavailable. Check private messages.</p>;
   if (!latest) return null;
   const incoming = o.direction === 'received';
   return <section className="go-proposal" aria-label="Private counter proposal">
-    <strong>{!pending ? 'Counter proposal history' : latest.repliedAt ? (incoming ? 'Buyer replied privately' : 'You replied privately') : incoming ? 'Counter sent — awaiting buyer response' : 'Counter received — reply privately'}</strong>
+    <strong>{o.proposalsUnavailable ? 'Counter sent — response status unavailable' : !pending ? 'Counter proposal history' : latest.repliedAt ? (incoming ? 'Buyer replied privately' : 'You replied privately') : incoming ? 'Counter sent — awaiting buyer response' : 'Counter received — reply privately'}</strong>
     <div className="go-row"><b>{latest.price}</b><time dateTime={latest.sentAt}>{proposalTime(latest.sentAt)}</time></div>
     {latest.repliedAt && <p>Buyer replied {proposalTime(latest.repliedAt)}.</p>}
+    {o.proposalsUnavailable && <p>Earlier history unavailable. Check private messages.</p>}
     <p>Item price only. This is not an acceptance. No separate proposal deadline; original offer terms stay unchanged.</p>
     {Number.isFinite(Date.parse(o.expires)) && <p>Original offer expiry: {proposalTime(o.expires)}.</p>}
     {o.proposals!.length > 1 && <details><summary>Earlier proposals ({o.proposals!.length-1})</summary>
@@ -298,12 +300,14 @@ function OfferPanel({
   now,
   close,
   done,
+  confirm,
   userId,
 }: {
   panel: Panel;
   now: number;
   close: () => void;
   done: (message: string, redirect?: string) => void;
+  confirm: (proposal: ConfirmedProposal) => void;
   userId: string;
 }) {
   const { offer: o, action } = panel;
@@ -335,6 +339,9 @@ function OfferPanel({
         if (res.status===400 && ['This offer is no longer available.','Messaging is unavailable for this conversation','Enter a valid item price.','Keep contact and payment details out of your note.'].includes(data?.error)) setRetryOnly(false);
         throw Error(data?.error || 'Could not confirm. Retry the same proposal.');
       }
+      const persisted = confirmedProposal(data.message,o,userId,requestId.current!);
+      if (!persisted) throw Error('Could not verify saved proposal. Retry without editing.');
+      confirm(persisted);
       done('Counter proposal sent privately. Shipping must be confirmed before the buyer can accept.');
     } catch(e) {setError(e instanceof Error?e.message:'Could not confirm. Retry the same proposal.');}
     finally {lock.current=false;setBusy(false);}
@@ -500,7 +507,15 @@ export function OffersInboxClient({
 }) {
   const router = useRouter();
   const [now, setNow] = useState(initialTime);
-  const sections = inboxSections(offers, now);
+  const [confirmed,setConfirmed] = useState<ConfirmedProposal[]>([]);
+  useEffect(() => {
+    setConfirmed(old => {
+      const remaining = old.filter(p=>p.ownerId===currentUserId);
+      return remaining.length===old.length?old:remaining;
+    });
+  },[currentUserId]);
+  const visibleOffers = reconcileProposals(offers,confirmed,currentUserId);
+  const sections = inboxSections(visibleOffers, now);
   const [tab, setTab] = useState<InboxTab>(
     initialTab ?? (!filtered && !sections.received.length && sections.sent.length ? 'sent' : 'received')
   );
@@ -529,7 +544,7 @@ export function OffersInboxClient({
     else router.refresh();
   }
   const list = sections[tab];
-  const current = panel && offers.find((o) => o.id === panel.offer.id);
+  const current = panel && visibleOffers.find((o) => o.id === panel.offer.id);
   const change = (next: InboxTab) => {
     setTab(next);
     setNotice('');
@@ -631,6 +646,7 @@ export function OffersInboxClient({
           panel={{ ...panel, offer: current }}
           close={() => setPanel(undefined)}
           done={done}
+          confirm={p=>setConfirmed(old=>[...old.filter(x=>x.id!==p.id),p])}
           userId={currentUserId}
           now={now}
         />

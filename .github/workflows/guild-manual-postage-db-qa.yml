@@ -1,0 +1,28 @@
+name: Guild isolated manual postage b7db445f QA
+on:
+  push:
+    branches: [test/guild-manual-shipping-b7db445f]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install disposable test client
+        run: npm install --prefix "$RUNNER_TEMP/guild-pg" --no-audit --no-fund pg@8.23.1
+      - name: Run reservation and payment tests against socket-only PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GUILD_FIXTURE_PG_BIN="$(dirname "$(find /usr/lib/postgresql -name initdb | sort -V | tail -1)")"
+          test -x "$GUILD_FIXTURE_PG_BIN/initdb"
+          export PATH="$GUILD_FIXTURE_PG_BIN:$PATH"
+          export GUILD_FIXTURE_PG_MODULE="$RUNNER_TEMP/guild-pg/node_modules/pg"
+          "$GUILD_FIXTURE_PG_BIN/postgres" --version
+          bash supabase/scripts/manual-postage-fixture/run-postgres.sh
+          node supabase/scripts/manual-postage-fixture/run-payment-postgres.mjs

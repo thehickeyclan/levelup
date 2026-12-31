@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fetchInbox } from './seller-offers-data';
+import { encodeCounterProposal } from '@/apps/mobile/lib/market-counter-proposal';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const listingId = '12345678-1234-4123-8123-123456789abc';
@@ -43,6 +44,8 @@ const row = {
 const thread = {
   id: 'thread',
   offer_id: 'offer',
+  listing_id: listingId,
+  thread_type: 'offer',
   participant_ids: ['buyer', 'seller'],
   tenant_slug: tenant,
   is_public: false,
@@ -92,6 +95,27 @@ describe('Offers inbox privacy', () => {
     expect(result.order).toEqual({ id: 'order', status: 'pending_payment' });
     expect(result.deal).toEqual({ id: 'trade', status: 'fees_pending' });
     expect(result.pair).not.toHaveProperty('seller_id');
+  });
+  it('reads persisted proposals for either exact participant, never sends raw notes or cross-thread messages', async () => {
+    const created_at='2026-12-30T20:00:00Z';
+    const sent='2026-12-30T20:01:00Z';
+    const rowWithCash={...row,offer_type:'cash',created_at};
+    const {db}=fixture(rowWithCash);
+    const scopes: unknown[]=[];
+    const reader={from(table:string){expect(table).toBe('guild_messages'); return {
+      select(){return this;}, in(k:string,v:unknown){scopes.push([k,v]);return this;},
+      order(){return this;},range(){return this;},then(resolve:(x:unknown)=>void){resolve({data:[
+        {id:'p',thread_id:'thread',sender_id:'seller',created_at:sent,body:encodeCounterProposal(15000,'Private note')},
+        {id:'other',thread_id:'wrong',sender_id:'seller',created_at:sent,body:encodeCounterProposal(99900,'Other note')},
+      ]});}
+    };}} as unknown as SupabaseClient;
+    for (const [viewer,direction] of [['seller','received'],['buyer','sent']] as const) {
+      const [offer]=await fetchInbox(db,tenant,viewer,direction,undefined,reader);
+      expect(offer.proposals).toEqual([{id:'p',price:'$150.00',sentAt:sent,repliedAt:null}]);
+      expect(JSON.stringify(offer)).not.toContain('Private note');
+    }
+    expect(scopes).toEqual([['thread_id',['thread']],['thread_id',['thread']]]);
+    expect(await fetchInbox(db,tenant,'stranger','sent',undefined,reader)).toEqual([]);
   });
   it('excludes wrong owners, malformed filters and unrelated tenants', async () => {
     const { db } = fixture();

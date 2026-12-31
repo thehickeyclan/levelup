@@ -6,6 +6,8 @@ import { cancelPending, reserveOrder, inventory, release, type HeldOrder } from 
 import { offerSize } from '@/lib/market/checkout-state';
 
 import { createNotification } from '@/lib/notifications';
+import { acceptedPurchase } from '@/lib/market/accepted-purchase';
+import { sendTransactionalEmail } from '@/lib/email/send-transactional';
 import { findOrCreateThread } from '@/lib/guild-messaging';
 
 import { normalizePhone, sendSms } from '@/lib/twilio';
@@ -228,30 +230,66 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const buyerName = buyerRow?.first_name?.trim() || 'Buyer';
 
+  // Only the winning pending→accepted transition reaches this block.
+  // Trade settlement still follows the existing trade route.
+  const purchase = cash && !trade && order ? acceptedPurchase(order) : null;
   await createNotification(admin, {
     user_id: offer.buyer_id as string,
     type: 'market_offer_response',
     title: 'Offer accepted',
-    body: `Your offer on ${listingTitle} was accepted.`,
+    requireInsert: !!purchase,
+    body: purchase?.body ?? `Your offer on ${listingTitle} was accepted.`,
     data: {
       listingId: offer.listing_id,
       offerId,
-      link: buyerRedirectUrl ?? `/market/listing/${offer.listing_id}`,
+      link: purchase?.link ?? buyerRedirectUrl ?? `/market/listing/${offer.listing_id}`,
+      ...(purchase ? { action: purchase.action, order_id: order!.id, payment_deadline: purchase.deadline } : {}),
     },
-  });
+  }).catch(() => { console.warn('[market acceptance] notification attempt failed'); });
 
+  // Only verified auth contacts receive the order-specific payment prompt.
+  // Existing generic SMS remains unchanged for unverified profile phone numbers.
+  const recipient = purchase && order
+    ? await admin.auth.admin.getUserById(order.buyer_id).then(result =>
+        !result.error && result.data?.user?.id === order!.buyer_id ? result.data.user : null
+      ).catch(() => null)
+    : null;
   const buyerPhone = normalizePhone(buyerRow?.phone as string | null | undefined);
   if (buyerPhone) {
-    void sendSms(
+    const verifiedPhone = !!recipient?.phone_confirmed_at && normalizePhone(recipient.phone) === buyerPhone;
+    const sms = sendSms(
       buyerPhone,
-      `Your offer on ${listingTitle} was accepted. Open Guild Market to complete next steps.`,
+      purchase && verifiedPhone ? purchase.sms : `Your offer on ${listingTitle} was accepted. Open Guild Market to complete next steps.`,
       {
         admin,
         messageType: 'market_offer_accepted',
         recipientId: offer.buyer_id as string,
         recipientLabel: buyerName,
       }
-    );
+    ).catch(() => false);
+    if (purchase) await sms;
+    else void sms;
+  }
+
+  if (purchase && order) {
+    // Single post-commit attempt, never a backfill or resend.
+    try {
+      if (recipient?.email_confirmed_at && recipient.email) {
+        const sent = await sendTransactionalEmail({
+          to: recipient.email,
+          subject: purchase.subject,
+          html: purchase.html,
+          text: purchase.text,
+          idempotencyKey: 'guild-market-acceptance-' + order.id,
+          omitProviderDetails: true,
+        });
+        console.info('[market acceptance email]', { orderId: order.id, outcome: sent.ok ? 'provider_accepted' : sent.skipped ? 'skipped' : 'failed' });
+      } else {
+        console.info('[market acceptance email]', { orderId: order.id, outcome: 'no_verified_email' });
+      }
+    } catch {
+      console.warn('[market acceptance email] attempt failed', { orderId: order.id });
+    }
   }
 
   return NextResponse.json({

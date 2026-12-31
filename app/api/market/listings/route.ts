@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
   const priceCents =
     listingType === 'collection' || listingType === 'trade' ? null : (body.price_cents ?? null);
 
-  const amountError = listingAmountError(isDraft ? null : priceCents, body.shipping_cents);
+  const amountError = listingAmountError(isDraft ? null : priceCents, tenant.slug === 'guild' ? undefined : body.shipping_cents);
   if (amountError) return NextResponse.json({ error: amountError }, { status: 400 });
 
   const row = {
@@ -166,7 +166,7 @@ export async function POST(req: NextRequest) {
     condition_source:
       body.condition_source === 'seller' || body.condition_source === 'ai' ? body.condition_source : null,
     price_cents: priceCents,
-    shipping_cents: listingType === 'collection' ? 0 : (body.shipping_cents ?? 800),
+    shipping_cents: tenant.slug === 'guild' || listingType === 'collection' ? 0 : (body.shipping_cents ?? 800),
     open_to_trade: body.open_to_trade ?? false,
     accepts_offers: normalizeListingAcceptsOffers(listingType, priceCents, body.accepts_offers),
     open_to_boot: body.open_to_boot ?? false,

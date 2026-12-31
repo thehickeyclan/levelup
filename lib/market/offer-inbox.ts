@@ -25,6 +25,8 @@ export type Offer = {
   expires: string;
   order: { id: string; status: string } | null;
   deal: { id: string; status: string } | null;
+  proposals?: { id: string; price: string; sentAt: string; repliedAt: string | null }[];
+  proposalsUnavailable?: boolean;
 };
 export { dollars, shoeName, sizeLabel, wearLabel };
 export function offerStatus(o: Offer, now: number) {

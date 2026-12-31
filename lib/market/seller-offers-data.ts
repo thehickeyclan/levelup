@@ -2,6 +2,7 @@ import { offerSize } from './checkout-state';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { formatSellerDisplayName } from './seller';
 import { primaryListingImageUrl, type MarketListingImageRow } from './listing-images';
+import { proposalHistory, exactOfferThread, type ProposalMessage, type OfferThread } from './proposal-history';
 import type { Direction, Offer, Pair } from './offer-inbox';
 
 const listingFields =
@@ -81,7 +82,8 @@ export async function fetchInbox(
   tenant: string,
   userId: string,
   direction: Direction,
-  filter?: string
+  filter?: string,
+  reader?: SupabaseClient
 ): Promise<Offer[]> {
   if (filter && !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(filter)) return [];
   const result: Offer[] = [];
@@ -135,7 +137,7 @@ export async function fetchInbox(
           : null,
         db
           .from('guild_threads')
-          .select('id, offer_id, participant_ids, is_public, tenant_slug')
+          .select('id, offer_id, listing_id, participant_ids, is_public, tenant_slug, thread_type')
           .eq('is_public', false)
           .eq('thread_type', 'offer')
           .eq('tenant_slug', tenant)
@@ -149,19 +151,32 @@ export async function fetchInbox(
         ])
       );
       const tradePairs = new Map((pairs?.data ?? []).map((t) => [t.id, t]));
-      const threadsByOffer = new Map((threads.data ?? []).map((t) => [t.offer_id, t]));
+      const linkedThreads = new Map<string, OfferThread>();
+      for (const row of rows) {
+        const thread = exactOfferThread((threads.data ?? []) as OfferThread[], tenant, row.id, row.listing_id, row.buyer_id, one<Listing>(row.market_listings)!.seller_id);
+        if (thread) linkedThreads.set(row.id, thread);
+      }
+      const cashThreads = rows.filter(row => row.offer_type === 'cash').flatMap(row => {
+        const thread = linkedThreads.get(row.id); return thread ? [thread.id] : [];
+      });
+      // Only the signed-in participant's RLS-scoped client reads exact, validated offer threads.
+      const messages: ProposalMessage[] = [];
+      let proposalsUnavailable = false;
+      if (reader && cashThreads.length) {
+        const batchSize = 200;
+        for (let offset = 0; ; offset += batchSize) {
+          const {data: sample,error: messageError} = await reader.from('guild_messages')
+            .select('id,thread_id,sender_id,body,created_at').in('thread_id',cashThreads)
+            .order('created_at').order('id').range(offset,offset+batchSize-1);
+          if (messageError) { proposalsUnavailable = true; break; }
+          messages.push(...(sample ?? []) as ProposalMessage[]);
+          if ((sample ?? []).length < batchSize) break;
+        }
+      }
       for (const row of rows) {
         const listing = one<Listing>(row.market_listings)!;
         const trade = tradePairs.get(row.trade_listing_id);
-        const thread = threadsByOffer.get(row.id);
-        const participants = thread?.participant_ids;
-        const privateThread =
-          thread?.is_public === false &&
-          thread.tenant_slug === tenant &&
-          Array.isArray(participants) &&
-          participants.length === 2 &&
-          participants.includes(row.buyer_id) &&
-          participants.includes(listing.seller_id);
+        const thread = linkedThreads.get(row.id);
         const order = one<Order>(row.market_orders);
         const deal = one<Trade>(row.market_trades);
         const publicPair = ['active', 'sold', 'traded'].includes(listing.status ?? '');
@@ -188,7 +203,11 @@ export async function fetchInbox(
           type: row.offer_type,
           amount: row.amount_cents,
           message: row.message,
-          thread: privateThread ? (thread?.id ?? null) : null,
+          thread: thread?.id ?? null,
+          ...(row.offer_type === 'cash' && thread && reader ? {
+            proposals: proposalsUnavailable ? [] : proposalHistory(messages, thread.id, listing.seller_id, row.buyer_id, row.created_at),
+            proposalsUnavailable,
+          } : {}),
           buyer: names.get(row.buyer_id) ?? null,
           created: row.created_at,
           expires: row.expires_at,

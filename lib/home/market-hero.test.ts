@@ -37,13 +37,13 @@ describe('Guild homepage', () => {
     expect(page).not.toContain('Featured pairs');
   });
 
-  it('shows photos before actions on mobile and keeps sizing in Market', async () => {
+  it('shows actions before photos on mobile to keep them reachable in short viewports and keeps sizing in Market', async () => {
     const page = await renderPage(true, [pair]);
     expect(page).not.toContain('name="size"');
     expect(page).not.toContain('All shoe sizes');
     expect(page).toContain('href="/market"');
     expect(page).toContain('href="/market/listing/new"');
-    expect(page.indexOf('/market/listing/pair-1')).toBeLessThan(page.indexOf('Shop shoes'));
+    expect(page.indexOf('Shop shoes')).toBeLessThan(page.indexOf('/market/listing/pair-1'));
     expect(page).not.toContain('data-guild-hero');
   });
 

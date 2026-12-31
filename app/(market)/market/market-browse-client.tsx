@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/lib/auth/use-auth';
 import { rememberBrowse, useBrowseRestore } from '@/lib/market/browse-return';
 import { searchSize, sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -55,6 +56,8 @@ export function MarketBrowseClient({
   myCollectionCount?: number;
 }) {
   const router = useRouter();
+  const { userRole, effectiveRole } = useAuth();
+  const staff = userRole === 'admin' || effectiveRole === 'coach';
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
   const [query, setQuery] = useState(initialQuery);
@@ -340,7 +343,7 @@ export function MarketBrowseClient({
       <div className="mx-auto max-w-6xl px-4">
         <div className="gm-top">
           <div>
-            <p className="gm-kicker">Wrestling shoes</p>
+            <p className="gm-kicker hidden md:block">Wrestling shoes</p>
             <h1>Guild Market</h1>
           </div>
           <div className="gm-tools">
@@ -356,20 +359,17 @@ export function MarketBrowseClient({
                 <Heart size={20} fill={savedOnly ? '#bb2946' : 'none'} />
               </button>
             )}
-            {!signedIn && (
-              <button className="gm-post" onClick={() => setSheet('post')}>
-                <Plus size={17} /> <span className="hidden min-[400px]:inline">Add</span>
-                <span className="min-[400px]:hidden">Add</span>
+              <button className={`gm-post ${signedIn ? 'md:!hidden' : ''}`} onClick={() => setSheet('post')}>
+                <Plus size={17} /> Sell
               </button>
-            )}
           </div>
         </div>
         {signedIn && (
-          <MarketSubNav
+          <div className={staff ? '' : 'hidden md:block'}><MarketSubNav
             pendingOffers={pendingOffers}
             browseCount={browsePairCount}
             myCollectionCount={myCollectionCount}
-          />
+          /></div>
         )}
         {notice && <p role="status">{notice}</p>}
         {giveawayOpen && (
@@ -377,7 +377,7 @@ export function MarketBrowseClient({
             <span>Wrestling shoe giveaway</span> <strong>See prize →</strong>
           </Link>
         )}
-        <StoryRail reels={reels} open={setReel} />
+        <div className="hidden md:block"><StoryRail reels={reels} open={setReel} /></div>
         <div className="gm-search">
           <Search size={19} />
           <input
@@ -413,6 +413,11 @@ export function MarketBrowseClient({
           setParam={setParam}
           setPriceRange={setPriceRange}
           clearAllFilters={clearAllFilters}
+          applyFilters={(values) => {
+            const p = new URLSearchParams(window.location.search);
+            for (const [key,value] of Object.entries(values)) { if (!value || value === 'all') p.delete(key); else p.set(key,value); }
+            router.replace(p.size ? `/market?${p}` : '/market', {scroll:false});
+          }}
         />
         <div className="gm-feedhead">
           <h2>
@@ -438,7 +443,7 @@ export function MarketBrowseClient({
             </button>
           ) : reels.length > 0 && (
             <button className="gm-watch" onClick={() => setReel(reels[0])}>
-              Watch stories →
+              Stories →
             </button>
           )}
         </div>

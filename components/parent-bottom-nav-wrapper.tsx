@@ -7,6 +7,8 @@ import { ParentBottomNav } from './parent-bottom-nav';
 import { CoachBottomNav } from './coach-bottom-nav';
 import { YouthWrestlerBottomNav } from './youth-wrestler-bottom-nav';
 import { AdminBottomNav } from './admin-bottom-nav';
+import { GuildMobileNav } from './guild-mobile-nav';
+import { guildHubRoute } from '@/lib/guild-mobile-nav';
 import { isParentRoute } from '@/lib/parent-routes';
 
 const COACH_ROUTES = [
@@ -75,9 +77,11 @@ function isAdminRoute(pathname: string | null): boolean {
 /** One menu system on mobile: bottom nav for everyone (parent, coach, youth_wrestler, admin). */
 export function ParentBottomNavWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { effectiveRole, userRole, viewAsRole } = useAuth();
+  const { effectiveRole, userRole, viewAsRole, user } = useAuth();
   
   if (pathname === '/market/giveaway') return <>{children}</>;
+
+  if (guildHubRoute(pathname) && userRole !== 'admin' && effectiveRole !== 'coach') return <><div className="guild-hub-content">{children}</div><Suspense fallback={null}><GuildMobileNav signedIn={!!user}/></Suspense></>;
 
   // When admin switches to parent view, show parent nav regardless of current route
   const adminViewingAsParent = userRole === 'admin' && viewAsRole === 'parent';

@@ -10,7 +10,7 @@ export function TrainingPreview({ preview }: {
   const { coaches, total } = preview;
   const more = total !== null && total > coaches.length;
   return (
-    <section id="open-sessions" aria-labelledby="training-heading" className="mx-auto grid max-w-6xl scroll-mt-28 gap-5 px-4 py-7 sm:px-9 md:grid-cols-[2fr_3fr] md:items-center md:gap-x-10 md:py-12">
+    <section id="open-sessions" aria-labelledby="training-heading" className="mx-auto grid max-w-6xl scroll-mt-28 gap-5 px-4 py-7 sm:px-9 md:grid-cols-[2fr_3fr] md:items-center md:gap-x-10 md:py-8">
       <div>
         <h2 id="training-heading" className="font-serif text-3xl font-bold tracking-tight md:text-4xl">
           Guild <em className="text-[#dbb570]">Training</em>
@@ -32,7 +32,7 @@ export function TrainingPreview({ preview }: {
           ))}
         </ul>
       )}
-      <div className="md:col-start-1">
+      <div className={coaches.length ? "md:col-start-1" : "md:col-start-2 md:row-start-1"}>
         <div className="flex flex-wrap gap-2 text-sm font-bold">
           <Link href="/training?tab=coaches" className="inline-flex min-h-12 grow items-center justify-center gap-1 rounded-lg bg-[#dbb570] px-2 text-black hover:bg-[#ebc989]">
             {more ? 'See all ' + total + ' coaches' : 'Find a coach'}

@@ -34,10 +34,10 @@ export function ShoeCarousel({ shoes }: { shoes: HomeShoe[] }) {
 
   return (
     <div className="min-w-0">
-      <div className="mb-3 flex min-h-11 items-center justify-between">
+      <div className="guild-featured-heading mb-3 flex min-h-11 items-center justify-between">
         <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-accent-light">Featured pairs</h2>
         {!(edges.start && edges.end) && (
-          <div className="flex gap-2">
+          <div className="guild-featured-arrows flex gap-2">
             <button
               aria-label="Previous shoes"
               disabled={edges.start}

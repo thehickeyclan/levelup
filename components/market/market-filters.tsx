@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Tag, Ruler, Star, DollarSign, ChevronDown, Check, X, Palette } from 'lucide-react';
+import { Tag, Ruler, Star, DollarSign, ChevronDown, Check, X, Palette, SlidersHorizontal } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -160,6 +160,7 @@ export type MarketFiltersProps = {
   setParam: (key: string, value: string) => void;
   setPriceRange: (min?: number, max?: number) => void;
   clearAllFilters: () => void;
+  applyFilters: (values: Record<string, string>) => void;
 };
 
 export function MarketFilters({
@@ -175,8 +176,10 @@ export function MarketFilters({
   setParam,
   setPriceRange,
   clearAllFilters,
+  applyFilters,
 }: MarketFiltersProps) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [draft, setDraft] = useState<Record<string, string>>({});
 
   const typePillClass = (active: boolean) =>
     cn(
@@ -318,15 +321,15 @@ export function MarketFilters({
   return (
     <>
       <div className="gm-filters relative z-30">
-        <div className="mx-auto pt-3 flex flex-wrap items-center gap-2 sm:block sm:space-y-2">
-          <div className="contents sm:flex sm:flex-wrap sm:gap-2">
+        <div className="gm-filter-row mx-auto pt-2 flex items-center gap-2 sm:block sm:space-y-2">
+          <div className="gm-mode-row flex min-w-0 flex-1 gap-1.5 flex-wrap sm:gap-2">
             {TYPE_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 aria-pressed={type===opt.id}
                 onClick={() => setParam('type', opt.id)}
-                className={typePillClass(type === opt.id)}
+                className={cn(typePillClass(type === opt.id), (opt.id === "rare" || opt.id === "collection") && "hidden sm:inline-flex")}
               >
                 {opt.label}
               </button>
@@ -340,16 +343,17 @@ export function MarketFilters({
             type="button"
             onClick={() => {
               onOpenBrands();
+              setDraft({ brand, color, size, condition, price: priceValue, type });
               setMoreOpen(true);
             }}
-            className="sm:hidden shrink-0 rounded-full border border-border px-3 text-sm font-semibold"
+            className="gm-filter-open sm:hidden shrink-0 flex items-center justify-center gap-1 rounded-full border border-border px-2 text-xs font-semibold"
           >
-            Filters
+            <SlidersHorizontal size={16} aria-hidden/> Filters{hasActiveFilters || type === "rare" || type === "collection" ? " •" : ""}
           </button>
         </div>
 
         {hasActiveFilters ? (
-          <div className="flex gap-2 flex-wrap items-center px-4 py-2 border-t border-border max-w-4xl mx-auto">
+          <div className="hidden sm:flex gap-2 flex-wrap items-center px-4 py-2 border-t border-border max-w-4xl mx-auto">
             {brand !== 'all' ? (
               <button
                 type="button"
@@ -412,27 +416,29 @@ export function MarketFilters({
       </div>
 
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
-        <DialogContent className="fixed bottom-0 max-h-[90dvh] overflow-y-auto left-0 right-0 top-auto z-50 w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-xl border-border bg-muted p-4 pb-8 data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom">
+        <DialogContent className="fixed bottom-0 max-h-[90dvh] overflow-y-auto left-0 right-0 top-auto z-50 w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-xl border-border bg-muted p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom">
           <DialogHeader>
             <DialogTitle className="text-sm text-foreground">Filters</DialogTitle>
           </DialogHeader>
           <div className="grid gap-3">
             {[
-              { label: 'Size', value: size, options: sizeOptions, select: (v: string) => setParam('size', v) },
-              { label: 'Brand', value: brand, options: brandOptions, select: (v: string) => setParam('brand', v) },
-              { label: 'Color', value: color, options: colorOptions, select: (v: string) => setParam('color', v) },
-              { label: 'Condition', value: condition, options: conditionOptions, select: (v: string) => setParam('condition', v) },
-              ...(type === 'collection' ? [] : [{ label: 'Price', value: priceValue, options: priceOptions, select: handlePriceSelect }]),
-            ].map(({ label, value, options, select }) => (
-              <label key={label} className="flex items-center justify-between text-sm">
+              { key: 'type', label: 'Browse', value: type, options: TYPE_OPTIONS.map(o => ({id:o.id,label:o.label})), select: (v: string) => setParam('type', v) },
+              { key: 'size', label: 'Size', value: size, options: sizeOptions, select: (v: string) => setParam('size', v) },
+              { key: 'brand', label: 'Brand', value: brand, options: brandOptions, select: (v: string) => setParam('brand', v) },
+              { key: 'color', label: 'Color', value: color, options: colorOptions, select: (v: string) => setParam('color', v) },
+              { key: 'condition', label: 'Condition', value: condition, options: conditionOptions, select: (v: string) => setParam('condition', v) },
+              ...((draft.type ?? type) === 'collection' ? [] : [{ key: 'price', label: 'Price', value: priceValue, options: priceOptions, select: handlePriceSelect }]),
+            ].map(({ key, label, value, options }) => (
+              <label key={label} className="gm-filter-field flex items-center justify-between gap-2 text-sm">
                 {label}
-                <select className="w-2/3 rounded-lg bg-card px-3 min-h-11 text-base" value={value}
-                  onChange={(event) => select(event.target.value)}>
-                  {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+                <select className="w-2/3 rounded-lg bg-card px-3 min-h-11 text-base" value={draft[key] ?? value}
+                  onChange={(event) => setDraft(previous => ({ ...previous, [key]: event.target.value }))}>
+                  {label === 'Price' && value === 'custom' && <option value="custom">{priceChipLabel(minPrice,maxPrice)}</option>}{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
                 </select>
               </label>
             ))}
-            <button className="min-h-12 rounded-xl bg-accent font-bold text-black" onClick={() => setMoreOpen(false)}>
+            <button className="min-h-11 text-sm text-accent" onClick={() => setDraft({ brand: 'all', color: 'all', size: '', condition: 'all', price: 'all', type: 'all' })}>Clear filters</button>
+            <button className="min-h-12 rounded-xl bg-accent font-bold text-black" onClick={() => { const price = PRICE_OPTIONS.find(o => o.id === draft.price); const {price: _, ...values} = draft; applyFilters({...values, ...(draft.price === 'custom' ? {} : {minPrice: price?.min?.toString() ?? '', maxPrice: price?.max?.toString() ?? ''})}); setMoreOpen(false); }}>
               Show results
             </button>
           </div>

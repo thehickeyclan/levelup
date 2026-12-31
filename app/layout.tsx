@@ -11,7 +11,9 @@ import { Header } from '@/components/header';
 import { Footer } from '@/components/footer';
 import { ParentBottomNavWrapper } from '@/components/parent-bottom-nav-wrapper';
 import { MetaPixel } from '@/components/meta-pixel';
+import { MARKET_APPEARANCE_BOOTSTRAP } from '@/lib/market/appearance';
 import './globals.css';
+import './market-appearance.css';
 
 const playfair = Playfair_Display({
   subsets: ['latin'],
@@ -78,6 +80,7 @@ export default async function RootLayout({
 
   const htmlProps = {
     lang: 'en' as const,
+    suppressHydrationWarning: true,
     className: `dark ${playfair.variable}`,
     ...(deploymentSha ? { 'data-deployment-sha': deploymentSha } : {}),
   };
@@ -101,6 +104,7 @@ export default async function RootLayout({
 
   return (
     <html {...htmlProps}>
+      <head><script dangerouslySetInnerHTML={{ __html: MARKET_APPEARANCE_BOOTSTRAP }} /></head>
       <body className="flex flex-col min-h-screen font-sans bg-background text-foreground">
         <ThemeProvider tenant={tenant}>
           <AuthProvider tenantSlug={tenant.slug}>

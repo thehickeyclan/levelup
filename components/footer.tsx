@@ -5,11 +5,14 @@ import { usePathname } from 'next/navigation';
 import { useTenant } from './theme-provider';
 import { useAuth } from '@/lib/auth/use-auth';
 import { Instagram } from 'lucide-react';
+import { MarketAppearanceControl } from './market/market-appearance-control';
+import { marketAppearanceRoute } from '@/lib/market/appearance';
+import { guildHubRoute } from '@/lib/guild-mobile-nav';
 import { GUILD_RECRUITING_PUBLIC, GUILD_VENTURES_FOOTER_LINE } from '@/lib/guild-recruiting';
 
 export function Footer() {
   const tenant = useTenant();
-  const { effectiveRole, loading, user } = useAuth();
+  const { effectiveRole, userRole, loading, user } = useAuth();
 
   const pathname = usePathname();
   if (pathname === '/market/giveaway') return null;
@@ -22,8 +25,9 @@ export function Footer() {
     !loading && !!user && effectiveRole === 'coach' ? 'Your payouts' : 'Fees and upcoming plans';
 
   return (
-    <footer className="bg-primary text-white py-12 mt-auto border-t border-accent/20">
+    <footer className={`bg-primary text-white py-12 mt-auto border-t border-accent/20 ${marketAppearanceRoute(pathname) ? 'guild-market-chrome' : ''} ${guildHubRoute(pathname) && userRole !== 'admin' && effectiveRole !== 'coach' ? 'guild-hub-footer' : ''}`}>
       <div className="container mx-auto px-4">
+        {marketAppearanceRoute(pathname) && <div className="mb-6 max-w-md"><MarketAppearanceControl /></div>}
         <div className={marketLinks ? 'grid grid-cols-2 gap-5 mb-6 md:grid-cols-4' : 'grid grid-cols-1 md:grid-cols-4 gap-8 mb-8'}>
           {marketLinks ? (
             <nav aria-label="Guild Market">

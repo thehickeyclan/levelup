@@ -3,7 +3,10 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { guildCompactHeaderRoute } from '@/lib/guild-mobile-nav';
 import { GuestNavigation } from './guest-navigation';
+import { MarketAppearanceControl } from './market/market-appearance-control';
+import { marketAppearanceRoute } from '@/lib/market/appearance';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth/use-auth';
 import { useNotificationCount } from '@/lib/hooks/use-notification-count';
@@ -122,6 +125,7 @@ export function Header() {
   const training = pathname === '/training' || pathname === '/coaches';
   const showSections = home || pathname === '/market' || training;
   const isAdmin = userRole === 'admin';
+  const compactHeader = guildCompactHeaderRoute(pathname);
   const onMarketingPage = isMarketingRoute(pathname);
   if (pathname === '/market/giveaway') return null;
 
@@ -132,9 +136,9 @@ export function Header() {
 
   return (
     <>
-      <header className="bg-primary text-white border-b border-accent/20 sticky top-0 z-50 pt-[env(safe-area-inset-top,0px)]">
+      <header className={`bg-primary text-white border-b border-accent/20 sticky top-0 z-50 pt-[env(safe-area-inset-top,0px)] ${marketAppearanceRoute(pathname, params.get('redirect')) ? 'guild-market-chrome' : ''}`}>
       <div className="container mx-auto px-4">
-        <div className={user ? "flex items-center justify-between min-h-14 sm:min-h-16 gap-2 md:gap-4" : "grid grid-cols-[1fr_auto_auto] grid-rows-[56px_auto] items-center gap-x-2 md:flex md:min-h-16 md:justify-between"}>
+        <div className={user ? "flex items-center justify-between min-h-14 sm:min-h-16 gap-2 md:gap-4" : `guild-guest-header-layout ${compactHeader ? 'guild-guest-compact' : ''} grid grid-cols-[1fr_auto_auto] ${compactHeader ? 'grid-rows-[56px]' : 'grid-rows-[56px_auto]'} items-center gap-x-2 md:flex md:min-h-16 md:justify-between`}>
           <Link href="/" className="flex w-fit items-center group shrink-0">
             <BrandLogo
               src={tenant.logo}
@@ -144,9 +148,10 @@ export function Header() {
               className="h-9 w-9 sm:h-10 sm:w-10 object-contain"
               textFallback={tenant.productName}
             />
+            {compactHeader && <span className="ml-1 text-sm font-bold tracking-tight text-white md:hidden">The Guild</span>}
           </Link>
 
-          {showSections && user && !isAdmin && effectiveRole !== 'coach' && (
+          {showSections && !compactHeader && user && !isAdmin && effectiveRole !== 'coach' && (
             <nav aria-label="The Guild" className="flex items-center gap-1 text-sm font-semibold min-[375px]:gap-3 md:hidden">
               <Link
                 href="/market"
@@ -177,7 +182,7 @@ export function Header() {
                 effectiveRole === 'admin' ||
                 effectiveRole === 'youth_wrestler') && (
                 <div className="md:hidden">
-                  {onMarketingPage || (showSections && !isAdmin) ? (
+                  {compactHeader && !isAdmin ? null : onMarketingPage || (showSections && !isAdmin) ? (
                     <PublicHeaderMobile variant="logged-in" />
                   ) : (
                     <Link
@@ -498,6 +503,7 @@ export function Header() {
           ) : (
             <GuestNavigation pathname={pathname} params={params} />
           )}
+          {marketAppearanceRoute(pathname, params.get('redirect')) && <div className="hidden lg:block shrink-0"><MarketAppearanceControl compact /></div>}
         </div>
       </div>
       </header>

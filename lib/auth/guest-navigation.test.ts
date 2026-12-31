@@ -12,7 +12,7 @@ describe('guest navigation', () => {
   it('keeps Market, Training, Coaches and both account actions in the main menu', () => {
     const html = renderToStaticMarkup(React.createElement(GuestNavigation, { pathname: '/', params: new URLSearchParams() }));
     const links = Array.from(html.matchAll(/href="([^"]+)"/g), m => m[1]);
-    expect(links).toEqual(['/market', '/training', '/coaches', '/login', '/market-signup']);
+    expect(links).toEqual(['/', '/market', '/training', '/coaches', '/login', '/market-signup']);
     expect(html).toContain('Create Free Account');
   });
 

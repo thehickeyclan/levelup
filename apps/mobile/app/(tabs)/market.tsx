@@ -23,7 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { apiFetch } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { promptSignIn } from '@/lib/guest';
-import { useMarketAttention } from '@/lib/use-market-attention';
+import { useMarketOfferCount } from '@/lib/use-market-offer-count';
 import { marketColors as colors, typography } from '@/lib/theme';
 import { matchesStock, validSize } from '@/lib/collector';
 import { brandChoices, matchesBrand } from '@/lib/market-brand-filter';
@@ -75,7 +75,7 @@ export default function MarketScreen() {
   const serverBrand = atLimit ? brand : '';
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MarketFilter>('all');
-  const { attention, refresh: refreshAttention } = useMarketAttention();
+  const { count: responseCount, refresh: refreshAttention } = useMarketOfferCount();
 
   const load = useCallback(async () => {
     const version = ++loadVersion.current;
@@ -318,6 +318,13 @@ export default function MarketScreen() {
               </ScrollView>
             </View>
             <View style={styles.homeActions}>
+              {session && (
+                <Pressable accessibilityRole="button" accessibilityLabel={'Offers, ' + (responseCount == null ? 'count unavailable' : responseCount + ' awaiting your response')}
+                  onPress={() => router.push('/market-offers')} style={[styles.homeAction, {borderColor: colors.accent}]}>
+                  <Ionicons name="pricetag-outline" size={18} color={colors.accent} />
+                  <Text style={[styles.short, {color: colors.accent}]}>Offers · {responseCount ?? '—'}</Text>
+                </Pressable>
+              )}
               <Pressable accessibilityRole="button" style={styles.homeAction}
                 onPress={() => session ? router.push('/my-market') : promptSignIn(router, 'open your Vault')}>
                 <Ionicons name="grid-outline" size={18} color={colors.accent} />
@@ -339,7 +346,7 @@ export default function MarketScreen() {
               {session && (
                 <>
                   <Pressable accessibilityRole="button" onPress={() => router.push('/market-activity')} style={styles.icon}>
-                    <Text style={styles.short}>Offers &amp; orders{attention.total ? ' (' + attention.total + ')' : ''}</Text>
+                    <Text style={styles.short}>Orders &amp; activity</Text>
                   </Pressable>
                   <Pressable accessibilityRole="button" onPress={() => router.push('/(tabs)/inbox?filter=market')} style={styles.icon}>
                     <Text style={styles.short}>Inbox</Text>

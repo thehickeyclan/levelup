@@ -370,8 +370,8 @@ function OfferPanel({
   }
   return (
     <Sheet label={titles[action]} close={stop}>
-      <div className="gv-panel go-panel">
-        <p className="gm-kicker">{shoeName(o.pair)}</p>
+      <div className={"gv-panel go-panel" + (action==="counter"?" go-counter-panel":"")}>
+        {action !== "counter" && <p className="gm-kicker">{shoeName(o.pair)}</p>}
         <h2>{titles[action]}</h2>
         {action !== 'report' && expired && action !== 'message' ? (
           <p>This offer is no longer pending. Check History for details.</p>

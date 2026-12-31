@@ -2,21 +2,27 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { useMarketNavCounts } from '@/lib/hooks/use-market-nav-counts';
+import { badgeText } from '@/lib/market/nav-counts';
 import { PostSheet } from './market-stories';
 export function MarketSubNav({
   pendingOffers = 0,
+  compactOnMobile = false,
 }: {
   pendingOffers?: number;
+  compactOnMobile?: boolean;
   browseCount?: number;
   myCollectionCount?: number;
 }) {
   const path = usePathname(),
     [open, toggle] = useState(false);
+  const { signedIn, counts } = useMarketNavCounts();
+  const badges: Record<string, number | null> = { Saved: counts.saved, Inbox: counts.inbox, Vault: counts.vault };
   return (
     <>
       <nav
         aria-label="Market"
-        className="grid grid-cols-5 gap-1 border-b border-white/15 py-2 text-center text-xs min-[390px]:text-sm"
+        className={`grid ${compactOnMobile ? 'grid-cols-3 md:grid-cols-5' : 'grid-cols-5'} gap-1 border-b border-white/15 py-1 text-center text-xs min-[390px]:text-sm`}
       >
         {[
           ['Shop', '/market'],
@@ -30,14 +36,15 @@ export function MarketSubNav({
               key={name}
               href={url}
               aria-current={path === url ? 'page' : undefined}
-              className="flex min-h-11 items-center justify-center font-semibold text-white/80 aria-[current=page]:text-accent"
+              className={`${compactOnMobile && name === 'Shop' ? 'hidden md:flex' : 'flex'} min-h-11 min-w-0 flex-wrap items-center justify-center gap-1 font-semibold text-white/80 aria-[current=page]:text-accent`}
+              aria-label={signedIn && name in badges ? `${name}, ${badges[name] === null ? 'count unavailable' : badgeText(badges[name]) + (name === 'Inbox' ? ' unread messages' : ' pairs')}` : undefined}
             >
-              {name}
+              {name}{signedIn && name in badges && <span aria-hidden className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold leading-none text-black tabular-nums">{badgeText(badges[name])}</span>}
             </Link>
           ) : (
             <button
               key={name}
-              className="min-h-11 rounded-full bg-accent font-bold text-black"
+              className={`${compactOnMobile ? 'hidden md:block' : ''} min-h-11 rounded-full bg-accent font-bold text-black`}
               onClick={() => toggle(true)}
             >
               + Add
@@ -45,7 +52,7 @@ export function MarketSubNav({
           ),
         )}
       </nav>
-      <div className="flex flex-wrap gap-x-5 text-sm text-muted-foreground">
+      <div className={`${compactOnMobile ? 'hidden md:flex' : 'flex'} flex-wrap gap-x-5 text-sm text-muted-foreground`}>
         <Link className="py-3" href="/market/offers">
           Offers {pendingOffers > 0 ? '(' + pendingOffers + ')' : ''}
         </Link>

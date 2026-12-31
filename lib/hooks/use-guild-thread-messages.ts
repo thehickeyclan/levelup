@@ -16,7 +16,8 @@ export function useGuildThreadMessages(threadId: string, currentUserId: string) 
   const markRead = useCallback(async () => {
     if (!threadId || !currentUserId) return;
     try {
-      await fetch(`/api/guild/messages/threads/${threadId}/read`, { method: 'POST' });
+      const res = await fetch(`/api/guild/messages/threads/${threadId}/read`, { method: 'POST' });
+      if (res.ok) window.dispatchEvent(new Event('guild-market-counts-changed'));
     } catch {
       /* ignore */
     }

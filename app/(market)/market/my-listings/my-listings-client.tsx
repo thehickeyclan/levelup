@@ -83,6 +83,7 @@ export function MyListingsClient({
             ? [{ ...selected, status: 'archived', can_archive: false }, ...g.archived]
             : g.archived.filter(keep),
       }));
+      window.dispatchEvent(new Event('guild-market-counts-changed'));
       setNotice(action === 'archive' ? 'Pair archived.' : 'Pair deleted.');
       setSheet(null);
       setFilter('all');

@@ -352,3 +352,12 @@ html:not([data-guild-appearance="dark"]) .go-counter-panel .go-breakdown {
 }
 html:not([data-guild-appearance="dark"]) .go-counter-panel .go-breakdown strong { color: #24211c; }
 html:not([data-guild-appearance="dark"]) .go-counter-panel [role="alert"] { color: #9b2323; }
+
+/* Private negotiation history: same contrast as the card in both themes. */
+.go-proposal { display:grid; gap:8px; min-width:0; border:1px solid currentColor; border-radius:14px; padding:12px; font-size:14px; overflow-wrap:anywhere; }
+.go-proposal > strong { font-size:15px; }
+.go-proposal b { font-size:20px; }
+.go-proposal time { color:inherit !important; font-size:12px; display:block; text-align:start; }
+.go-proposal summary { cursor:pointer; min-height:44px; padding:10px 0; }
+.go-proposal details .go-row { border-top:1px solid currentColor; padding:8px 0; }
+.go-proposal .go-alt { width:100%; min-height:44px; }

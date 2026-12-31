@@ -376,9 +376,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     'condition',
     'condition_source',
     'price_cents',
-    // Draft creation still uses the legacy publishing wizard. Once published,
-    // never let an edit (including old native clients) overwrite postage.
-    ...(existing.status === 'draft' ? ['shipping_cents'] : []),
+    // Guild draft postage is unquoted; published values preserve original terms.
+    ...(tenant.slug !== 'guild' && existing.status === 'draft' ? ['shipping_cents'] : []),
     'listing_type',
     'open_to_trade',
     'open_to_boot',
@@ -401,6 +400,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   for (const key of allowed) {
     if (body[key] !== undefined) updates[key] = body[key];
   }
+
+  if (tenant.slug === 'guild' && existing.status === 'draft' && updates.status === 'active') updates.shipping_cents = 0;
 
   if (typeof updates.collector_notes === 'string') {
     updates.collector_notes = updates.collector_notes.trim() || null;

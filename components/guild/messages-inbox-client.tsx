@@ -32,6 +32,9 @@ type InboxRow = {
   has_messages?: boolean;
   is_group?: boolean;
   is_public?: boolean;
+  public_alias?: string | null;
+  preview_question_id?: string | null;
+  preview_at?: string | null;
 };
 
 type FilterTab = 'all' | 'unread' | 'coaching' | 'market';
@@ -64,12 +67,13 @@ function Preview({ row }: { row: InboxRow }) {
   );
 }
 
-function openThread(id: string) {
+function openThread(id: string, questionId?: string | null) {
   window.history.pushState(
     { fromInbox: true },
     '',
     '/messages?thread=' +
       encodeURIComponent(id) +
+      (questionId ? '&question=' + encodeURIComponent(questionId) : '') +
       (new URLSearchParams(window.location.search).get('filter') === 'market' ? '&filter=market' : ''),
   );
 }
@@ -86,17 +90,29 @@ function closeThread() {
     );
 }
 
-export function InboxConversation({ row, currentUserId }: { row: InboxRow; currentUserId: string }) {
+function marketIdentity(row: InboxRow) {
+  return row.thread_type === 'listing_qa' || row.thread_type === 'listing_dm';
+}
+function AliasAvatar({ alias }: { alias?: string | null }) {
+  // No Market portrait is currently authorized; use a generated initial.
+  return <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-border bg-muted text-foreground text-sm font-semibold">{alias?.replace(/^@/, '').slice(0, 1) || 'G'}</span>;
+}
+function AudienceBadge({ row }: { row: InboxRow }) {
+  return <span className="inline-block rounded-md border border-border px-2 py-0.5 text-xs font-semibold text-foreground">{row.thread_type === 'listing_qa' ? 'Public Q&A' : 'Private DM'}</span>;
+}
+export function InboxConversation({ row, currentUserId, questionId }: { row: InboxRow; currentUserId: string; questionId?: string | null }) {
   const details = shoeDetails(row.listing_size, row.listing_color);
   const listing = row.listing_id ? '/market/listing/' + row.listing_id : null;
   const context = !row.href.startsWith('/messages?') && row.href !== listing ? row.href : null;
+  const identity = marketIdentity(row);
   const title = (
     <>
       <Preview row={row} />
       <div className="min-w-0 flex-1">
-        <h1 className="text-lg font-semibold leading-tight break-words">{row.title || row.label}</h1>
+        <h1 className="text-lg font-semibold leading-tight break-words">{row.thread_type === 'listing_qa' ? 'Public Q&A' : identity ? row.public_alias || 'Guild member' : row.title || row.label}</h1>
+        {identity && <p className="text-sm font-medium break-words">{row.title || row.label}</p>}
         {details && <p className="text-sm text-muted-foreground">{details}</p>}
-        <p className="text-xs font-semibold text-accent">{threadKind(row)}</p>
+        {identity ? <AudienceBadge row={row} /> : <p className="text-xs font-semibold text-accent">{threadKind(row)}</p>}
       </div>
     </>
   );
@@ -143,6 +159,9 @@ export function InboxConversation({ row, currentUserId }: { row: InboxRow; curre
         currentUserId={currentUserId}
         isPublic={row.is_public || row.thread_type === 'listing_qa'}
         showSenderName
+        focusMessageId={row.thread_type === 'listing_qa' ? questionId : undefined}
+        marketInbox={identity}
+        publicReplyOptIn={row.thread_type === 'listing_qa'}
         maxHeight="clamp(120px, 100dvh - 400px, 620px)"
       />
     </>
@@ -243,7 +262,7 @@ export function MessagesInboxClient({
           active.thread_type === 'listing_dm' ||
           active.category === 'training' ||
           active.category === 'direct') ? (
-          <InboxConversation row={active} currentUserId={currentUserId} />
+          <InboxConversation row={active} currentUserId={currentUserId} questionId={params.get('question')} />
         ) : failed ? (
           error
         ) : loading ? (
@@ -346,20 +365,28 @@ export function MessagesInboxClient({
                 <button
                   key={row.id}
                   type="button"
-                  onClick={() => openThread(row.id)}
+                  onClick={() => openThread(row.id, row.preview_question_id)}
                   className="flex w-full items-center gap-3 py-3 text-left hover:bg-accent/5"
                 >
-                  <Preview row={row} />
+                  {marketIdentity(row) ? <AliasAvatar alias={row.public_alias} /> : <Preview row={row} />}
                   <span className="min-w-0 flex-1 space-y-0.5">
                     <span className="flex items-center gap-2">
-                      <span className="flex-1 truncate text-sm font-semibold">{row.title || row.label}</span>
-                      <span className="text-xs text-muted-foreground">{formatInboxTime(row.last_at)}</span>
+                      <span className="flex-1 min-w-0 break-all text-sm font-semibold">{marketIdentity(row) ? row.public_alias || 'Guild member' : row.title || row.label}</span>
+                      <span className="text-xs text-muted-foreground">{formatInboxTime(row.preview_at || row.last_at)}</span>
                     </span>
-                    <span className="block text-xs text-muted-foreground">
-                      {[shoeDetails(row.listing_size, row.listing_color), threadKind(row)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
+                    {marketIdentity(row) ? (
+                      <>
+                        <span className="flex items-center gap-2 min-w-0">
+                          {row.listing_image_url && <img src={row.listing_image_url} alt="" className="h-9 w-9 shrink-0 rounded bg-white object-contain" />}
+                          <span className="min-w-0 text-xs text-foreground break-words">{row.title || row.label}{shoeDetails(row.listing_size, row.listing_color) ? ' · ' + shoeDetails(row.listing_size, row.listing_color) : ''}</span>
+                        </span>
+                        <AudienceBadge row={row} />
+                      </>
+                    ) : (
+                      <span className="block text-xs text-muted-foreground">
+                        {[shoeDetails(row.listing_size, row.listing_color), threadKind(row)].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
                     {row.has_messages !== false && (
                       <span
                         className={cn(

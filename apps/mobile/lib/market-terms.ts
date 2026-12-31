@@ -1,10 +1,10 @@
 // Shared checkout language for web and Expo. Only describe the current flow.
 export const saleSteps =
-  'Pay in Guild. The seller buys postage and adds tracking. Check the shoes before confirming delivery in Orders. Report a problem there first if something is wrong.';
+  'Pay through Guild’s Stripe checkout. Review the item price and separately listed postage before payment. The seller buys postage and adds tracking. Check the shoes before confirming delivery in Orders. Report a problem there first if something is wrong.';
 export const sellerSteps =
-  'Wait for payment. Buy a label through Pirate Ship or another service. After drop-off, add the carrier and tracking number in Orders. Your payout includes what the buyer paid for shipping. Payouts follow delivery confirmation and a check for open disputes.';
+  'Wait for payment. Buy a label through Pirate Ship or another service. After drop-off, add the carrier and tracking number in Orders. Your payout includes any separately collected postage, with no Guild commission on postage. You buy the label; actual net is payout minus label cost. Guild reviews delivery and open disputes before recording payout; automatic direct Stripe payouts are not active.';
 export const sellerFees =
-  'Seller fee on the pair only — 10% under $100, 8% from $100 to $199.99, 7% from $200 to $399.99 and 6% at $400 or more.';
+  'Unlimited free listings. Current platform fee on the item price only — 10% under $100, 8% from $100 to $199.99, 7% from $200 to $399.99 and 6% at $400 or more. Fixed-price listings currently start at $1. Guild pays Stripe card processing from its platform charge; no separate card processing fee is deducted from the seller under these terms. No commission on postage.';
 export const tradeFees =
-  'Trades cost $4.99 per person. For a trade with cash, the person who starts the trade pays an extra 3% of the cash amount. The seller fee also applies to the cash sale.';
+  'Trades cost $4.99 per person. For a trade with cash, the person who starts the trade pays an extra 3% of the cash amount. The current platform fee also applies to the cash sale.';
 export const dealGuide = [saleSteps, sellerSteps, sellerFees, tradeFees].join('\n\n');

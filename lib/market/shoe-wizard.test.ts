@@ -20,7 +20,7 @@ describe('Shoe posting wizard', () => {
     expect(summary('trade')).toBe('Trade only');
     expect(summary('offers')).toBe('Open to offers · No set price');
     expect(summary('vault')).toBe('Public Vault · No offers or trades');
-    expect(listingSummary('sell', '85', '0', false, false)).toBe('$85 · Free shipping');
+    expect(listingSummary('sell', '85', '0', false, false)).toBe('$85 · No separate postage collected');
     expect(listingSummary('sell', '85', '', false, false)).toBe('');
   });
   it('checks the exact cover, all photo IDs and order', () => {

@@ -648,7 +648,7 @@ export default function EditListingPage() {
 
   const save = async (publishArchived = false) => {
     if (isPricedListing && postageCents(form.shipping_cents) == null) {
-      setError('Enter shipping in dollars or 0 for free shipping.');
+      setError('Enter separate postage in dollars, or 0 if no postage is collected.');
       return;
     }
     if (isPricedListing && !saleCents(form.price_cents)) {

@@ -282,7 +282,7 @@ export default function ListingDetailClient({ children }: { children?: React.Rea
     });
   const wearState = (l.wear_state as 'bnib' | 'new_no_box' | 'used') || 'used';
   const conditionBase = listingConditionDisplay(wearState, l.condition as string);
-  const viewsCount = (l.views_count as number) ?? 0;
+  const viewsCount = '—';
   const offerCount = data.pending_offer_count ?? 0;
   const followerCount = data.follower_count ?? 0;
   const isSeller = Boolean(data.viewer?.isSeller);

@@ -21,6 +21,9 @@ import { inboxSections, isMarketThread, shoeDetails, threadKind } from '@/lib/in
 
 type Thread = {
   has_messages?: boolean;
+  public_alias?: string | null;
+  preview_question_id?: string | null;
+  preview_at?: string | null;
   listing_size?: number | null;
   listing_color?: string | null;
   is_group?: boolean;
@@ -40,6 +43,7 @@ type Thread = {
 
 type InboxFilter = 'all' | 'unread' | 'training' | 'marketplace';
 
+function identityThread(thread: Thread) { return thread.thread_type === 'listing_qa' || thread.thread_type === 'listing_dm'; }
 function cleanTitle(thread: Thread) {
   const raw = thread.title ?? thread.label ?? thread.thread_type ?? 'Conversation';
   return raw.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D]+\s*/u, '').trim();
@@ -200,13 +204,13 @@ export default function InboxScreen() {
         <Pressable
           style={[styles.row, (item.unread ?? item.unread_count ?? 0) > 0 && styles.rowUnread]}
           accessibilityRole="button"
-          onPress={() => router.push(`/thread/${item.id}`)}
+          onPress={() => router.push(`/thread/${item.id}${item.preview_question_id ? '?question=' + encodeURIComponent(item.preview_question_id) : ''}`)}
         >
-          {item.listing_image_url ? (
+          {item.listing_image_url && !identityThread(item) ? (
             <Image source={{ uri: item.listing_image_url }} style={styles.avatarImage} resizeMode="contain" />
           ) : (
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{cleanTitle(item).charAt(0).toUpperCase()}</Text>
+              <Text style={styles.avatarText}>{(identityThread(item) ? item.public_alias?.replace(/^@/, '') || 'G' : cleanTitle(item)).charAt(0).toUpperCase()}</Text>
             </View>
           )}
           <View style={styles.rowContent}>
@@ -215,11 +219,17 @@ export default function InboxScreen() {
                 style={[styles.title, (item.unread ?? item.unread_count ?? 0) > 0 && styles.titleUnread]}
                 numberOfLines={2}
               >
-                {cleanTitle(item)}
+                {identityThread(item) ? item.public_alias || 'Guild member' : cleanTitle(item)}
               </Text>
-              <Text style={styles.time}>{formatLastAt(item.last_at)}</Text>
+              <Text style={styles.time}>{formatLastAt(item.preview_at || item.last_at)}</Text>
             </View>
-            <Text style={styles.kind}>{[shoeDetails(item.listing_size, item.listing_color), threadKind(item)].filter(Boolean).join(' · ')}</Text>
+            {identityThread(item) && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                {item.listing_image_url && <Image source={{ uri: item.listing_image_url }} style={{ width: 34, height: 34, borderRadius: 6 }} resizeMode="contain" />}
+                <Text style={[styles.kind, { flex: 1 }]}>{cleanTitle(item)}</Text>
+              </View>
+            )}
+            <Text style={styles.kind}>{[shoeDetails(item.listing_size, item.listing_color), (item.thread_type === 'listing_dm' ? 'Private DM' : threadKind(item))].filter(Boolean).join(' · ')}</Text>
             {item.has_messages !== false && (item.preview ?? item.last_message_preview) ? (
               <Text
                 style={[styles.meta, (item.unread ?? item.unread_count ?? 0) > 0 && styles.metaUnread]}

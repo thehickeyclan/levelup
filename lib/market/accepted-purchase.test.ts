@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { acceptedPurchase } from './accepted-purchase';
-import { orderDeadline, payable, zonedDeadline, pendingPayoutStatus, checkoutPaymentGuidance } from '@/apps/mobile/lib/market-order-presentation';
+import { orderDeadline, payable, zonedDeadline, pendingPayoutStatus, checkoutPaymentGuidance, pendingOrderGuidance } from '@/apps/mobile/lib/market-order-presentation';
 const order = { id: '00000000-0000-4000-8000-000000000001', listing_id:'00000000-0000-4000-8000-000000000002', amount_cents:10000, shipping_cents:0, created_at:'2026-12-31T02:10:00Z', status:'pending_payment' };
 const now = Date.parse(order.created_at);
 describe('accepted cash purchase communication', () => {
   it('removes all payment instruction copy for expired checkout', () => {
     expect(checkoutPaymentGuidance(true)).toBeNull();
     expect(checkoutPaymentGuidance(false)).toContain('Stripe');
+  });
+  it('removes expired buyer order-detail instructions, including missing deadline, while preserving live and checking states', () => {
+    for (const deadline of [order.created_at, null, 'invalid']) {
+      expect(pendingOrderGuidance('buyer',false,deadline,now,false)).toBe('Payment window ended. Refresh to check the latest status.');
+      expect(pendingOrderGuidance('seller',false,deadline,now,false)).toContain('Do not ship');
+    }
+    expect(pendingOrderGuidance('buyer',false,orderDeadline(order.created_at,'cash'),now,false)).toContain('pay securely with Stripe');
+    expect(pendingOrderGuidance('buyer',false,order.created_at,now,true)).toContain('Checking');
+    expect(pendingOrderGuidance('seller',true,orderDeadline(order.created_at,'trade'),now,false)).toContain('before shipping');
+    expect(pendingOrderGuidance('buyer',true,order.created_at,now,false)).toContain('Payment window ended');
   });
   it('does not present unpaid orders as waiting for delivery', () => {
     expect(pendingPayoutStatus()).toContain('until the buyer pays');

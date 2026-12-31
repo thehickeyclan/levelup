@@ -1,3 +1,4 @@
+import { sellerFallbackDisplayName } from '@/lib/market/seller';
 import { conversationOffer } from '@/lib/market/accepts-offers';
 import { isListingDM, validListingDMIdentity } from '@/lib/market/listing-dm';
 import { NextResponse } from 'next/server';
@@ -252,9 +253,10 @@ export async function GET(req: Request) {
 
       const { data: lastMsg } = await admin
         .from('guild_messages')
-        .select('body, created_at, sender_id')
+        .select('id, body, created_at, sender_id')
         .eq('thread_id', t.id)
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .limit(1)
         .maybeSingle();
 
@@ -279,6 +281,22 @@ export async function GET(req: Request) {
       }
 
       const unread = await getThreadUnreadCount(admin, t.id as string, user.id);
+      // For a public question group, show the latest inbound question/reply,
+      // not the seller's own last response. The preview and its author/ID
+      // always come from the same message in this authorized thread.
+      const qa = t.thread_type === 'listing_qa';
+      let previewMessage = lastMsg;
+      if (qa && lastMsg?.sender_id === user.id) {
+        const { data: inbound } = await admin.from('guild_messages')
+          .select('id, body, created_at, sender_id')
+          .eq('thread_id', t.id).neq('sender_id', user.id)
+          .order('created_at', { ascending: false }).order('id', { ascending: false })
+          .limit(1).maybeSingle();
+        if (inbound) previewMessage = inbound;
+      }
+      const counterpart = dm ? t.participant_ids?.find((id: string) => id !== user.id) : null;
+      const author = qa ? previewMessage?.sender_id : counterpart;
+      const publicAlias = author ? sellerFallbackDisplayName(author) : null;
 
       let href = `${MESSAGES_HOME_PATH}?thread=${t.id}`;
       if (t.thread_type === 'trade') href = `/market/trade/${t.trade_id}`;
@@ -312,10 +330,13 @@ export async function GET(req: Request) {
             ? `Order #${order.order_ref}`
             : (contextTitle ?? listingTitle),
         ),
-        preview: lastMsg?.body
-          ? `${lastMsg.sender_id === user.id ? 'You: ' : ''}${lastMsg.body as string}`
+        preview: previewMessage?.body
+          ? `${previewMessage.sender_id === user.id ? 'You: ' : ''}${previewMessage.body as string}`
           : 'No messages yet',
         last_at: (lastMsg?.created_at as string) ?? (t.created_at as string),
+        preview_at: (previewMessage?.created_at as string) ?? null,
+        public_alias: publicAlias,
+        preview_question_id: qa ? previewMessage?.id ?? null : null,
         unread,
         href,
         has_messages: Boolean(lastMsg),
@@ -356,7 +377,8 @@ export async function GET(req: Request) {
       matchingMessageThreadIds.has(row.id) ||
       row.label.toLowerCase().includes(query) ||
       row.title.toLowerCase().includes(query) ||
-      row.preview.toLowerCase().includes(query),
+      row.preview.toLowerCase().includes(query) ||
+      row.public_alias?.toLowerCase().includes(query),
   );
   return NextResponse.json({ threads: searched, userRole });
 }

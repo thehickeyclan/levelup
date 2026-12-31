@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { badgeText, loadMarketNavCounts, unknownMarketCounts } from './nav-counts';
+vi.mock('./offer-response-count', () => ({ loadOfferResponseCount: async () => 0 }));
 import type { SupabaseClient } from '@supabase/supabase-js';
 const owner = 'a', other = 'b';
 const thread = (tenant_slug: string, participant_ids: string[], thread_type = 'listing_dm') => ({ tenant_slug, participant_ids, thread_type, is_public: false, offer_id: null, listing_id: 'shoe' });
@@ -27,8 +28,8 @@ function fixture(fail = '') {
   }) } as unknown as SupabaseClient;
 }
 describe('Market navigation counts',()=>{
-  it('counts individual unread messages, scoped current Vault entries and saved listings',async()=>{const db=fixture();expect(await loadMarketNavCounts(db,db,'guild',owner,'parent')).toEqual({inbox:3,vault:3,saved:2});});
+  it('counts individual unread messages, scoped current Vault entries and saved listings',async()=>{const db=fixture();expect(await loadMarketNavCounts(db,db,'guild',owner,'parent')).toEqual({offers:0,inbox:3,vault:3,saved:2});});
   it('counts only coach-visible market DM types',async()=>{const db=fixture();expect((await loadMarketNavCounts(db,db,'guild',owner,'coach')).inbox).toBe(2);});
-  it('switches account and tenant with no leakage',async()=>{const db=fixture();expect(await loadMarketNavCounts(db,db,'guild',other,'parent')).toEqual({inbox:2,vault:1,saved:1});expect(await loadMarketNavCounts(db,db,'other',owner,'parent')).toEqual({inbox:1,vault:2,saved:1});});
-  it('distinguishes genuine zero from unavailable, including missing private Vault',async()=>{const db=fixture();expect(await loadMarketNavCounts(db,db,'guild','nobody','parent')).toEqual({inbox:0,vault:0,saved:0});const bad=fixture('market_collector');expect(await loadMarketNavCounts(db,bad,'guild',owner,'parent')).toEqual({inbox:3,vault:null,saved:2});expect(badgeText(0)).toBe('0');expect(badgeText(unknownMarketCounts.inbox)).toBe('—');});
+  it('switches account and tenant with no leakage',async()=>{const db=fixture();expect(await loadMarketNavCounts(db,db,'guild',other,'parent')).toEqual({offers:0,inbox:2,vault:1,saved:1});expect(await loadMarketNavCounts(db,db,'other',owner,'parent')).toEqual({offers:0,inbox:1,vault:2,saved:1});});
+  it('distinguishes genuine zero from unavailable, including missing private Vault',async()=>{const db=fixture();expect(await loadMarketNavCounts(db,db,'guild','nobody','parent')).toEqual({offers:0,inbox:0,vault:0,saved:0});const bad=fixture('market_collector');expect(await loadMarketNavCounts(db,bad,'guild',owner,'parent')).toEqual({offers:0,inbox:3,vault:null,saved:2});expect(badgeText(0)).toBe('0');expect(badgeText(unknownMarketCounts.inbox)).toBe('—');});
 });

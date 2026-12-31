@@ -1,3 +1,5 @@
+import { needsNewShippingQuote, separateShippingNotice, shippingQuoteUnavailable } from '@/apps/mobile/lib/separate-shipping';
+import Link from 'next/link';
 import { orderDeadline, payable } from '@/apps/mobile/lib/market-order-presentation';
 import { checkoutReturn } from '@/lib/market/checkout-state';
 import { redirect } from 'next/navigation';
@@ -98,6 +100,8 @@ export default async function ListingCheckoutPage({
     if (!listing) redirect('/market/listing/' + listingId);
     if (listing.locked_buyer_id === user.id) redirect('/market/orders');
     if (listing.seller_id === user.id) redirect(`/market/listing/${listingId}`);
+    if (needsNewShippingQuote(tenant.slug, false)) return <main className="mx-auto max-w-md space-y-4 p-5"><h1 className="text-2xl font-bold">{listing.title}</h1><p className="text-xl font-bold">{((listing.price_cents ?? 0)/100).toLocaleString('en-US',{style:'currency',currency:'USD'})}</p><p>{separateShippingNotice}</p><p role="status">{shippingQuoteUnavailable}</p><Link className="block font-semibold text-accent" href={`/market/listing/${listingId}`}>Back to listing</Link><Link className="block underline" href="/market/orders">Existing orders</Link></main>;
+
     if (!amountCents || amountCents <= 0) redirect(`/market/listing/${listingId}`);
     if (listing.locked_buyer_id && listing.locked_buyer_id !== user.id) {
       redirect(`/market/listing/${listingId}`);

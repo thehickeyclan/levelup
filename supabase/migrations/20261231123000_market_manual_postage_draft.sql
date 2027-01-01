@@ -54,7 +54,7 @@ create trigger market_manual_lock_guard before update on public.market_listings 
 -- First release deliberately supports individual pairs only; sized inventory runs must continue existing flow.
 create function public.market_manual_reserve(p_tenant text,p_offer uuid,p_actor uuid,p_fee integer)
 returns jsonb language plpgsql set search_path='' as $$
-declare o public.market_offers%rowtype; l public.market_listings%rowtype; d public.market_manual_postage_deals%rowtype; stamp timestamptz:=clock_timestamp(); state jsonb;
+declare o public.market_offers%rowtype; l public.market_listings%rowtype; d public.market_manual_postage_deals%rowtype; stamp timestamptz; state jsonb;
 begin
   select * into o from public.market_offers where id=p_offer and tenant_slug=p_tenant;
   if not found or o.postage_policy is distinct from 'manual-v1' then raise exception 'unavailable'; end if;
@@ -63,6 +63,7 @@ begin
   select * into o from public.market_offers where id=p_offer and tenant_slug=p_tenant for update;
   select * into d from public.market_manual_postage_deals where offer_id=p_offer and tenant_slug=p_tenant;
   if found then return d.state; end if;
+  stamp:=clock_timestamp();
   if o.id is null or o.amount_cents is null then raise exception 'missing offer'; end if;
   if o.status<>'pending' or o.expires_at<=stamp or o.buyer_id=l.seller_id or o.offer_type<>'cash' or o.amount_cents<2500
     or l.status<>'active' or l.locked_buyer_id is not null or l.listing_type not in ('sell','collection','vault') or (not o.manual_buy_now and l.accepts_offers is not true)
@@ -82,12 +83,13 @@ end $$;
 -- No direct client access. Payment/fulfillment stages require trusted provider adapter, NOT client data.
 create function public.market_manual_advance(p_tenant text,p_offer uuid,p_actor uuid,p_expected integer,p_next jsonb,p_address text default null)
 returns jsonb language plpgsql set search_path='' as $$
-declare d public.market_manual_postage_deals%rowtype; l public.market_listings%rowtype; k text; old_stage text; next_stage text; now_ms bigint:=floor(extract(epoch from clock_timestamp())*1000);
+declare d public.market_manual_postage_deals%rowtype; l public.market_listings%rowtype; k text; old_stage text; next_stage text; now_ms bigint;
 begin
   select * into d from public.market_manual_postage_deals where offer_id=p_offer and tenant_slug=p_tenant;
   if not found or p_actor is null or p_actor not in (d.buyer_id,d.seller_id) then raise exception 'unavailable'; end if;
   select * into l from public.market_listings where id=d.listing_id and tenant_slug=p_tenant for update;
   select * into d from public.market_manual_postage_deals where offer_id=p_offer and tenant_slug=p_tenant for update;
+  now_ms:=floor(extract(epoch from clock_timestamp())*1000);
   if l.locked_buyer_id is distinct from d.buyer_id or l.locked_at is distinct from d.locked_at then raise exception 'reservation unavailable'; end if;
   if p_expected is null or (d.state->>'revision')::integer is distinct from p_expected or (p_next->>'revision')::integer is distinct from p_expected+1 then raise exception 'stale revision'; end if;
   foreach k in array array['policy','tenant','id','offerId','listingId','buyerId','sellerId','itemCents','platformFeeCents','feePolicy','reservationExpiresAt'] loop

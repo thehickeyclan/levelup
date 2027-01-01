@@ -27,24 +27,27 @@ grant select,insert on public.market_manual_payment_events to service_role;
 -- Only this RPC can create the canonical private payable order. Row locks match the reservation RPC.
 create function public.market_manual_prepare_payment(p_tenant text,p_offer uuid,p_buyer uuid,p_revision integer,p_total integer)
 returns jsonb language plpgsql set search_path='' as $$
-declare d public.market_manual_postage_deals%rowtype; l public.market_listings%rowtype; o public.market_manual_payment_orders%rowtype; s jsonb; now_ms bigint:=floor(extract(epoch from clock_timestamp())*1000);
+declare d public.market_manual_postage_deals%rowtype; l public.market_listings%rowtype; o public.market_manual_payment_orders%rowtype; s jsonb; now_ms bigint; cutoff bigint;
 begin
  select * into d from public.market_manual_postage_deals where tenant_slug=p_tenant and offer_id=p_offer and buyer_id=p_buyer;
  if not found then raise exception 'unavailable'; end if;
  select * into l from public.market_listings where tenant_slug=p_tenant and id=d.listing_id for update;
  select * into d from public.market_manual_postage_deals where tenant_slug=p_tenant and offer_id=p_offer for update;
  s:=d.state;
+ now_ms:=floor(extract(epoch from clock_timestamp())*1000);
+ cutoff:=least((s->>'deadline')::bigint,(s->>'reservationExpiresAt')::bigint,
+               (s#>>'{rate,expiresAt}')::bigint,(s#>>'{tax,expiresAt}')::bigint);
+ if s->>'reservationExpiresAt' is null or s->>'deadline' is null or s#>>'{rate,expiresAt}' is null
+    or s#>>'{tax,expiresAt}' is null or cutoff<=now_ms then raise exception 'review final total'; end if;
  if l.locked_buyer_id is distinct from d.buyer_id or l.locked_at is distinct from d.locked_at then raise exception 'reservation unavailable'; end if;
  select * into o from public.market_manual_payment_orders where offer_id=p_offer and tenant_slug=p_tenant;
  if found then
-   if o.confirmed_revision=p_revision and o.total_cents=p_total and o.status='pending_payment' and o.expires_at>clock_timestamp() then return s; end if;
+   if o.confirmed_revision=p_revision and o.total_cents=p_total and o.status='pending_payment' and o.expires_at>clock_timestamp() and o.expires_at=to_timestamp(cutoff::numeric/1000) then return s; end if;
    raise exception 'already confirmed or unavailable';
  end if;
  if s->>'stage' is distinct from 'payment' or p_revision is null or (s->>'revision')::integer is distinct from p_revision
- or s->>'deadline' is null or s#>>'{rate,expiresAt}' is null or s#>>'{tax,expiresAt}' is null
  or nullif(btrim(s#>>'{destination,addressRef}'),'') is null or nullif(btrim(s#>>'{tax,calculationId}'),'') is null or (s->>'totalCents')::integer is distinct from p_total
- or (s->>'deadline')::bigint<now_ms+31*60*1000 or (s#>>'{rate,expiresAt}')::bigint<now_ms+31*60*1000
- or (s#>>'{tax,expiresAt}')::bigint<now_ms+31*60*1000
+ or cutoff<now_ms+31*60*1000
  or s#>>'{tax,addressRef}' is distinct from s#>>'{destination,addressRef}' or d.address_ciphertext is null
  or coalesce((s#>>'{rate,cents}')::integer,0)<=0 or s#>>'{tax,calculationId}' is null
  or (s#>>'{tax,itemCents}')::integer is distinct from (s->>'itemCents')::integer
@@ -52,9 +55,9 @@ begin
  then raise exception 'review final total'; end if;
  insert into public.market_manual_payment_orders(offer_id,tenant_slug,buyer_id,seller_id,item_cents,postage_cents,tax_cents,fee_cents,total_cents,seller_proceeds_cents,tax_calculation_id,confirmed_revision,expires_at)
  values(p_offer,p_tenant,p_buyer,d.seller_id,(s->>'itemCents')::integer,(s#>>'{rate,cents}')::integer,(s#>>'{tax,cents}')::integer,(s->>'platformFeeCents')::integer,p_total,
- (s->>'itemCents')::integer-(s->>'platformFeeCents')::integer+(s#>>'{rate,cents}')::integer,s#>>'{tax,calculationId}',p_revision,to_timestamp((s->>'deadline')::numeric/1000))
+ (s->>'itemCents')::integer-(s->>'platformFeeCents')::integer+(s#>>'{rate,cents}')::integer,s#>>'{tax,calculationId}',p_revision,to_timestamp(cutoff::numeric/1000))
  returning * into o;
- s:=s||jsonb_build_object('orderId',o.id,'stage','checkout_pending','revision',p_revision+1);
+ s:=s||jsonb_build_object('deadline',cutoff,'orderId',o.id,'stage','checkout_pending','revision',p_revision+1);
  update public.market_manual_postage_deals set state=s where offer_id=p_offer;
  return s;
 end $$;
@@ -66,7 +69,7 @@ begin
  select * into d from public.market_manual_postage_deals where tenant_slug=p_tenant and offer_id=p_offer for update;
  if not found then raise exception 'unavailable'; end if;
  select * into o from public.market_manual_payment_orders where tenant_slug=p_tenant and id=p_order and offer_id=p_offer for update;
- if not found or o.status<>'pending_payment' or p_session is null or p_session !~ '^cs_test_[A-Za-z0-9]+$' or (o.session_id is not null and o.session_id<>p_session) then raise exception 'unavailable'; end if;
+ if not found or o.status<>'pending_payment' or o.expires_at<=clock_timestamp() or p_session is null or p_session !~ '^cs_test_[A-Za-z0-9]+$' or (o.session_id is not null and o.session_id<>p_session) then raise exception 'unavailable'; end if;
  s:=d.state||jsonb_build_object('sessionId',p_session);
  update public.market_manual_payment_orders set session_id=p_session where id=p_order;
  update public.market_manual_postage_deals set state=s where offer_id=p_offer;
@@ -87,6 +90,9 @@ begin
  if not found or o.session_id is distinct from p_session or p_session is null or p_session !~ '^cs_test_[A-Za-z0-9]+$' or o.total_cents is distinct from p_total or p_event is null then raise exception 'mismatch'; end if;
  s:=d.state;
  select * into prior from public.market_manual_payment_events where event_id=p_event;
+ if p_kind='refunded' and o.tax_reversal_id is not null and o.tax_reversal_id is distinct from p_tax_ref then
+   raise exception 'conflicting tax reversal';
+ end if;
  if found then
    if prior.order_id<>p_order or prior.kind<>p_kind then raise exception 'event conflict'; end if;
    return s;

@@ -55,6 +55,8 @@ begin
     or o.item_cents<2500 or o.fee_cents<=p_processor
     or p_operation is null or p_operation not in ('transfer','reversal','refund','tax_reversal')
     or (p_request is null)<>(p_reference is null) then raise exception 'invalid settlement'; end if;
+ if p_operation='tax_reversal' and p_reference is not null and o.tax_reversal_id is not null
+    and o.tax_reversal_id is distinct from p_reference then raise exception 'conflicting tax reversal'; end if;
  expected:=case p_operation when 'refund' then o.total_cents when 'tax_reversal' then o.tax_cents else o.seller_proceeds_cents end;
  if expected is distinct from p_cents then raise exception 'partial or incorrect amount'; end if;
  if p_operation='transfer' and p_request is null then
@@ -114,6 +116,10 @@ begin
  if not found and not exists(select from public.market_manual_settlement_events
   where order_id=o.id and operation=p_operation and phase='confirmed' and provider_ref=p_reference and request_id=p_request)
  then raise exception 'conflicting confirmation'; end if;
+ -- Pin the confirmed provider result before a late webhook can attach a different reversal.
+ if p_operation='tax_reversal' and o.tax_reversal_id is null then
+   update public.market_manual_payment_orders set tax_reversal_id=p_reference where id=o.id;
+ end if;
  return p_request;
 end $$;
 revoke all on function public.market_manual_settlement_step(uuid,uuid,text,text,text,integer,text,integer,uuid,text) from public,anon,authenticated;

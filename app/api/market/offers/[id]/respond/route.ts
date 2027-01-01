@@ -1,4 +1,4 @@
-import { quoteRequired, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
+import { hasQuoteMarker, quoteRequired, nonbindingOfferNotice } from '@/apps/mobile/lib/separate-shipping';
 import { eligibleTradePair } from '@/lib/market/seller';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
@@ -25,12 +25,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'action must be accept or decline' }, { status: 400 });
   }
 
-  // listing_id and trade_listing_id both FK market_listings — must disambiguate.
+  // Requires #81. Keep the server-side projection limited to offer terms and authorization.
   const { data: offer, error: offerErr } = await admin
     .from('market_offers')
     .select(
       `
       id, buyer_id, listing_id, status, offer_type, amount_cents, trade_listing_id, message, expires_at,
+      postage_policy, manual_buy_now,
       market_listings!listing_id!inner(id, tenant_slug, locked_buyer_id, seller_id, title, brand, model, shipping_cents, condition, status)
     `
     )
@@ -62,7 +63,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
   const requiresQuote=quoteRequired(offer.status,offer.message);
-  if (requiresQuote && body.action==='accept') return NextResponse.json({error:nonbindingOfferNotice},{status:409});
+  // A stale status cannot turn a nonbinding proposal into an agreed price.
+  // Future manual orders must use their own reservation RPC.
+  const protectedTerms = tenant.slug === 'guild' &&
+    (hasQuoteMarker(offer.message) || offer.postage_policy != null || offer.manual_buy_now === true);
+  if ((requiresQuote || protectedTerms) && body.action==='accept') return NextResponse.json({error:nonbindingOfferNotice},{status:409});
   if (offer.status !== 'pending' && !requiresQuote) {
     return NextResponse.json({ error: 'Offer already handled' }, { status: 400 });
   }

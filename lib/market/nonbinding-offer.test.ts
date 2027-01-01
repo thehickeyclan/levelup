@@ -60,3 +60,17 @@ it('cash-plus-trade keeps $1 minimum and existing rates',async()=>{
  const result=await offer(req({listingId,offerType:'cash_and_trade',tradeListingId:tradeId,amountCents:100}));
  expect(result.status).toBe(201);expect(await result.json()).toMatchObject({fee_version:'legacy-tier'});
 });
+
+it.each([
+ ['cash',quoteNote('old'),null],
+ ['cash',quoteNote('flat','guild-sale-flat7-v1'),null],
+ ['cash_and_trade',quoteNote(null),null],
+ ['cash',null,'manual-v1'],
+])('rejects inconsistent pending %s before legacy reservation %s %s',async(offer_type,message,postage_policy)=>{
+ f.actor='seller';
+ f.row={id:'offer',tenant_slug:'guild',buyer_id:'buyer',listing_id:listingId,market_listings:listing,
+   amount_cents:40000,status:'pending',offer_type,message,postage_policy,expires_at:new Date(Date.now()+60000).toISOString()};
+ expect((await respond(req({action:'accept'}),params)).status).toBe(409);
+ expect(f.reserve).not.toHaveBeenCalled();expect(f.writes).toHaveLength(0);
+ expect(f.notify).not.toHaveBeenCalled();expect(f.sms).not.toHaveBeenCalled();
+});

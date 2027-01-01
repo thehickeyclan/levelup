@@ -5,9 +5,9 @@ import {NextRequest} from 'next/server';
 const now=Date.now(),until=now+3600000;
 const p:Clearance={decisionId:'fixture',originCertificate:'fixture',nexusReview:'fixture',destinationReview:'fixture',effective:now-1000,until,state:'OR',seller:'s',recipient:'acct_seller',account:'acct_platform',processorCeilingCents:380,offer:'f',addressRef:'ref',revision:3};
 const r:Deal={tenant:'guild',policy:'manual-postage-v1',feePolicy:'guild-sale-flat7-v1',buyerId:'b',sellerId:'s',offerId:'f',stage:'checkout_pending',revision:4,orderId:'o',deadline:until,reservationExpiresAt:until,destination:{state:'OR',zip:'97201',city:'Portland',addressRef:'ref'},rate:{carrier:'USPS',tracked:true,sellerAttested:true,cents:845,expiresAt:until},tax:{addressRef:'ref',calculationId:'taxcalc_fixture',cents:0,itemCents:10000,postageCents:845,expiresAt:until,currency:'USD',revision:2},itemCents:10000,totalCents:10845,platformFeeCents:700};
-const order={id:'o',confirmed_revision:3,session_id:'cs_live_fixture',offer_id:'f',payment_id:'pi_fixture',tax_transaction_id:'tax_fixture',item_cents:10000,postage_cents:845,fee_cents:700,total_cents:10845,tax_cents:0,seller_proceeds_cents:10145,status:'paid'};
+const order={expires_at:new Date(until).toISOString(),id:'o',confirmed_revision:3,session_id:'cs_live_fixture',offer_id:'f',payment_id:'pi_fixture',tax_transaction_id:'tax_fixture',item_cents:10000,postage_cents:845,fee_cents:700,total_cents:10845,tax_cents:0,seller_proceeds_cents:10145,status:'paid'};
 const ch={id:'ch_fixture',livemode:true,paid:true,captured:true,currency:'usd',payment_intent:'pi_fixture',amount_captured:10845,amount:10845,amount_refunded:10845,refunded:true,balance_transaction:{currency:'usd',amount:10845,fee:345,net:10500,source:'ch_fixture'}};
-const s={id:'cs_live_fixture',mode:'payment',currency:'usd',amount_total:10845,metadata:{order_id:'o',offer_id:'f',manual_postage:'guild-live-v1',revision:'4'},livemode:true,payment_status:'paid',status:'complete',payment_intent:'pi_fixture'};
+const s={expires_at:Math.floor(until/1000),id:'cs_live_fixture',mode:'payment',currency:'usd',amount_total:10845,metadata:{order_id:'o',offer_id:'f',manual_postage:'guild-live-v1',revision:'4'},livemode:true,payment_status:'paid',status:'complete',payment_intent:'pi_fixture'};
 const stripe=new Stripe('sk_test_fixture'),secret='whsec_synthetic';
 const raw=JSON.stringify({id:'evt_test',type:'charge.refunded',livemode:true,data:{object:{...ch,object:'charge',metadata:s.metadata}}});
 const sig=(payload:string)=>stripe.webhooks.generateTestHeaderString({payload,secret});
@@ -50,7 +50,7 @@ describe('isolated hosted adapter',()=>{
    for(let i=0;i<2;i++)expect((await send()).status).toBe(200);
    expect(reverse.mock.calls[0]).toEqual(reverse.mock.calls[1]);
    expect(rpc).toHaveBeenCalledWith('market_manual_live_event',expect.objectContaining({p_event:'evt_test',p_tax_ref:'tax_reverse',p_kind:'refunded'}));
-   refunded=500;expect((await send()).status).toBe(503);expect(rpc).toHaveBeenCalledWith('guild_live_hold',expect.anything());expect(reverse).toHaveBeenCalledTimes(2);
+   refunded=500;expect((await send()).status).toBe(503);expect(rpc).toHaveBeenCalledWith('guild_live_receipt',expect.objectContaining({p_hold:true}));expect(reverse).toHaveBeenCalledTimes(2);
  });
 });
 
@@ -65,9 +65,9 @@ it('signed completion recovers a missing attachment, records processor evidence,
      attached=args.p_session===s.id;
      return {data:{sessionId:s.id}};
    }
-   if(name==='guild_live_receipt')return {data:attached&&args.p_processor===345};
+   if(name==='guild_live_receipt')return {data:args.p_processor===345};
    if(name==='market_manual_live_event'){
-     paid=args.p_kind==='paid'&&args.p_tax_ref==='tax_fixture';return {error:!paid};
+     attached=args.p_session===s.id;paid=attached&&args.p_kind==='paid'&&args.p_tax_ref==='tax_fixture';return {error:!paid};
    }
    throw Error();
  });
@@ -78,7 +78,7 @@ it('signed completion recovers a missing attachment, records processor evidence,
  const {POST}=await import('@/app/api/market/manual-postage/webhook/route');
  const send=()=>POST(new NextRequest('https://example.invalid/',{method:'POST',body:payload,headers:{'stripe-signature':sig(payload)}}));
  expect((await send()).status).toBe(200);
- expect(calls).toEqual(['market_manual_attach_live_session','guild_live_receipt','market_manual_live_event']);
+ expect(calls).toEqual(['guild_live_receipt','market_manual_live_event']);
  expect((await send()).status).toBe(200);
  expect(record).toHaveBeenCalledOnce();
  expect(paid).toBe(true);

@@ -33,10 +33,9 @@ export async function POST(req:NextRequest){
     const s=await stripe.checkout.sessions.retrieve(sessionId??o.session_id);
     verifySession(s,o.id,o.offer_id,o.total_cents);
     check(s.metadata?.revision===String(o.confirmed_revision+1)&&(!sessionId||s.id===sessionId));
-    if(!o.session_id&&sessionId){
-      const recovered=await db.rpc('market_manual_attach_live_session',{p_tenant:'guild',p_offer:o.offer_id,p_order:o.id,p_session:s.id});
-      check(!recovered.error&&recovered.data?.sessionId===s.id);
-    }else check(s.id===o.session_id);
+    // Only the signed terminal event RPC can recover a missed attachment.
+    check(o.session_id?s.id===o.session_id:!!sessionId&&s.id===sessionId);
+    check(s.expires_at===Math.floor(Date.parse(o.expires_at)/1000));
     let taxRef:string|null=null;
     if(kind==='expired'){
       check(s.status==='expired'&&s.payment_status==='unpaid'&&!s.payment_intent&&!o.payment_id);
@@ -48,12 +47,9 @@ export async function POST(req:NextRequest){
       check(pi.livemode&&pi.status==='succeeded'&&pi.metadata.order_id===o.id&&pi.metadata.offer_id===o.offer_id&&pi.amount_received===o.total_cents&&pi.currency==='usd'&&typeof pi.latest_charge==='string');
       const ch=await stripe.charges.retrieve(pi.latest_charge,{expand:['balance_transaction']});
       const ledger=settlement(o,ch,payment);
-      const recorded=await db.rpc('guild_live_receipt',{p_order:o.id,p_platform:account,p_charge:ch.id,p_processor:ledger.processor});
+      const hold=!!ch.disputed||kind==='disputed'||kind==='refunded'||ch.amount_refunded>0;
+      const recorded=await db.rpc('guild_live_receipt',{p_order:o.id,p_platform:account,p_charge:ch.id,p_processor:ledger.processor,p_hold:hold});
       check(!recorded.error&&recorded.data===true);
-      if(ch.disputed||kind==='disputed'||ch.amount_refunded>0){
-        const held=await db.rpc('guild_live_hold',{p_order:o.id,p_charge:ch.id});
-        check(!held.error&&held.data===true);
-      }
       if(kind==='paid'){
         if(o.payment_id&&o.tax_transaction_id)return reply(200);
         const reference='guild-live-'+o.id;

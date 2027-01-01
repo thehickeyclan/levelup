@@ -1,3 +1,4 @@
+import {NEW_SALE_FEE_VERSION} from '@/lib/market/fees';
 import { wasQuoteProposal, offerFeeVersion, displayQuoteNote, activeNegotiationFilter } from '@/apps/mobile/lib/separate-shipping';
 import { offerSize } from './checkout-state';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -38,6 +39,7 @@ type Row = {
   offer_type: Offer['type'];
   created_at: string;
   expires_at: string;
+  postage_policy?:string|null;
   amount_cents: number | null;
   status: string;
   message: string | null;
@@ -94,7 +96,7 @@ export async function fetchInbox(
       .from('market_offers')
       .select(
         `
-      id, tenant_slug, listing_id, buyer_id, created_at, expires_at, status, offer_type, amount_cents, message, trade_listing_id,
+      id, tenant_slug, listing_id, buyer_id, created_at, expires_at, status, offer_type, amount_cents, ${tenant==='guild'&&process.env.GUILD_MANUAL_JOURNEY==='approved'?'postage_policy,':''} message, trade_listing_id,
       market_listings!listing_id!inner(${listingFields}),
       market_orders!accepted_order_id(id,status,tenant_slug,seller_id,buyer_id,listing_id),
       market_trades!accepted_trade_id(id,status,tenant_slug,initiator_id,receiver_id,initiator_listing_id,receiver_listing_id)
@@ -204,8 +206,9 @@ export async function fetchInbox(
           type: row.offer_type,
           amount: row.amount_cents,
           message: wasQuoteProposal(row.status,row.message)?displayQuoteNote(row.message):row.message,
-          quoteRequired:wasQuoteProposal(row.status,row.message),
-          feeVersion:offerFeeVersion(row.status,row.message,row.offer_type),
+          ...(row.postage_policy==='manual-v1'&&tenant==='guild'?{manualJourney:true}:{}),
+          quoteRequired:row.postage_policy==='manual-v1'||wasQuoteProposal(row.status,row.message),
+          feeVersion:row.postage_policy==='manual-v1'?NEW_SALE_FEE_VERSION:offerFeeVersion(row.status,row.message,row.offer_type),
           thread: thread?.id ?? null,
           ...((row.offer_type === 'cash' || (row.offer_type==='cash_and_trade'&&wasQuoteProposal(row.status,row.message))) && thread && reader ? {
             proposals: proposalsUnavailable ? [] : proposalHistory(messages, thread.id, listing.seller_id, row.buyer_id, row.created_at),

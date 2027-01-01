@@ -37,7 +37,16 @@ export function MarketListingCard({
         {shots.length ? (
           <>
             <Link className="gm-play" href={href} aria-label={'View ' + title}>
-              <img src={cardCover(listing)} loading="lazy" alt={title} />
+              <img
+                src={listing.display_cover_url ?? cardCover(listing)}
+                loading="lazy"
+                alt={title}
+                onError={event => {
+                  if (listing.display_cover_url && event.currentTarget.getAttribute('src') === listing.display_cover_url) {
+                    event.currentTarget.src = cardCover(listing);
+                  }
+                }}
+              />
             </Link>
             <button className="gm-story-button" onClick={open} aria-label={'Watch ' + title + ' story'}>
               <span><Play size={11} fill="currentColor" />Story</span>

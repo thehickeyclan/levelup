@@ -17,7 +17,7 @@ create table public.market_manual_postage_deals (
 create unique index market_manual_one_active on public.market_manual_postage_deals(tenant_slug,listing_id)
 where state->>'stage' not in ('expired','completed','payout_recorded','refunded','disputed');
 alter table public.market_manual_postage_deals enable row level security;
-revoke all on public.market_manual_postage_deals from public,anon,authenticated;
+revoke all on public.market_manual_postage_deals from public,anon,authenticated,service_role;
 grant select,insert,update on public.market_manual_postage_deals to service_role;
 
 -- Prevent bypass through a legacy accept or direct client update. Neither old terms nor new terms can be rewritten.
@@ -59,10 +59,11 @@ begin
   select * into o from public.market_offers where id=p_offer and tenant_slug=p_tenant;
   if not found or o.postage_policy is distinct from 'manual-v1' then raise exception 'unavailable'; end if;
   select * into l from public.market_listings where id=o.listing_id and tenant_slug=p_tenant for update;
-  if not found or l.seller_id<>p_actor then raise exception 'unavailable'; end if;
+  if not found or p_actor is null or l.seller_id<>p_actor then raise exception 'unavailable'; end if;
   select * into o from public.market_offers where id=p_offer and tenant_slug=p_tenant for update;
   select * into d from public.market_manual_postage_deals where offer_id=p_offer and tenant_slug=p_tenant;
   if found then return d.state; end if;
+  if o.id is null or o.amount_cents is null then raise exception 'missing offer'; end if;
   if o.status<>'pending' or o.expires_at<=stamp or o.buyer_id=l.seller_id or o.offer_type<>'cash' or o.amount_cents<2500
     or l.status<>'active' or l.locked_buyer_id is not null or l.listing_type not in ('sell','collection','vault') or (not o.manual_buy_now and l.accepts_offers is not true)
     or (o.manual_buy_now and (l.listing_type<>'sell' or o.amount_cents is distinct from l.price_cents))
@@ -84,15 +85,17 @@ returns jsonb language plpgsql set search_path='' as $$
 declare d public.market_manual_postage_deals%rowtype; l public.market_listings%rowtype; k text; old_stage text; next_stage text; now_ms bigint:=floor(extract(epoch from clock_timestamp())*1000);
 begin
   select * into d from public.market_manual_postage_deals where offer_id=p_offer and tenant_slug=p_tenant;
-  if not found or p_actor not in (d.buyer_id,d.seller_id) then raise exception 'unavailable'; end if;
+  if not found or p_actor is null or p_actor not in (d.buyer_id,d.seller_id) then raise exception 'unavailable'; end if;
   select * into l from public.market_listings where id=d.listing_id and tenant_slug=p_tenant for update;
   select * into d from public.market_manual_postage_deals where offer_id=p_offer and tenant_slug=p_tenant for update;
   if l.locked_buyer_id is distinct from d.buyer_id or l.locked_at is distinct from d.locked_at then raise exception 'reservation unavailable'; end if;
-  if (d.state->>'revision')::integer<>p_expected or (p_next->>'revision')::integer<>p_expected+1 then raise exception 'stale revision'; end if;
+  if p_expected is null or (d.state->>'revision')::integer is distinct from p_expected or (p_next->>'revision')::integer is distinct from p_expected+1 then raise exception 'stale revision'; end if;
   foreach k in array array['policy','tenant','id','offerId','listingId','buyerId','sellerId','itemCents','platformFeeCents','feePolicy','reservationExpiresAt'] loop
     if p_next->k is distinct from d.state->k then raise exception 'immutable terms'; end if;
   end loop;
   old_stage:=d.state->>'stage'; next_stage:=p_next->>'stage';
+  if next_stage is null or old_stage is null or d.state->>'deadline' is null or
+      (next_stage<>'expired' and p_next->>'deadline' is null) then raise exception 'incomplete transition'; end if;
   if next_stage='expired' and old_stage in ('destination','quote','tax','payment') and (d.state->>'deadline')::bigint<=now_ms then
     update public.market_manual_postage_deals set state=p_next,address_ciphertext=null where offer_id=p_offer;
     update public.market_listings set locked_buyer_id=null,locked_at=null where id=d.listing_id and tenant_slug=p_tenant;
@@ -113,8 +116,8 @@ begin
   update public.market_manual_postage_deals set state=p_next,address_ciphertext=case when p_next#>>'{destination,addressRef}' is null then null else coalesce(p_address,address_ciphertext) end where offer_id=p_offer;
   return p_next;
 end $$;
-revoke all on function public.market_manual_reserve(text,uuid,uuid,integer) from public,anon,authenticated;
-revoke all on function public.market_manual_advance(text,uuid,uuid,integer,jsonb,text) from public,anon,authenticated;
+revoke all on function public.market_manual_reserve(text,uuid,uuid,integer) from public,anon,authenticated,service_role;
+revoke all on function public.market_manual_advance(text,uuid,uuid,integer,jsonb,text) from public,anon,authenticated,service_role;
 grant execute on function public.market_manual_reserve(text,uuid,uuid,integer) to service_role;
 grant execute on function public.market_manual_advance(text,uuid,uuid,integer,jsonb,text) to service_role;
 
@@ -138,5 +141,5 @@ begin
  values(oid,p_tenant,p_listing,p_buyer,'cash',l.price_cents,'pending',clock_timestamp()+interval '24 hours','manual-v1',true);
  return public.market_manual_reserve(p_tenant,oid,l.seller_id,fee);
 end $$;
-revoke all on function public.market_manual_buy_now(text,uuid,uuid) from public,anon,authenticated;
+revoke all on function public.market_manual_buy_now(text,uuid,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.market_manual_buy_now(text,uuid,uuid) to service_role;

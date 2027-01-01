@@ -20,7 +20,7 @@ create table public.market_manual_payment_events (
 );
 alter table public.market_manual_payment_orders enable row level security;
 alter table public.market_manual_payment_events enable row level security;
-revoke all on public.market_manual_payment_orders, public.market_manual_payment_events from public,anon,authenticated;
+revoke all on public.market_manual_payment_orders, public.market_manual_payment_events from public,anon,authenticated,service_role;
 grant select,insert,update on public.market_manual_payment_orders to service_role;
 grant select,insert on public.market_manual_payment_events to service_role;
 
@@ -40,7 +40,9 @@ begin
    if o.confirmed_revision=p_revision and o.total_cents=p_total and o.status='pending_payment' and o.expires_at>clock_timestamp() then return s; end if;
    raise exception 'already confirmed or unavailable';
  end if;
- if s->>'stage'<>'payment' or (s->>'revision')::integer<>p_revision or (s->>'totalCents')::integer is distinct from p_total
+ if s->>'stage' is distinct from 'payment' or p_revision is null or (s->>'revision')::integer is distinct from p_revision
+ or s->>'deadline' is null or s#>>'{rate,expiresAt}' is null or s#>>'{tax,expiresAt}' is null
+ or nullif(btrim(s#>>'{destination,addressRef}'),'') is null or nullif(btrim(s#>>'{tax,calculationId}'),'') is null or (s->>'totalCents')::integer is distinct from p_total
  or (s->>'deadline')::bigint<now_ms+31*60*1000 or (s#>>'{rate,expiresAt}')::bigint<now_ms+31*60*1000
  or (s#>>'{tax,expiresAt}')::bigint<now_ms+31*60*1000
  or s#>>'{tax,addressRef}' is distinct from s#>>'{destination,addressRef}' or d.address_ciphertext is null
@@ -64,7 +66,7 @@ begin
  select * into d from public.market_manual_postage_deals where tenant_slug=p_tenant and offer_id=p_offer for update;
  if not found then raise exception 'unavailable'; end if;
  select * into o from public.market_manual_payment_orders where tenant_slug=p_tenant and id=p_order and offer_id=p_offer for update;
- if not found or o.status<>'pending_payment' or p_session is null or p_session not like 'cs_test_%' or (o.session_id is not null and o.session_id<>p_session) then raise exception 'unavailable'; end if;
+ if not found or o.status<>'pending_payment' or p_session is null or p_session !~ '^cs_test_[A-Za-z0-9]+$' or (o.session_id is not null and o.session_id<>p_session) then raise exception 'unavailable'; end if;
  s:=d.state||jsonb_build_object('sessionId',p_session);
  update public.market_manual_payment_orders set session_id=p_session where id=p_order;
  update public.market_manual_postage_deals set state=s where offer_id=p_offer;
@@ -82,7 +84,7 @@ begin
  select * into l from public.market_listings where tenant_slug=p_tenant and id=d.listing_id for update;
  select * into d from public.market_manual_postage_deals where tenant_slug=p_tenant and offer_id=p_offer for update;
  select * into o from public.market_manual_payment_orders where tenant_slug=p_tenant and id=p_order and offer_id=p_offer for update;
- if not found or o.session_id is distinct from p_session or p_session is null or p_session not like 'cs_test_%' or o.total_cents is distinct from p_total or p_event is null then raise exception 'mismatch'; end if;
+ if not found or o.session_id is distinct from p_session or p_session is null or p_session !~ '^cs_test_[A-Za-z0-9]+$' or o.total_cents is distinct from p_total or p_event is null then raise exception 'mismatch'; end if;
  s:=d.state;
  select * into prior from public.market_manual_payment_events where event_id=p_event;
  if found then
@@ -91,7 +93,7 @@ begin
  end if;
  if p_kind='paid' then
    if o.payment_id=p_payment and o.tax_transaction_id=p_tax_ref and o.status in ('paid','shipped','delivered','completed','refunded','disputed') then return s; end if;
-   if o.status<>'pending_payment' or p_payment is null or p_payment not like 'pi_%' or p_tax_ref is null or p_tax_ref not like 'tax_%' or l.locked_buyer_id is distinct from d.buyer_id or l.locked_at is distinct from d.locked_at then raise exception 'payment requires review'; end if;
+   if o.status<>'pending_payment' or p_payment is null or p_payment !~ '^pi_[A-Za-z0-9]+$' or p_tax_ref is null or p_tax_ref !~ '^tax_[A-Za-z0-9_]+$' or l.locked_buyer_id is distinct from d.buyer_id or l.locked_at is distinct from d.locked_at then raise exception 'payment requires review'; end if;
    update public.market_manual_payment_orders set status='paid',payment_id=p_payment,tax_transaction_id=p_tax_ref where id=p_order;
    s:=s||jsonb_build_object('stage','paid','paymentId',p_payment,'revision',(s->>'revision')::integer+1);
  elsif p_kind='expired' then
@@ -101,7 +103,7 @@ begin
    s:=s||jsonb_build_object('stage','expired','revision',(s->>'revision')::integer+1);
  elsif p_kind='refunded' or p_kind='disputed' then
    if o.status=p_kind and o.payment_id=p_payment then return s; end if;
-   if o.status not in ('paid','shipped','delivered','completed','disputed') or o.payment_id is distinct from p_payment or (p_kind='refunded' and (p_tax_ref is null or p_tax_ref not like 'tax_%')) then raise exception 'refund/dispute requires review'; end if;
+   if o.status not in ('paid','shipped','delivered','completed','disputed') or o.payment_id is distinct from p_payment or (p_kind='refunded' and (p_tax_ref is null or p_tax_ref !~ '^tax_[A-Za-z0-9_]+$')) then raise exception 'refund/dispute requires review'; end if;
    update public.market_manual_payment_orders set status=p_kind,tax_reversal_id=case when p_kind='refunded' then p_tax_ref else tax_reversal_id end where id=p_order;
    s:=s||jsonb_build_object('stage',p_kind,'revision',(s->>'revision')::integer+1);
  else raise exception 'unsupported event'; end if;
@@ -122,7 +124,7 @@ begin
  select * into d from public.market_manual_postage_deals where tenant_slug=p_tenant and offer_id=p_offer for update;
  select * into o from public.market_manual_payment_orders where tenant_slug=p_tenant and offer_id=p_offer for update;
  s:=d.state;
- if not found or o.payment_id is null or (s->>'revision')::integer<>p_revision or l.locked_buyer_id is distinct from d.buyer_id or l.locked_at is distinct from d.locked_at then raise exception 'unavailable'; end if;
+ if not found or o.payment_id is null or p_revision is null or (s->>'revision')::integer is distinct from p_revision or l.locked_buyer_id is distinct from d.buyer_id or l.locked_at is distinct from d.locked_at then raise exception 'unavailable'; end if;
  if p_action='ship' and p_actor=d.seller_id and o.status='paid' and p_tracking ~ '^[A-Za-z0-9-]{6,60}$' then
    next_stage:='shipped'; s:=s||jsonb_build_object('tracking',jsonb_build_object('carrier',s#>>'{rate,carrier}','number',p_tracking));
  elsif p_action='receipt' and p_actor=d.buyer_id and o.status in ('shipped','delivered') then
@@ -136,7 +138,7 @@ begin
  return s;
 end $$;
 
-revoke all on function public.market_manual_prepare_payment(text,uuid,uuid,integer,integer), public.market_manual_attach_session(text,uuid,uuid,text), public.market_manual_provider_event(text,uuid,uuid,text,text,text,text,integer,text), public.market_manual_fulfill(text,uuid,uuid,integer,text,text) from public,anon,authenticated;
+revoke all on function public.market_manual_prepare_payment(text,uuid,uuid,integer,integer), public.market_manual_attach_session(text,uuid,uuid,text), public.market_manual_provider_event(text,uuid,uuid,text,text,text,text,integer,text), public.market_manual_fulfill(text,uuid,uuid,integer,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.market_manual_prepare_payment(text,uuid,uuid,integer,integer), public.market_manual_attach_session(text,uuid,uuid,text), public.market_manual_provider_event(text,uuid,uuid,text,text,text,text,integer,text), public.market_manual_fulfill(text,uuid,uuid,integer,text,text) to service_role;
 
 create function public.market_manual_expire_unpaid(p_tenant text,p_limit integer default 50)
@@ -158,5 +160,5 @@ begin
   end;
  end loop; return count_expired;
 end $$;
-revoke all on function public.market_manual_expire_unpaid(text,integer) from public,anon,authenticated;
+revoke all on function public.market_manual_expire_unpaid(text,integer) from public,anon,authenticated,service_role;
 grant execute on function public.market_manual_expire_unpaid(text,integer) to service_role;

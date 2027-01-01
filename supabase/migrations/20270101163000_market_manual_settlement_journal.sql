@@ -73,6 +73,26 @@ begin
  then raise exception 'binding changed'; end if;
  if p_request is null then
    prior:=case p_operation when 'reversal' then 'transfer' when 'refund' then 'reversal' when 'tax_reversal' then 'refund' end;
+   -- A verified refund webhook already reversed tax. Journal that exact
+   -- reference under the order lock. Never issue a second provider request.
+   if p_operation='tax_reversal' and o.status='refunded' and o.tax_reversal_id ~ '^tax_[A-Za-z0-9_]+$'
+      and exists(select from public.market_manual_payment_events where order_id=o.id and kind='refunded')
+      and exists(select from public.market_manual_settlement_events where order_id=o.id and operation='refund' and phase='confirmed') then
+     select request_id into token from public.market_manual_settlement_events
+       where order_id=o.id and operation='tax_reversal' and phase='claim';
+     if not found then
+       token:=gen_random_uuid();
+       insert into public.market_manual_settlement_events(order_id,operation,phase,request_id,cents)
+       values(o.id,p_operation,'claim',token,p_cents);
+     end if;
+     insert into public.market_manual_settlement_events(order_id,operation,phase,request_id,cents,provider_ref)
+       values(o.id,p_operation,'confirmed',token,p_cents,o.tax_reversal_id)
+       on conflict(order_id,operation,phase) do nothing;
+     if not exists(select from public.market_manual_settlement_events where order_id=o.id and operation=p_operation
+       and phase='confirmed' and provider_ref=o.tax_reversal_id and request_id=token)
+       then raise exception 'conflicting tax reversal'; end if;
+     return null;
+   end if;
    if o.status<>'completed' or (prior is not null and not exists(
     select from public.market_manual_settlement_events where order_id=o.id and operation=prior and phase='confirmed'
    )) then raise exception 'blocked pending reconciliation'; end if;

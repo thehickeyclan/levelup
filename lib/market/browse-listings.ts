@@ -1,7 +1,8 @@
+import { displayCover } from './display-cover';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchSellerPublicMetaBatch, sellerFallbackDisplayName } from '@/lib/market/seller';
 import {
-  MARKET_LISTING_IMAGE_FIELDS,
+  MARKET_LISTING_IMAGE_FIELDS_WITH_ID,
   primaryListingImageUrl,
   storyImages,
 } from '@/lib/market/listing-images';
@@ -35,6 +36,7 @@ export type MarketBrowseListing = {
   accepts_offers: boolean;
   ai_assisted: boolean;
   primary_image_url: string | null;
+  display_cover_url?: string | null;
   story_images?: string[];
   seller_id: string;
   seller_name: string;
@@ -83,21 +85,21 @@ export type BrowseListingQueryOptions = {
 const BROWSE_SELECT_WITH_RARITY = `
   id, title, brand, model, size, condition, wear_state, colorway, color_family, rarity, price_cents,
   listing_type, open_to_trade, accepts_offers, seller_id, created_at, views_count,
-  market_listing_images(${MARKET_LISTING_IMAGE_FIELDS}),
+  market_listing_images(${MARKET_LISTING_IMAGE_FIELDS_WITH_ID}),
   market_ai_analysis(analyzed_at)
 `;
 
 const BROWSE_SELECT_WITH_COLOR_FAMILY = `
   id, title, brand, model, size, condition, wear_state, colorway, color_family, price_cents,
   listing_type, open_to_trade, accepts_offers, seller_id, created_at, views_count,
-  market_listing_images(${MARKET_LISTING_IMAGE_FIELDS}),
+  market_listing_images(${MARKET_LISTING_IMAGE_FIELDS_WITH_ID}),
   market_ai_analysis(analyzed_at)
 `;
 
 const BROWSE_SELECT_LEGACY = `
   id, title, brand, model, size, condition, wear_state, colorway, price_cents,
   listing_type, open_to_trade, seller_id, created_at, views_count,
-  market_listing_images(${MARKET_LISTING_IMAGE_FIELDS}),
+  market_listing_images(${MARKET_LISTING_IMAGE_FIELDS_WITH_ID}),
   market_ai_analysis(analyzed_at)
 `;
 
@@ -192,7 +194,7 @@ export async function fetchMarketBrowseListings(
     }
   }
 
-  return rows.map((row) => {
+  return Promise.all(rows.map(async (row) => {
     const ai = row.market_ai_analysis;
     const aiRow = Array.isArray(ai) ? ai[0] : ai;
     const colorway = typeof row.colorway === 'string' ? row.colorway.trim() || null : null;
@@ -219,6 +221,7 @@ export async function fetchMarketBrowseListings(
           : Boolean(row.accepts_offers),
       ai_assisted: Boolean(aiRow?.analyzed_at),
       primary_image_url: primaryListingImageUrl(row.market_listing_images),
+      display_cover_url: await displayCover(tenantSlug, row.id, row.market_listing_images),
       story_images: storyImages(row.market_listing_images),
       seller_id: row.seller_id,
       seller_name: sellerNames.get(row.seller_id) ?? sellerFallbackDisplayName(row.seller_id as string),
@@ -227,7 +230,7 @@ export async function fetchMarketBrowseListings(
       heart_count: heartCounts.get(row.id) ?? 0,
       rarity: normalizeMarketRarity(row.rarity ?? null),
     };
-  });
+  }));
 }
 
 export const BROWSE_US_SIZES: number[] = (() => {

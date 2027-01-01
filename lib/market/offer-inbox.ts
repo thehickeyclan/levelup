@@ -19,6 +19,7 @@ export type Offer = {
   type: 'trade' | 'cash' | 'cash_and_trade';
   amount: number | null;
   message: string | null;
+  manualJourney?: boolean;
   quoteRequired?: boolean;
   feeVersion?: SaleFeeVersion;
   thread: string | null;

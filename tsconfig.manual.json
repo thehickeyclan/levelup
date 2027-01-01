@@ -1,0 +1,1 @@
+{"extends":"./tsconfig.json","include":["app/(market)/market/manual-postage/**/*.tsx","lib/market/manual/*.ts","app/api/market/manual-postage/**/*.ts"],"compilerOptions":{"incremental":false}}

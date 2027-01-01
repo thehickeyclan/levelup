@@ -173,7 +173,7 @@ function Card({
               timeZone: 'America/New_York',
             })}
           </time>
-        ) : o.quoteRequired ? (<span>Private proposal · Shipping quote required</span>) : pending && incoming && o.type === 'cash' ? (
+        ) : o.manualJourney ? <span>Tracked shipping · See order status</span> : o.quoteRequired ? (<span>Private proposal · Shipping quote required</span>) : pending && incoming && o.type === 'cash' ? (
           <span>
             Item proceeds <b>{dollars(fee.payoutCents)}</b> · {o.pair.shipping_cents > 0 ? "+" + dollars(o.pair.shipping_cents) + " buyer-paid postage" : "No postage collected (original terms)"}
           </span>
@@ -181,11 +181,12 @@ function Card({
           <span>{incoming ? 'You receive cash' : 'You add cash'}</span>
         ) : null}
       </div>
-      {o.quoteRequired && pending && <p>{privateProposalNotice(incoming?'seller':'buyer')}</p>}
+      {!o.manualJourney && o.quoteRequired && pending && <p>{privateProposalNotice(incoming?'seller':'buyer')}</p>}
       {o.quoteRequired && incoming && o.type==='cash' && <p>Platform fee ({Math.round(fee.rate*100)}%{o.feeVersion===NEW_SALE_FEE_VERSION?', processing included':''}) −{dollars(fee.feeCents)} · Item proceeds {dollars(fee.payoutCents)}</p>}
       {o.message && <p className="go-note">{o.message}</p>}
       <ProposalStatus o={o} pending={pending} message={act('message')} />
-      {pending && incoming && (
+      {o.manualJourney&&<Link className="go-main" href={`/market/manual-postage/${o.id}`}>Shipping and payment</Link>}
+      {!o.manualJourney && pending && incoming && (
         <>
           {!o.quoteRequired && !canAccept(o, now) && <p>This pair is unavailable. Refresh before accepting.</p>}
           <div className="go-actions">
@@ -203,7 +204,7 @@ function Card({
           </div>
         </>
       )}
-      {pending && !incoming && (
+      {!o.manualJourney && pending && !incoming && (
         <div className="go-actions">
           {o.pair.status === 'active' && (
             <button className="go-alt" onClick={act('revise')}>

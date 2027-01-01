@@ -44,7 +44,13 @@ declare l public.market_listings%rowtype; floor_cents integer;
 begin
  if new.tenant_slug is distinct from 'guild' or new.offer_type is distinct from 'cash' then return new; end if;
  select * into l from public.market_listings where tenant_slug=new.tenant_slug and id=new.listing_id for update;
- if not found then raise exception 'GUILD_CASH_OFFER_UNAVAILABLE'; end if;
+ -- Recheck after acquiring the same lock used by reservation, listing edits, and minimum writes.
+ if not found or l.status is distinct from 'active' or l.locked_buyer_id is not null
+    or l.seller_id is null or l.seller_id is not distinct from new.buyer_id
+    or l.listing_type is null or l.listing_type not in ('sell','collection','vault')
+    or (l.listing_type = 'collection' and l.accepts_offers is false)
+    or (l.listing_type = 'sell' and l.price_cents is not null and (l.price_cents <= 0 or l.accepts_offers is false))
+ then raise exception 'GUILD_CASH_OFFER_UNAVAILABLE'; end if;
  select minimum_cents into floor_cents from public.guild_private_minimum_offers where tenant_slug=new.tenant_slug and listing_id=new.listing_id and seller_id=l.seller_id;
  if floor_cents is not null and (new.amount_cents is null or new.amount_cents<floor_cents) then raise exception 'GUILD_CASH_OFFER_UNAVAILABLE'; end if;
  -- Match existing lazy expiry only after eligibility, in the same transaction.

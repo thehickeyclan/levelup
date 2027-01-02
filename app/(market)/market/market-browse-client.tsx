@@ -3,7 +3,7 @@
 import { FeaturedShoes } from '@/components/market/featured-shoes';
 import { rememberBrowse, useBrowseRestore } from '@/lib/market/browse-return';
 import { searchSize, sizeSuffix } from '@/apps/mobile/lib/market-intent';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useStock } from '@/apps/mobile/lib/use-stock';
@@ -56,10 +56,15 @@ export function MarketBrowseClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [anchorTop, setAnchorTop] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const size = searchParams.get('size') || '';
   const preferredSize = searchSize(query, size);
   function updateQuery(value: string) {
+    if (Boolean(query.trim()) !== Boolean(value.trim())) {
+      setAnchorTop(window.scrollY > 0 ? searchInput.current?.getBoundingClientRect().top ?? null : null);
+    }
     setQuery(value);
     // Back from a listing should restore the search without a server request per keystroke.
     const url = new URL(window.location.href);
@@ -68,6 +73,16 @@ export function MarketBrowseClient({
     window.history.replaceState(null, '', url);
   }
   useEffect(() => setQuery(initialQuery), [initialQuery]);
+
+  // When the rail changes above a scrolled search, keep the caret in place
+  // before paint. At the top, let the rail collapse without scrolling the page.
+  const searching = Boolean(query.trim());
+  useLayoutEffect(() => {
+    const input = searchInput.current;
+    if (anchorTop === null || !input || document.activeElement !== input) return;
+    const delta = input.getBoundingClientRect().top - anchorTop;
+    if (delta) window.scrollBy({ top: delta, behavior: 'instant' });
+  }, [anchorTop, searching]);
 
   const [reel, setReel] = useState<MarketReel | null>(null);
   const [sheet, setSheet] = useState<'post' | 'help' | null>(null);
@@ -315,6 +330,13 @@ export function MarketBrowseClient({
             <button className="gm-post" onClick={() => setSheet('post')}><Plus size={17} /> Sell</button>
           </div>
         </div>
+        {type === 'all' && (
+          <div inert={hasActiveFilters} className={`grid ${anchorTop === null ? 'motion-safe:transition-[grid-template-rows] motion-safe:duration-150' : ''} ${hasActiveFilters ? 'invisible grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}>
+            <div className="min-h-0 overflow-hidden">
+              <FeaturedShoes listings={initialListings} />
+            </div>
+          </div>
+        )}
         {signedIn && <MarketSubNav browseOnly />}
         {notice && <p role="status">{notice}</p>}
         {giveawayOpen && (
@@ -325,9 +347,12 @@ export function MarketBrowseClient({
         <div className="flex items-center gap-2 mt-2">
           <div className="gm-search flex-1 min-w-0 !mt-0">
             <Search size={19} className="shrink-0" />
-            <input aria-label="Search wrestling shoes" type="search" value={query}
+            <input ref={searchInput} aria-label="Search wrestling shoes" type="search" value={query}
               onChange={e=>updateQuery(e.target.value)} placeholder="Search shoes, brands or sizes" />
-            {query && <button onClick={()=>updateQuery('')} aria-label="Clear search"><X size={18}/></button>}
+            {query && <button aria-label="Clear search" onClick={() => {
+              searchInput.current?.focus({ preventScroll: true });
+              updateQuery('');
+            }}><X size={18}/></button>}
           </div>
           <MarketFilters type={type} brand={brand} color={color} size={size} condition={conditionMatch}
             minPrice={minPrice} maxPrice={maxPrice} browseBrands={browseBrands}
@@ -341,7 +366,6 @@ export function MarketBrowseClient({
               router.replace(p.size ? `/market?${p}` : '/market',{scroll:false});
             }}/>
         </div>
-        {type === 'all' && !hasActiveFilters && <FeaturedShoes listings={initialListings} />}
         <div className="gm-feedhead flex-wrap">
           <h2>
             {savedOnly

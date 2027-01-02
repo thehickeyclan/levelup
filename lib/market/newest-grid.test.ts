@@ -26,13 +26,13 @@ const pairs = [
   { id: 'trade', listing_type: 'trade', price_cents: null, created_at: '2027-01-02T00:00:00Z' },
 ].map(p => ({ ...p, brand: 'Test', model: 'Pair', size: 10 }));
 
-function grid(signedIn: boolean, search = '', loaded = false) {
+function grid(signedIn: boolean, search = '', loaded = false, rows = pairs) {
   state.search = search;
-  state.rows = loaded ? pairs : undefined;
+  state.rows = loaded ? rows : undefined;
   vi.stubGlobal('React', React);
   try {
     const markup = renderToStaticMarkup(React.createElement(MarketBrowseClient, {
-      signedIn, initialListings: pairs as React.ComponentProps<typeof MarketBrowseClient>['initialListings'],
+      signedIn, initialListings: rows as React.ComponentProps<typeof MarketBrowseClient>['initialListings'],
     }));
     return markup.match(/\[(?:sale|trade|offer)\]/g);
   } finally { vi.unstubAllGlobals(); }
@@ -49,4 +49,15 @@ describe('Market grid order', () => {
     expect(grid(false, 'type=' + type)).toEqual([type === 'buy' ? '[sale]' : '[trade]']);
     expect(new URLSearchParams(state.request).get('type')).toBe(type);
   });
+});
+
+it.each([false, true])('orders a restored shoe by publication, ignores edit time (signed in: %s)', signedIn => {
+  const fixture = pairs.map((pair, index) => ({
+    ...pair, last_published_at: index === 0 ? '2027-01-04T00:00:00.000002Z' :
+      index === 1 ? '2027-01-04T00:00:00.000001Z' : null,
+    updated_at: index === 2 ? '2027-01-05T00:00:00Z' : null,
+  }));
+  for (const loaded of [false, true]) {
+    expect(grid(signedIn, '', loaded, fixture)).toEqual(['[sale]', '[offer]', '[trade]']);
+  }
 });

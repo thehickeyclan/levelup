@@ -15,7 +15,7 @@ import {
   type MarketReel,
 } from '@/components/market/market-stories';
 import { storyReels, isCollection, canTrade, takesOffers, photos, isRare } from '@/apps/mobile/lib/market-stories';
-import { marketStockType } from '@/apps/mobile/lib/market-home';
+import { latestPairs, marketStockType } from '@/apps/mobile/lib/market-home';
 import { buyNow, matchesText } from '@/lib/market/discovery';
 import { Button } from '@/components/ui/button';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
@@ -276,7 +276,7 @@ export function MarketBrowseClient({
       return true;
     });
 
-    return sortListingsByNewest(result);
+    return type === 'all' ? latestPairs(result) : sortListingsByNewest(result);
   }, [
     sourceListings,
     stock.rows,

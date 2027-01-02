@@ -20,7 +20,8 @@ export async function GET(req: Request) {
   const db = marketServer(ctx.tenant.slug),
     tenant = ctx.tenant.slug;
   const { words, size } = stockTerms(term);
-  let q = db.from('market_stock').select('id,sizes').eq('tenant_slug', tenant);
+  const latest = tenant === 'guild' && type === 'latest';
+  let q = db.from(latest ? 'guild_market_stock' : 'market_stock').select('id,sizes').eq('tenant_slug', tenant);
   for (const part of words) {
     const aliases = modelAliases(part, words);
     q = aliases.length
@@ -48,6 +49,7 @@ export async function GET(req: Request) {
         ? q.in('wear_state', ['bnib', 'new_no_box'])
         : q.eq('condition', condition);
   if (!type || type === 'all') q = q.order('buy', { ascending: false, nullsFirst: false });
+  if (latest) q = q.order('last_published_at', { ascending: false, nullsFirst: false });
   let stage: 'stock' | 'listings' = 'stock';
   try {
     const { data, error } = await q

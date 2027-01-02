@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getTenantByDomain } from '@/config/tenants';
+import { adultCoachBirthDate } from '@/apps/mobile/lib/coach-birth-date';
 import { hasMinPhoneDigits } from '@/lib/phone';
 import {
   buildCoachApplicationAthleteInsert,
@@ -57,6 +58,14 @@ export async function POST(req: NextRequest) {
     // Validate required fields
     if (!firstName || !lastName || !email || !phone || !dateOfBirth || !coachType || !school || !password) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    }
+
+    const normalizedBirthDate = adultCoachBirthDate(dateOfBirth);
+    if (!normalizedBirthDate) {
+      return NextResponse.json({ error: 'Coaches must be at least 18. Enter a valid date of birth.' }, { status: 400 });
+    }
+    if (body.agreesToTerms !== true) {
+      return NextResponse.json({ error: 'Read and accept the current coach agreement to continue.' }, { status: 400 });
     }
 
     if (!hasMinPhoneDigits(String(phone))) {
@@ -140,7 +149,7 @@ export async function POST(req: NextRequest) {
         coachType,
         weightClass: weightClass || null,
         bio: String(bio || '').trim() || `${firstName} coaches wrestlers through The Guild.`,
-        dateOfBirth,
+        dateOfBirth: normalizedBirthDate,
         payoutMethod: resolvedPayoutMethod,
         venmoHandle: venmoHandle ?? null,
         zelleContact: zelleContact ?? null,

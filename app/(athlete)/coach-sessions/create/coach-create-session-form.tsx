@@ -630,6 +630,7 @@ export function CoachCreateSessionForm({
                         min={sessionType === 'private' ? 1 : 2}
                         max={sessionType === 'partner' ? 2 : sessionType === 'private' ? 1 : 12}
                         value={maxParticipants}
+                        disabled={sessionType !== 'small_group'}
                         onChange={(e) => setMaxParticipants(Number(e.target.value) || 1)}
                       />
                     </div>

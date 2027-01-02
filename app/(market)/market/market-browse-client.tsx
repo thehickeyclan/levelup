@@ -56,6 +56,7 @@ export function MarketBrowseClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get('q') || '';
+  const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(initialQuery);
   const size = searchParams.get('size') || '';
   const preferredSize = searchSize(query, size);
@@ -315,6 +316,13 @@ export function MarketBrowseClient({
             <button className="gm-post" onClick={() => setSheet('post')}><Plus size={17} /> Sell</button>
           </div>
         </div>
+        {type === 'all' && (
+          <div inert={hasActiveFilters} className={`grid motion-safe:transition-[grid-template-rows] motion-safe:duration-150 ${hasActiveFilters ? 'invisible grid-rows-[0fr]' : 'grid-rows-[1fr]'}`}>
+            <div className="min-h-0 overflow-hidden">
+              <FeaturedShoes listings={initialListings} />
+            </div>
+          </div>
+        )}
         {signedIn && <MarketSubNav browseOnly />}
         {notice && <p role="status">{notice}</p>}
         {giveawayOpen && (
@@ -325,9 +333,12 @@ export function MarketBrowseClient({
         <div className="flex items-center gap-2 mt-2">
           <div className="gm-search flex-1 min-w-0 !mt-0">
             <Search size={19} className="shrink-0" />
-            <input aria-label="Search wrestling shoes" type="search" value={query}
+            <input ref={searchInput} aria-label="Search wrestling shoes" type="search" value={query}
               onChange={e=>updateQuery(e.target.value)} placeholder="Search shoes, brands or sizes" />
-            {query && <button onClick={()=>updateQuery('')} aria-label="Clear search"><X size={18}/></button>}
+            {query && <button aria-label="Clear search" onClick={() => {
+              searchInput.current?.focus({ preventScroll: true });
+              updateQuery('');
+            }}><X size={18}/></button>}
           </div>
           <MarketFilters type={type} brand={brand} color={color} size={size} condition={conditionMatch}
             minPrice={minPrice} maxPrice={maxPrice} browseBrands={browseBrands}
@@ -341,7 +352,6 @@ export function MarketBrowseClient({
               router.replace(p.size ? `/market?${p}` : '/market',{scroll:false});
             }}/>
         </div>
-        {type === 'all' && !hasActiveFilters && <FeaturedShoes listings={initialListings} />}
         <div className="gm-feedhead flex-wrap">
           <h2>
             {savedOnly

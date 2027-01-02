@@ -1,6 +1,8 @@
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { fetchStorefront } from './fetch-storefront';
+vi.mock('./fetch-storefront', () => ({ fetchStorefront: vi.fn() }));
 import { MarketHome } from '@/components/home/market-home';
 import { CoachesLanding } from '@/components/coaches/coaches-landing';
 import { fetchLandingContent } from './fetch-home-reviews';
@@ -10,7 +12,8 @@ vi.mock('@/components/home/parent-reviews-carousel', () => ({ ParentReviewsCarou
 const pair = { id: 'pair-1', image: '/shoe.jpg', name: 'Nike Tawa', size: '9M', label: '$95' };
 
 async function renderPage(home: boolean, shoes: typeof pair[]) {
-  vi.mocked(fetchLandingContent).mockResolvedValueOnce({
+  if (home) vi.mocked(fetchStorefront).mockResolvedValueOnce({ brands: [], featured: shoes, latest: [] });
+  else vi.mocked(fetchLandingContent).mockResolvedValueOnce({
     reviews: [], stats: { coachCount: 0, sessionCount: 0 }, shoes,
   });
   const Page = home ? MarketHome : CoachesLanding;
@@ -50,9 +53,7 @@ describe('Guild homepage', () => {
   it('shows real coach links after shopping, with a live count and public browsing for guests', async () => {
     const coaches = ['a', 'b', 'c'].map(id => ({ id, first_name: 'Coach', last_name: id, school: null, photo_url: '/coach.jpg' }));
     for (const guest of [true, false]) {
-      vi.mocked(fetchLandingContent).mockResolvedValueOnce({
-        reviews: [], stats: { coachCount: 0, sessionCount: 0 }, shoes: [pair],
-      });
+      vi.mocked(fetchStorefront).mockResolvedValueOnce({ brands: [], featured: [], latest: [pair] });
       const html = renderToStaticMarkup(await MarketHome({
         tenant: 'guild', preview: Promise.resolve({ coaches, total: 12 }), guest,
       }));

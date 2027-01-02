@@ -11,9 +11,15 @@ describe('Guild mobile app shell',()=>{
   it('keeps one search, no mode rail, story discovery and private hub on browse',()=>{const s=src('app/(market)/market/market-browse-client.tsx');expect(s).toContain('<MarketSubNav browseOnly');expect(s).not.toContain('hidden md:block"><StoryRail');expect(s).toContain('stories={reels.length');expect(s).toContain('openPair');expect(s).toContain('rememberBrowse');expect(s).toContain('applyFilters={(values,saved)');const f=src('components/market/market-filters.tsx');expect(f).not.toContain('gm-mode-row');expect(f).toContain("key: 'type', label: 'Availability'");expect(f).toContain('DialogTrigger asChild');expect(f).toContain('Show results');});
   it('puts the four Home actions ahead of the photo rail in keyboard and mobile reading order',()=>{
     const web=src('components/home/guild-home-content.tsx');
-    for(const action of ['/market','/market/listing/new','/market?type=trade','/market/my-listings']) expect(web.indexOf(`href="${action}"`)).toBeLessThan(web.indexOf('<ShoeCarousel'));
-    expect(web).toContain('md:col-start-1 md:row-start-3');
-    expect(web).toContain('md:col-start-2 md:row-span-3 md:row-start-1');
+    const rail = web.indexOf('{featured.map(');
+    expect(rail).toBeGreaterThan(0);
+    for (const action of ['/market','/market/listing/new','/market?type=trade','/market/my-listings']) {
+      const at = web.indexOf('href="' + action + '"');
+      expect(at).toBeGreaterThan(0);
+      expect(at).toBeLessThan(rail);
+    }
+    expect(rail).toBeLessThan(web.indexOf('{latest.map('));
+    expect(web.indexOf('{latest.map(')).toBeLessThan(web.indexOf('<TrainingPreview'));
   });
   it('shares nav clearance with content and footer, including iOS insets and focused scrolling',()=>{
     const css=src('components/guild-mobile-shell.css');

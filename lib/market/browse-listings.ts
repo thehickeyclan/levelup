@@ -41,6 +41,7 @@ export type MarketBrowseListing = {
   seller_id: string;
   seller_name: string;
   created_at: string;
+  last_published_at?: string | null;
   views_count: number;
   heart_count: number;
   rarity: MarketRarity | null;
@@ -62,6 +63,7 @@ type ListingRow = {
   accepts_offers?: boolean;
   seller_id: string;
   created_at: string;
+  last_published_at?: string | null;
   views_count: number;
   rarity?: string | null;
   market_listing_images:
@@ -116,11 +118,14 @@ export async function fetchMarketBrowseListings(
   const runQuery = async (select: string) => {
     let q = supabase
       .from('market_listings')
-      .select(select)
+      .select(tenantSlug === 'guild' ? select + ',last_published_at' : select)
       .eq('tenant_slug', tenantSlug)
       .eq('status', 'active')
-      .is('locked_buyer_id', null)
-      .order('created_at', { ascending: false })
+      .is('locked_buyer_id', null);
+    if (tenantSlug === 'guild' && !collectorsOnly) {
+      q = q.order('last_published_at', { ascending: false, nullsFirst: false });
+    }
+    q = q.order('created_at', { ascending: false })
       .order('id')
       .limit(limit);
 
@@ -226,6 +231,7 @@ export async function fetchMarketBrowseListings(
       seller_id: row.seller_id,
       seller_name: sellerNames.get(row.seller_id) ?? sellerFallbackDisplayName(row.seller_id as string),
       created_at: row.created_at,
+      last_published_at: row.last_published_at,
       views_count: row.views_count ?? 0,
       heart_count: heartCounts.get(row.id) ?? 0,
       rarity: normalizeMarketRarity(row.rarity ?? null),

@@ -15,7 +15,8 @@ import {
   type MarketReel,
 } from '@/components/market/market-stories';
 import { storyReels, isCollection, canTrade, takesOffers, photos, isRare } from '@/apps/mobile/lib/market-stories';
-import { marketOrder, buyNow, matchesText } from '@/lib/market/discovery';
+import { marketStockType } from '@/apps/mobile/lib/market-home';
+import { buyNow, matchesText } from '@/lib/market/discovery';
 import { Button } from '@/components/ui/button';
 import { MarketSubNav } from '@/components/market/market-sub-nav';
 import { MarketListingCard } from '@/components/market/listing-card';
@@ -202,7 +203,8 @@ export function MarketBrowseClient({
     q: query,
     size,
     brand,
-    type,
+    // Request chronological order before pagination, just like native Market.
+    type: marketStockType(type),
     condition: conditionMatch,
     minPrice,
     maxPrice,
@@ -274,8 +276,7 @@ export function MarketBrowseClient({
       return true;
     });
 
-    const newest = sortListingsByNewest(result);
-    return type === 'all' ? newest.sort((a, b) => marketOrder(a) - marketOrder(b)) : newest;
+    return sortListingsByNewest(result);
   }, [
     sourceListings,
     stock.rows,

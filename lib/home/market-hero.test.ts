@@ -32,6 +32,16 @@ describe('Guild homepage', () => {
     expect(page.indexOf('/market/listing/pair-1')).toBeLessThan(page.indexOf('/signup/coach'));
   });
 
+  it('places one direct, untracked free profile link below Training', async () => {
+    const html = await renderPage(true, [pair]);
+    const destination = 'https://www.recruitwrestlers.com/create-profile';
+    expect(html.split(destination)).toHaveLength(2);
+    expect(html).toContain('href="' + destination + '"');
+    expect(html.toLowerCase()).toContain('referrerpolicy="no-referrer"');
+    expect(html.indexOf(destination)).toBeGreaterThan(html.indexOf('/signup/coach'));
+    expect(html.replace(/<[^>]*>/g, '')).toContain('Get recruited. Claim your free wrestler profile.');
+  });
+
   it('still offers shopping, listing and training without an inventory response', async () => {
     const page = await renderPage(true, []);
     expect(page).toContain('href="/market"');

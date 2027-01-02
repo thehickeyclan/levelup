@@ -70,6 +70,18 @@ export function GuildHomeContent({ store, training }: { store: Storefront; train
         </div>
       </section>
       <TrainingPreview preview={training} />
+      <aside aria-label="RecruitWrestlers" className="mx-auto max-w-6xl px-4 pb-5 sm:px-9">
+        <a href="https://www.recruitwrestlers.com/create-profile" referrerPolicy="no-referrer"
+          className="flex items-center gap-3 rounded-2xl border border-white/15 p-3 hover:bg-accent/10">
+          <img src="/logos/recruitwrestlers-mark.svg" width={48} height={48} alt=""
+            className="h-12 w-12 shrink-0 rounded-xl bg-[#0b1426] p-2" />
+          <span className="min-w-0 break-words">
+            <span className="block text-xs font-semibold text-zinc-300">RecruitWrestlers</span>
+            <span className="block text-sm"><strong>Get recruited.</strong> Claim your free wrestler profile.</span>
+          </span>
+          <ArrowRight size={18} className="ml-auto shrink-0" aria-hidden />
+        </a>
+      </aside>
       <a href={guildAppUrl} className="flex min-h-14 items-center justify-center gap-2 border-t border-accent/25 bg-accent/10 text-sm font-bold text-accent-light hover:text-white">
         <Smartphone size={18} aria-hidden /> Get The Guild for iPhone <ArrowRight size={16} aria-hidden />
       </a>

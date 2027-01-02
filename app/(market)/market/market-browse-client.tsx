@@ -1,5 +1,6 @@
 'use client';
 
+import { FeaturedShoes } from '@/components/market/featured-shoes';
 import { rememberBrowse, useBrowseRestore } from '@/lib/market/browse-return';
 import { searchSize, sizeSuffix } from '@/apps/mobile/lib/market-intent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -340,6 +341,7 @@ export function MarketBrowseClient({
               router.replace(p.size ? `/market?${p}` : '/market',{scroll:false});
             }}/>
         </div>
+        {type === 'all' && !hasActiveFilters && <FeaturedShoes listings={initialListings} />}
         <div className="gm-feedhead flex-wrap">
           <h2>
             {savedOnly
